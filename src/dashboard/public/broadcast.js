@@ -53,7 +53,7 @@ import { ago, armorMaterial, compact, dayDial, fraction, gainedItems, iconRow, i
     if (lastState) render(lastState, { repaint: true });
   }).catch(() => {}); // Initials stay readable if artwork fails.
 
-  // ---- Game overlay: day, phase, dial, hearts, hunger and their last hour ----
+  // ---- Game overlay: dial, hearts, hunger and their last hour ----
   // The public clock moves 100 ticks (5 s) at a time; one standing still for
   // longer is a stopped daylight cycle, which gets no countdown.
   const FROZEN_AFTER_MS = 20_000;
@@ -61,9 +61,6 @@ import { ago, armorMaterial, compact, dayDial, fraction, gainedItems, iconRow, i
   const DIMENSIONS = { overworld: "Overworld", the_nether: "Nether", the_end: "The End" };
   function renderOverlay(s, connected, now) {
     const self = s.self || {};
-    const day = s.world?.day;
-    $("dayChip").hidden = typeof day !== "number";
-    setText($("dayCount"), day);
     const ticks = connected && typeof self.timeOfDay === "number" ? self.timeOfDay : null;
     if (ticks !== lastTicks) { lastTicks = ticks; ticksMovedAt = now; }
     const phase = connected && (self.timePhase === "day" || self.timePhase === "night") ? self.timePhase : null;
@@ -75,11 +72,6 @@ import { ago, armorMaterial, compact, dayDial, fraction, gainedItems, iconRow, i
     if (away) setText($("dimensionChip"), DIMENSIONS[dimension] ?? itemLabel(dimension));
     // The Nether and the End have no sky to time.
     const dial = dayDial({ phase: away ? null : phase, timeOfDay: ticks, frozen: now - ticksMovedAt > FROZEN_AFTER_MS, story: s.story || [], observedFlipAt, now });
-    // With the exact clock the dial's phase leads, so the chip and the dial never disagree.
-    const shown = dial.phase ?? phase;
-    $("phaseChip").hidden = !shown;
-    $("phaseIcon").className = `phase-icon ${shown ?? ""}`;
-    setText($("phaseLabel"), shown === "day" ? "Day" : "Night");
     $("dial").hidden = dial.phase === null;
     $("dial").dataset.phase = dial.phase ?? "";
     dialAngle = nearestTurn(dialAngle, dial.angle);
