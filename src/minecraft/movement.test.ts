@@ -1074,3 +1074,35 @@ test("a log approach waits for landing before judging its digging stance", async
   assert.equal(result.status, "arrived");
   assert.equal(h.bot.entity.position.y, 64);
 });
+
+test("a trip walled in under cover retries once through the bot's own cobblestone fill", async () => {
+  const registry = minecraftData("1.21.4");
+  const cobblestone = registry.blocksByName.cobblestone!.id;
+  const position = new Vec3(22.5, 55, -41.5);
+  let movements: any;
+  const fillDiggable: boolean[] = [];
+  const bot = {
+    registry, game: { dimension: "overworld" }, collectBlock: {}, entity: { position, onGround: true },
+    blockAt: (at: Vec3) => {
+      // A pocket under the base: cobblestone walls and roof all round.
+      const p = at.floored();
+      const open = p.x === 22 && p.z === -42 && (p.y === 55 || p.y === 56);
+      return { position: p, name: open ? "air" : "cobblestone", boundingBox: open ? "empty" : "block", getProperties: () => ({}) };
+    },
+    pathfinder: {
+      setMovements: (m: any) => { movements = m; }, stop: () => {}, setGoal: () => {},
+      goto: async () => {
+        const diggable = !movements.blocksCantBreak.has(cobblestone);
+        fillDiggable.push(diggable);
+        if (!diggable) throw new Error("NoPath: No path to the goal!");
+        position.set(30.5, 63, -42.5);
+      },
+    },
+  } as any;
+  const signal = new AbortController().signal;
+  const result = await new WorldActionExecutor().run("dig-out", signal, () => travelAndWait(bot, { x: 30, y: 63, z: -42 }, { signal, timeoutMs: 3000 }));
+  assert.equal(result.status, "arrived");
+  assert.equal(fillDiggable.at(-1), true, "the retry may dig cobblestone");
+  assert.equal(fillDiggable[0], false, "the first attempt may not");
+  assert.equal(movements.blocksCantBreak.has(cobblestone), true, "cobblestone is protected again afterwards");
+});

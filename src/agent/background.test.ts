@@ -999,6 +999,22 @@ test("a building_verified goal binds its build, completes on verification, and b
   h.manager.stop();
 });
 
+test("an owner goal whose counts are already met at start asks for that much more instead of completing", async () => {
+  const { h, log } = goalHarness({ successCriteria: [{ kind: "stockpile", stockpile: "food", min: 1 }, { kind: "building_verified", target: "base" }] }, { type: "wait" });
+  (h.options.buildBase as { verifiedComplete?: () => boolean }).verifiedComplete = () => true;
+  await h.manager.tick(true);
+  assert.deepEqual(log.completed, [], "a goal the world already meets is not done before its first step");
+  assert.deepEqual(log.criteria.at(-1), [{ kind: "stockpile", stockpile: "food", min: 65 }, { kind: "building_verified", target: "base" }]);
+  h.manager.stop();
+});
+
+test("a goal already met after it has taken steps completes", async () => {
+  const { h, log } = goalHarness({ successCriteria: [{ kind: "stockpile", stockpile: "food", min: 1 }], recentResults: [{ action: "gather_food", outcome: "completed", at: new Date(0).toISOString() }] }, { type: "wait" });
+  await h.manager.tick(true);
+  assert.deepEqual(log.completed, ["success criteria met"]);
+  h.manager.stop();
+});
+
 test("the model cannot declare a measured goal complete while the world disagrees", async () => {
   const chest = { x: 10, y: 64, z: -3, dimension: "overworld" };
   const { h, log } = goalHarness({ successCriteria: [{ kind: "chest_contains", item: "iron_ingot", min: 32, chest }] }, { type: "complete" });

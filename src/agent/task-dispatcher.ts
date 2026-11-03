@@ -10,6 +10,7 @@ import type { Task } from "./task.js";
 import { TaskPriority, TaskStatus } from "./task.js";
 import { blockerOf, describeBlocker } from "./blockers.js";
 import {
+  legSurfaceY,
   travelAndWait,
   travelHomeAndWait,
   waitHere,
@@ -973,8 +974,12 @@ export class TaskDispatcher {
     const waypoint = patrolWaypoint(home.x, home.z, distance, heading);
 
     const shouldAbort = (): boolean => !signals.checkpoint();
+    // Aim at the waypoint's ground, not the bot's own height: started from a
+    // pocket under the base at y=55, the target 126 blocks out was a cell
+    // underground and the trip never left the pocket (2026-11-03 08:52).
     const standingY = Math.floor(this.opts.bot.entity?.position.y ?? home.y);
-    const outbound = await travelAndWait(this.opts.bot, { x: waypoint.x, y: standingY, z: waypoint.z }, {
+    const targetY = legSurfaceY(this.opts.bot, waypoint.x, waypoint.z, Math.max(standingY, home.y));
+    const outbound = await travelAndWait(this.opts.bot, { x: waypoint.x, y: targetY, z: waypoint.z }, {
       timeoutMs: GO_HOME_TIMEOUT_MS,
       shouldAbort,
       signal: signals.signal,

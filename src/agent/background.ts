@@ -21,7 +21,7 @@ import { BootstrapStage } from "./bootstrap.js";
 import type { GoalManager } from "./goals.js";
 import type { BlockerDesk } from "./blockers.js";
 import type { WorldProjectManager } from "./world-projects.js";
-import { boundsKey, chestKey, criterionLabel, criterionProgress, evaluateSuccessCriteria, type AreaClearedCriterion, type Goal, type GoalFacts, type SuccessCriterion } from "./goal.js";
+import { boundsKey, chestKey, criterionLabel, criterionProgress, evaluateSuccessCriteria, raiseMetCountCriteria, type AreaClearedCriterion, type Goal, type GoalFacts, type SuccessCriterion } from "./goal.js";
 import { createFrozenTerrainPlan } from "../terrain/schema.js";
 import { verifyClearArea } from "../terrain/verification.js";
 import { normalizeDimension } from "../minecraft/protection.js";
@@ -986,6 +986,16 @@ export class BackgroundManager {
     const facts = this.goalFacts(goal.successCriteria, snapshot);
     const check = evaluateSuccessCriteria(goal, facts);
     if (check.satisfied && goal.successCriteria.length > 0) {
+      // Met before the goal took a single step: the owner wants more, not
+      // an instant "done".
+      const raised = goal.source === "owner" && goal.recentResults.length === 0 && goal.currentStep === null
+        ? raiseMetCountCriteria(goal.successCriteria, facts)
+        : null;
+      if (raised !== null) {
+        goals.updateCriteria(goal.id, raised);
+        this.opts.logger.info({ goalId: goal.id, criteria: raised.map(criterionLabel) }, "goal criteria already met at start; raised to require new work");
+        return true;
+      }
       goals.complete("success criteria met");
       this.opts.logger.info({ goalId: goal.id }, "goal completed by criteria");
       return true;

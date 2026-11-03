@@ -365,6 +365,43 @@ export async function withPathfinderDigging<T>(bot: Bot, allowDig: boolean, acti
   }
 }
 
+/**
+ * The bot's own throwaway fill (shelter seals, pillars, perches). Not
+ * natural, so the pathfinder never digs it, and the protected home region
+ * forbids it too: after a night shelter refilled its shaft with cobblestone
+ * under the base, every trip out failed NoPath from a 13-cell pocket and the
+ * bot ignored the owner's orders for hours (2026-11-03).
+ */
+const OWN_FILL_BLOCKS = ["cobblestone", "cobbled_deepslate"];
+
+/** Run `action` with the pathfinder allowed to dig the bot's own fill blocks. */
+export async function withOwnFillDigging<T>(bot: Bot, action: () => Promise<T>): Promise<T> {
+  const ids = OWN_FILL_BLOCKS.map((name) => bot.registry?.blocksByName[name]?.id).filter((id): id is number => id !== undefined);
+  const movements = getMovements(bot);
+  for (const id of ids) movements?.blocksCantBreak.delete(id);
+  try {
+    return await action();
+  } finally {
+    for (const id of ids) movements?.blocksCantBreak.add(id);
+    const current = getMovements(bot);
+    for (const id of ids) current?.blocksCantBreak.add(id);
+  }
+}
+
+/**
+ * A trip that found no route from under cover may be walled in by the
+ * bot's own fill: retry it once with that fill diggable. Out in the open a
+ * NoPath is the terrain's, and digging cobblestone would only cut through
+ * someone's wall.
+ */
+async function digOutThroughOwnFill(bot: Bot, result: TravelWaitResult, options: TravelWaitOptions, retry: () => Promise<TravelWaitResult>): Promise<TravelWaitResult> {
+  if (!isNoPath(result) || options.signal?.aborted === true || options.shouldAbort?.() === true) return result;
+  const self = bot.entity?.position;
+  if (self === undefined || !hasRoof(bot, self)) return result;
+  logger.warn({ at: { x: Math.floor(self.x), y: Math.floor(self.y), z: Math.floor(self.z) }, error: result.status === "failed" ? result.error : undefined }, "no route out from under cover; retrying through the bot's own cobblestone fill");
+  return withOwnFillDigging(bot, () => withPathfinderDigging(bot, true, retry));
+}
+
 /** A doorway descent may need four blocks to the support floor (three air). */
 export function doorwayDropLimit(health: number): number { return health < 14 ? 3 : Math.min(5, health - 14 + 4); }
 
@@ -1600,7 +1637,7 @@ export function homeApproachCells(bot: Bot, home: HomeLocation, standingY: numbe
  * surface (the bot can swim there; a lake bed was y=44 under the land).
  * Falls back to the bot-relative scan when the column is not loaded.
  */
-function legSurfaceY(bot: Bot, x: number, z: number, fallback: number): number {
+export function legSurfaceY(bot: Bot, x: number, z: number, fallback: number): number {
   if (typeof bot.blockAt !== "function") return fallback;
   const bx = Math.floor(x);
   const bz = Math.floor(z);
@@ -2094,12 +2131,15 @@ export async function travelHomeAndWait(bot: Bot, home: HomeLocation, options: T
       }
     }
   }
-  if (allowDig || !isNoPath(result)) return result;
-  // A no-dig route can be physically impossible (the bot is in a pit or a
-  // sealed cave). Digging only natural terrain is always safe, and staying
-  // trapped forever is not.
-  logger.warn({ home }, "no walkable route home; retrying with natural-terrain digging");
-  return interruptedTrip(await withPathfinderDigging(bot, true, () => travelHomeAndWaitImpl(bot, home, { ...options, allowDig: true })), options);
+  let settled = result;
+  if (!allowDig && isNoPath(result)) {
+    // A no-dig route can be physically impossible (the bot is in a pit or a
+    // sealed cave). Digging only natural terrain is always safe, and staying
+    // trapped forever is not.
+    logger.warn({ home }, "no walkable route home; retrying with natural-terrain digging");
+    settled = interruptedTrip(await withPathfinderDigging(bot, true, () => travelHomeAndWaitImpl(bot, home, { ...options, allowDig: true })), options);
+  }
+  return interruptedTrip(await digOutThroughOwnFill(bot, settled, options, () => travelHomeAndWaitImpl(bot, home, { ...options, allowDig: true })), options);
 }
 
 /**
@@ -2315,9 +2355,13 @@ export async function travelAndWait(bot: Bot, location: Location, options: Trave
   await climbOutFirst(bot, location, options);
   const allowDig = options.allowDig ?? true;
   const result = interruptedTrip(await withPathfinderDigging(bot, allowDig, () => travelAndWaitImpl(bot, location, options)), options);
-  if (allowDig || !isNoPath(result)) return verifyActionArrival(bot, result, options);
-  logger.warn({ location }, "no walkable route; retrying with natural-terrain digging");
-  return verifyActionArrival(bot, interruptedTrip(await withPathfinderDigging(bot, true, () => travelAndWaitImpl(bot, location, { ...options, allowDig: true })), options), options);
+  let settled = result;
+  if (!allowDig && isNoPath(result)) {
+    logger.warn({ location }, "no walkable route; retrying with natural-terrain digging");
+    settled = interruptedTrip(await withPathfinderDigging(bot, true, () => travelAndWaitImpl(bot, location, { ...options, allowDig: true })), options);
+  }
+  const escaped = interruptedTrip(await digOutThroughOwnFill(bot, settled, options, () => travelAndWaitImpl(bot, location, { ...options, allowDig: true })), options);
+  return verifyActionArrival(bot, escaped, options);
 }
 
 /** Distance from which a block's window reliably opens (vanilla reach is ~4.5). */

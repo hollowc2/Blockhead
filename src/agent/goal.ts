@@ -211,6 +211,29 @@ export function evaluateSuccessCriteria(
   return { satisfied: unmet.length === 0, met, unmet };
 }
 
+/**
+ * An owner instruction asks for work, so a count it set that the world
+ * already meets means "this many more". "Bake some bread" froze as "home
+ * chest holds >= 1 bread" with 53 loaves inside, and the goal completed one
+ * second after the bot said "Goal set" (2026-11-03 09:12). Raises each met
+ * count criterion to the current count plus its own minimum; returns null
+ * when no count was met (nothing to raise).
+ */
+export function raiseMetCountCriteria(criteria: readonly SuccessCriterion[], facts: GoalFacts): SuccessCriterion[] | null {
+  let raised = false;
+  const next = criteria.map((criterion): SuccessCriterion => {
+    if (!criterionSatisfied(criterion, facts)) return criterion;
+    const current = criterion.kind === "stockpile" ? facts.stockpile?.[criterion.stockpile]
+      : criterion.kind === "inventory" ? facts.inventory?.[criterion.item]
+        : criterion.kind === "chest_contains" ? facts.chests?.[chestKey(criterion.chest)]?.[criterion.item]
+          : undefined;
+    if (current === undefined || !("min" in criterion)) return criterion;
+    raised = true;
+    return { ...criterion, min: current + criterion.min };
+  });
+  return raised ? next : null;
+}
+
 function criterionSatisfied(criterion: SuccessCriterion, facts: GoalFacts): boolean {
   switch (criterion.kind) {
     case "stockpile": {
