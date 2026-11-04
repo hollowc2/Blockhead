@@ -816,6 +816,38 @@ test("an inaccessible home reports its entrance blocker without blind digging", 
   assert.equal(trips,1);
 });
 
+test("a tree canopy high over the home steps off instead of reporting the entrance", async () => {
+  // 19:55 2026-11-03 to 10:50 2026-11-04: respawned on oak leaves at y=73
+  // beside a y=59 home, every trip home failed "entrance needs repair".
+  const position = new Vec3(29.5, 73, -44.5);
+  let trips = 0;
+  const bot = {
+    registry: minecraftData("1.21.4"), game: { dimension: "overworld" }, collectBlock: {}, health: 20,
+    entity: { position, onGround: true },
+    blockAt: (at: Vec3) => {
+      const p = at.floored();
+      const name = p.y <= 62 ? "dirt" : p.x === 29 && p.z === -45 && p.y <= 72 ? "oak_leaves" : "air";
+      return { position: p, name, boundingBox: name === "air" ? "empty" : "block", hardness: 0.2, material: "mineable/shovel" };
+    },
+    inventory: { items: () => [] },
+    lookAt: async () => {}, clearControlStates: () => {},
+    setControlState: (control: string, on: boolean) => { if (control === "forward" && on) position.set(28.5, 63, -44.5); },
+    pathfinder: {
+      setMovements: () => {}, stop: () => {}, setGoal: () => {},
+      goto: async () => {
+        trips++;
+        if (position.y > 70) throw new Error("NoPath: No path to the goal!");
+        position.set(22.5, 63, -40.5);
+      },
+    },
+  } as any;
+  const signal = new AbortController().signal;
+  const result = await new WorldActionExecutor().run("canopy-over-home", signal, () =>
+    travelHomeAndWait(bot, { x: 22, y: 63, z: -40, dimension: "overworld" }, { signal, timeoutMs: 3000 }));
+  assert.doesNotMatch(String((result as { error?: string }).error), /entrance needs repair/);
+  assert.ok(position.y < 70, "stepped down off the canopy");
+});
+
 test("a cave far under the home column climbs out instead of reporting the entrance", async () => {
   // 18:24 2026-10-18: at y=25 under a y=103 home every trip home failed with
   // "entrance needs repair" and the staircase climb never ran.

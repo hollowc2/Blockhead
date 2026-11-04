@@ -1490,6 +1490,8 @@ const HOME_LEG_LENGTH = 48;
 const HOME_LEG_TIMEOUT_MS = 60_000;
 /** Further below the home floor than this, a failed approach is a climb, not a blocked door. */
 const HOME_ENTRANCE_DEPTH = 6;
+/** Further above the home floor than this, a failed approach is a perch to step off, not a blocked door. */
+const HOME_ENTRANCE_HEIGHT = 6;
 /** General travel also uses leg decomposition above this threshold. */
 const TRAVEL_LEG_LENGTH = 48;
 const TRAVEL_LEG_TIMEOUT_MS = 60_000;
@@ -1931,8 +1933,12 @@ async function travelHomeAndWaitImpl(bot: Bot, home: HomeLocation, options: Trav
       // a cave under the home column (18:24 2026-10-18, y=25 under a y=103
       // home) the staircase climb below is the way out; returning here
       // failed every task's trip home and left the bot looping underground.
+      // High above it is a perch: 19:55 2026-11-03 the bot respawned on an
+      // oak canopy 14 blocks over a y=59 home, and this branch answered every
+      // NoPath for 14 hours before the perch rescue below could run.
       if (here !== undefined && Math.hypot(here.x - home.x, here.z - home.z) <= 12
-        && Math.min(homeSurfaceY, home.y) - here.y < HOME_ENTRANCE_DEPTH) {
+        && Math.min(homeSurfaceY, home.y) - here.y < HOME_ENTRANCE_DEPTH
+        && here.y - Math.max(homeSurfaceY, home.y) < HOME_ENTRANCE_HEIGHT) {
         const cells = homeApproachCells(bot, home, homeSurfaceY, arrivalRange).filter(cell => atHomeHeight(cell.y));
         if (cells.length > 0) {
           logger.info({ cells: cells.length, position: here }, "home route trying supported arrival cells without digging");
