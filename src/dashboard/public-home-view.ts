@@ -3,7 +3,7 @@ import type { Bot } from "mineflayer";
 import { Vec3 } from "vec3";
 
 /**
- * The broadcast's picture-in-picture: a still, north-up, top-down picture
+ * The picture of home under the broadcast's minimap: a still, north-up, top-down picture
  * of the blocks around home, one pixel a block, refreshed every minute or
  * two. A second live 3D renderer would cost the stream about as much RAM as
  * the first; this costs one small PNG.

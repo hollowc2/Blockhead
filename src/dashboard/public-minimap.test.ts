@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { MapPoint, OwnerMapView } from "./owner-map.js";
 import { cachedPublicMinimap, MINIMAP_BEARINGS, MINIMAP_CELL_BLOCKS, MINIMAP_RADIUS, publicMinimap, type PublicMinimap } from "./public-minimap.js";
-import { minimapShapes } from "./public/broadcast-minimap.mjs";
+import { HOME_VIEW_SIZE } from "./public-home-view.js";
+import { HOME_PICTURE_CELLS, minimapShapes } from "./public/broadcast-minimap.mjs";
 
 const BOB = { x: 123457.3, y: 71.0, z: -98765.8 };
 const SECRET_LABEL = "Barnabyisbig's diamond stash at play.example.net";
@@ -148,4 +149,9 @@ test("the broadcast client clamps what it draws and rejects malformed answers", 
   // Out-of-rim, fractional or huge values are dropped, never drawn.
   assert.deepEqual(minimapShapes({ radius: 12, heading: 0, trail: [[123457, -98765], [1.5, 0], [12, 1], [3, 4], [0, 0]], home: { at: [99, 0] } }), { radius: 12, heading: 0, trail: "3,4 0,0", home: null });
   for (const bad of [null, "x", {}, { radius: 12, heading: 16, trail: [] }, { radius: 400, heading: 0, trail: [] }, { radius: 12, heading: 0, trail: "0,0" }]) assert.equal(minimapShapes(bad), null, JSON.stringify(bad));
+});
+
+test("the picture of home under the map is drawn at the map's own scale", () => {
+  // Pinned on home's cell, the picture's blocks line up with the map's cells.
+  assert.equal(HOME_PICTURE_CELLS, HOME_VIEW_SIZE / MINIMAP_CELL_BLOCKS);
 });

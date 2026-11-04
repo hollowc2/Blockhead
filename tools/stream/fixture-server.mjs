@@ -247,7 +247,7 @@ const HOME_PICTURE = homePicture();
 
 const PUBLIC_DIR = new URL("../../src/dashboard/public/", import.meta.url);
 const VIEWER_DIR = new URL("../../node_modules/prismarine-viewer/public/", import.meta.url);
-const BROADCAST_FILES = { "/broadcast": "broadcast.html", "/broadcast.css": "broadcast.css", "/broadcast.js": "broadcast.js", "/broadcast-panels.mjs": "broadcast-panels.mjs", "/broadcast-minimap.mjs": "broadcast-minimap.mjs", "/broadcast-scenes.mjs": "broadcast-scenes.mjs", "/broadcast-pip.mjs": "broadcast-pip.mjs", "/viewer-session.mjs": "viewer-session.mjs" };
+const BROADCAST_FILES = { "/broadcast": "broadcast.html", "/broadcast.css": "broadcast.css", "/broadcast.js": "broadcast.js", "/broadcast-panels.mjs": "broadcast-panels.mjs", "/broadcast-minimap.mjs": "broadcast-minimap.mjs", "/broadcast-scenes.mjs": "broadcast-scenes.mjs", "/viewer-session.mjs": "viewer-session.mjs" };
 const TYPES = { html: "text/html; charset=utf-8", css: "text/css; charset=utf-8", js: "text/javascript; charset=utf-8", mjs: "text/javascript; charset=utf-8", png: "image/png", json: "application/json" };
 // Mirrors SHELL_SECURITY_HEADERS' CSP (src/dashboard/http-guard.ts), so a violation shows up here too.
 const SHELL_CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";

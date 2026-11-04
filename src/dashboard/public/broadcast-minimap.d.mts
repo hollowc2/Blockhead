@@ -6,5 +6,7 @@ export interface MinimapShapes {
   trail: string | null;
   home: { x: number; y: number } | { rim: number } | null;
 }
+/** The home picture's width in map cells. */
+export const HOME_PICTURE_CELLS: number;
 export function minimapShapes(data: unknown): MinimapShapes | null;
 export function mountMinimap(slot: Element | null): void;

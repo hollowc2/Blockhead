@@ -172,6 +172,16 @@ export function uptime(seconds) {
   return `${Math.floor(s / 86_400)}d ${Math.floor((s % 86_400) / 3600)}h`;
 }
 
+/**
+ * When the bot process started (epoch ms), from its uptime at `now`; null
+ * while unknown (0 is what the state says without a process snapshot).
+ */
+export function processStart(uptimeSeconds, now) {
+  return Number.isInteger(uptimeSeconds) && uptimeSeconds > 0 && Number.isFinite(now) ? now - uptimeSeconds * 1000 : null;
+}
+/** Starts further apart than this are different processes; within it, rounding and poll jitter. */
+export const RESTART_MARGIN_MS = 60_000;
+
 export const VITALS_MINUTES = 60;
 /**
  * SVG path data for the vitals sparkline: one point a minute, newest at the

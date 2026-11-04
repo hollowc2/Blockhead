@@ -1,6 +1,6 @@
 import { ViewerSession, frameToken } from "./viewer-session.mjs";
 import { createScenes, stepScenes } from "./broadcast-scenes.mjs";
-import { ago, armorMaterial, compact, dayDial, fraction, gainedItems, iconRow, itemLabel, latency, milestoneSummary, nearestTurn, progression, sparkline, TIERS, uptime, wearBar } from "./broadcast-panels.mjs";
+import { ago, armorMaterial, compact, dayDial, fraction, gainedItems, iconRow, itemLabel, latency, milestoneSummary, nearestTurn, processStart, progression, RESTART_MARGIN_MS, sparkline, TIERS, uptime, wearBar } from "./broadcast-panels.mjs";
 // The broadcast frame filmed by tools/stream. It reads the same /api/state as
 // the viewer shell, polls once a second, and never takes input: no buttons,
 // no hover, no keys. Animations are CSS; nothing here runs per frame.
@@ -463,12 +463,25 @@ import { ago, armorMaterial, compact, dayDial, fraction, gainedItems, iconRow, i
     renderBuild(s.build, connected);
     renderProgress(s);
     renderBrain(s.brain, s.uptimeSeconds);
+    if (!repaint) reloadAfterRestart(s.uptimeSeconds, now);
     if (!repaint) renderScenes(s, now);
     fitColumn();
     if (repaint) return;
     viewerSession.update({ reachable: true, connected, running: s.viewer?.status === "running", session: s.viewer?.session ?? "unknown" });
     setText($("viewerStatus"), viewerSession.state);
     renderFreshness();
+  }
+
+  // A new bot process is how page changes deploy (scripts/deploy-maia), and
+  // the streamer would otherwise keep showing the old page for hours: when
+  // the process start moves, load the page afresh. The new page takes the new
+  // start as its own, so this fires once per restart.
+  let botStartedAt = null;
+  function reloadAfterRestart(uptimeSeconds, now) {
+    const started = processStart(uptimeSeconds, now);
+    if (started === null) return;
+    if (botStartedAt === null) botStartedAt = started;
+    else if (started - botStartedAt > RESTART_MARGIN_MS) window.location.reload();
   }
 
   // ---- The 3D frame: the same mount/retry lifecycle as the viewer shell ----
@@ -542,8 +555,6 @@ import { ago, armorMaterial, compact, dayDial, fraction, gainedItems, iconRow, i
   void refresh();
   // The minimap polls its own route and shows its slot itself; a failure there never stops the page.
   import("./broadcast-minimap.mjs").then(({ mountMinimap }) => mountMinimap(document.querySelector('[data-panel="minimap"]'))).catch(() => {});
-  // Likewise the picture-in-picture of home.
-  import("./broadcast-pip.mjs").then(({ mountPip }) => mountPip($("pip"))).catch(() => {});
   setInterval(() => {
     if (document.hidden) return;
     void refresh();

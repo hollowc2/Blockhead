@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { ago, armorMaterial, compact, DAY_SECONDS, dayDial, fraction, gainedItems, iconRow, itemLabel, latency, milestoneSummary, nearestTurn, NIGHT_SECONDS, progression, sparkline, uptime, wearBar } from "./public/broadcast-panels.mjs";
+import { ago, armorMaterial, compact, DAY_SECONDS, dayDial, fraction, gainedItems, iconRow, itemLabel, latency, milestoneSummary, nearestTurn, NIGHT_SECONDS, processStart, progression, RESTART_MARGIN_MS, sparkline, uptime, wearBar } from "./public/broadcast-panels.mjs";
 
 test("a durability bar shows only once an item is worn, shorter and redder as it wears", () => {
   assert.deepEqual([1, 0.9, 0.5, 0.1, 0].map(wearBar), [null, { fill: 0.9, hue: 108 }, { fill: 0.5, hue: 60 }, { fill: 0.1, hue: 12 }, { fill: 0, hue: 0 }]);
@@ -140,4 +140,15 @@ test("the vitals sparkline puts the newest minute at the right edge and breaks o
   assert.deepEqual(sparkline(null, { width: 118, height: 24 }), { health: "", hunger: "" });
   // More than an hour keeps only the newest 60 minutes.
   assert.equal(sparkline(Array.from({ length: 90 }, (_, i) => ({ health: i < 30 ? null : 10, hunger: 10 })), { width: 118, height: 24 }).health.split("M").length - 1, 1);
+});
+
+test("the bot's start time comes from its uptime, and a restart moves it past the margin", () => {
+  const now = 1_800_000_000_000;
+  assert.equal(processStart(3600, now), now - 3_600_000);
+  for (const unknown of [0, -5, 1.5, null, undefined, "60"]) assert.equal(processStart(unknown, now), null, String(unknown));
+  // Polled a second later with the uptime floored: the same process.
+  const first = processStart(3600, now)!;
+  assert(Math.abs(processStart(3601, now + 1999)! - first) < RESTART_MARGIN_MS);
+  // Restarted: twenty seconds up, an hour after the first start.
+  assert(processStart(20, now + 60_000)! - first > RESTART_MARGIN_MS);
 });

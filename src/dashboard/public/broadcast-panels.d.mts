@@ -15,6 +15,8 @@ export function nearestTurn(previous: unknown, angle: number): number;
 export function fraction(progress: unknown): number | null;
 export function latency(ms: unknown): string;
 export function uptime(seconds: unknown): string;
+export function processStart(uptimeSeconds: unknown, now: number): number | null;
+export const RESTART_MARGIN_MS: number;
 export const VITALS_MINUTES: number;
 export function sparkline(samples: unknown, options: { width: number; height: number; max?: number; inset?: number }): { health: string; hunger: string };
 export function iconRow(value: unknown): Array<"full" | "half" | "empty">;

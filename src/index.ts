@@ -326,7 +326,7 @@ const viewerAdapter = createPrismarineViewerAdapter({
   publicState: async () => ({ ...await redactedViewerState(), interactions: publicInteractions.availability() }),
   // The broadcast minimap: the private map's source, projected coarse and Bob-relative, shared for 2 s.
   publicMinimap: cachedPublicMinimap(() => readOwnerMap({ db, worldId: state.worldId, bot: session?.bot ?? null, routes: session?.routes ?? null, build: null, homeAndRouteOnly: true })),
-  // The broadcast's picture-in-picture: home from above, rendered from the loaded world at most every 90 s while watched.
+  // The picture of home under the broadcast's minimap, rendered from the loaded world at most every 90 s while watched.
   publicHomeView: cachedHomeView(() => {
     const bot = session?.bot ?? null;
     const { home } = readOwnerMap({ db, worldId: state.worldId, bot, routes: null, build: null, homeAndRouteOnly: true });

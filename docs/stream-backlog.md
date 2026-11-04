@@ -112,6 +112,12 @@ new runtime modules (`alerts.mjs`, `frame-watch.mjs`, `stream-health.mjs`).
   a few ms and the image is under 8 KB. The last picture stays while he is
   away from home; a new home drops it. A second live renderer (his eyes
   beside follow) is still out of reach on RAM.
+- **Moved into the map (2026-11-03).** The picture no longer covers the game
+  view: the minimap draws it under the trail, pinned on home's cell at the
+  map's scale (39 blocks = 9.75 cells) and clipped to the disc, so it slides
+  off the rim as he walks away. `broadcast-pip.mjs` and its overlay are gone.
+  The broadcast page also reloads itself when the bot's process start moves,
+  so a `deploy-maia` reaches the stream without waiting for the 6 h refresh.
 
 ## Done: background music and clips (2026-11-03, deployed to Maia at 713f3a6)
 
