@@ -17,7 +17,7 @@ import { shedJunk } from "../minecraft/primitives.js";
 import { craftPickaxeInField } from "./field-craft.js";
 import { travelHomeAndWait, travelAndWait } from "../minecraft/movement.js";
 import { branchMine, BRANCH_MINE_DEPTH, pickMineEntrance } from "./branch-mine.js";
-import { collectBlocks, findBlockNear, findBlocksNear, findBlocksNearPointRefined, findBlocksNearRefined, hasAirNeighbor, isRawLog, isTrunkBase } from "../minecraft/world.js";
+import { collectBlocks, findBlockNear, findBlocksNear, findBlocksNearPointRefined, findBlocksNearRefined, hasAirNeighbor, isRawLog, isHarvestableLog } from "../minecraft/world.js";
 import { normalizeDimension, regionContains } from "../minecraft/protection.js";
 import { checkLavaEntry, digsNearHome, isStraightDownTarget, lavaAvoidanceRadius } from "../policy/safety.js";
 import { classifyBlock } from "../policy/protection.js";
@@ -753,7 +753,7 @@ export class CollectResourceRunner {
         data.expedition = true;
       }
 
-      // Logs: trunk logs only, filtered inside the scan. Canopy logs each cost
+      // Logs: ground-reachable trees and low remnants, filtered inside the scan. High canopy logs each cost
       // a 5-15 s pathfinder timeout and crowded every real trunk out of the
       // capped candidate list around a home ringed by felled acacias.
       // Every site filter runs inside the scan: filtering the capped result
@@ -768,7 +768,7 @@ export class CollectResourceRunner {
           && !nearRecentDeath(position, deaths)
           && !touchesWater(bot, position)
           && withinRadiusOfHome(position, this.opts.state.home, this.maxRadius)
-          && (/_log$/.test(bare) ? isTrunkBase(bot, position) : hasAirNeighbor(bot, position)),
+          && (/_log$/.test(bare) ? isHarvestableLog(bot, position) : hasAirNeighbor(bot, position)),
         radius,
         SITE_CANDIDATES_PER_RADIUS,
       );
@@ -887,9 +887,9 @@ export class CollectResourceRunner {
         .filter((block) => self === null || !isStraightDownTarget(block.position, self.position))
         // Never quarry the ground under the base and farm.
         .filter((block) => !digsNearHome(block.position, this.opts.state.home, bare))
-        // Logs: trunk logs only, as in the site search; canopy logs are what
+        // Logs: safe ground-reachable wood, as in the site search; high canopy logs are what
         // collectblock's sight-line goal could never reach.
-        .filter((block) => !/_log$/.test(bare) || isTrunkBase(bot, block.position));
+        .filter((block) => !/_log$/.test(bare) || isHarvestableLog(bot, block.position));
       if (targets.length === 0) return { gained, abort: null };
 
       const before = countItem(bot, carriedName);
@@ -1135,7 +1135,7 @@ export class CollectResourceRunner {
       if (this.stopRequested) return { ok: false, reason: "interrupted" };
       // Trunk logs only, filtered inside the scan so the count is not spent
       // on the canopies of trees already felled around home.
-      const positions = findBlocksNearRefined(bot, isRawLog, (position) => isTrunkBase(bot, position) && !tried.has(`${position.x},${position.y},${position.z}`), radius, 24);
+      const positions = findBlocksNearRefined(bot, isRawLog, (position) => isHarvestableLog(bot, position) && !tried.has(`${position.x},${position.y},${position.z}`), radius, 24);
       for (const position of positions) tried.add(`${position.x},${position.y},${position.z}`);
       const targets = positions.map((position) => bot.blockAt(position)).filter((block) => block !== null);
       if (targets.length === 0) continue;

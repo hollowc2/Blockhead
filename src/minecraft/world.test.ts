@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Vec3 } from "vec3";
 import { withWorldActionLease } from "../agent/world-actions.js";
-import { pickUpDropsNear, collectBlocks, dominantNearbyLog, findBlocksNearRefined, hasAirNeighbor, isReachableFromGround, isTrunkBase } from "./world.js";
+import { pickUpDropsNear, collectBlocks, dominantNearbyLog, findBlocksNearRefined, hasAirNeighbor, isReachableFromGround, isTrunkBase, isHarvestableLog } from "./world.js";
 
 test("refined block search applies exposure before the candidate cap", () => {
   let options: Record<string, unknown> | undefined;
@@ -279,4 +279,13 @@ test("crop drops sharing an unreachable cell do not repeat the failed pickup rou
     await pickUpDropsNear(bot,new Vec3(4,64,0),signal);
     assert.equal(trips,3,"a moved drop in a different cell gets a fresh route");
   });
+});
+
+test("wood recovery accepts reachable tree remnants but rejects high canopies and structures", () => {
+  const low = flatWorld({ "0,69,0": "oak_log", "0,70,0": "oak_leaves" });
+  assert.equal(isTrunkBase(low, new Vec3(0,69,0)), false);
+  assert.equal(isHarvestableLog(low, new Vec3(0,69,0)), true);
+  assert.equal(isHarvestableLog(flatWorld({ "0,72,0": "oak_log", "0,73,0": "oak_leaves" }), new Vec3(0,72,0)), false);
+  assert.equal(isHarvestableLog(flatWorld({ "0,69,0": "oak_log", "0,70,0": "oak_leaves", "1,69,0": "oak_planks" }), new Vec3(0,69,0)), false);
+  assert.equal(isHarvestableLog(flatWorld({ "0,69,0": "oak_log", "0,70,0": "oak_leaves", "0,80,0": "stone" }), new Vec3(0,69,0)), false);
 });

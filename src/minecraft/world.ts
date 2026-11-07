@@ -123,6 +123,19 @@ export function isTrunkBase(bot: Bot, position: Vec3): boolean {
   return false;
 }
 
+/** Recover low, leaf-bearing remnants of felled trees without climbing canopies. */
+export function isHarvestableLog(bot: Bot, position: Vec3): boolean {
+  if (isTrunkBase(bot, position)) return true;
+  const name = bot.blockAt(position)?.name ?? "";
+  if (!/_log$/.test(name) || name.startsWith("stripped_") || touchesCraftedBlock(bot, position) || !trunkHasLeaves(bot, position)) return false;
+  for (let y = position.y + 1; y <= Math.min(319, position.y + 64); y++) {
+    const above = bot.blockAt(new Vec3(position.x, y, position.z));
+    if (above === null || (above.boundingBox === "block" && !/_log$|_leaves$/.test(above.name))) return false;
+  }
+  return groundDigApproaches(bot, position).some(stance =>
+    TREE_GROUND.test(bot.blockAt(stance.offset(0, -1, 0).floored())?.name ?? ""));
+}
+
 /** Blocks a movement/placement primitive may stand on or lean against. */
 export function isSolid(block: Block | null): block is Block {
   return block !== null && block.boundingBox === "block";
