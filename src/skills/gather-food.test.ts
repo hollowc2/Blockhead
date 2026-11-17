@@ -3,7 +3,7 @@ import type { Bot } from "mineflayer";
 import { EventEmitter } from "node:events";
 import { test } from "node:test";
 import type { Block } from "prismarine-block";
-import { cookPlan, FOOD_ITEM_NAMES, FORAGE_SCAN_MAX_RADIUS, fuelForCooking, huntOutcomeMessage, MAX_COOK_PER_RUN, watchEaten, forageScanRadius, isForageFoodBlock, nextHuntRadius, patrolHeadingDeg, patrolWaypoint, waitForDrops, pickSighting, isFarmFed } from "./gather-food.js";
+import { cookPlan, FOOD_ITEM_NAMES, FORAGE_SCAN_MAX_RADIUS, fuelForCooking, huntOutcomeMessage, MAX_COOK_PER_RUN, watchEaten, forageScanRadius, isForageFoodBlock, nextHuntRadius, patrolHeadingDeg, patrolWaypoint, waitForDrops, pickSighting, isFarmFed, huntBeforeHome } from "./gather-food.js";
 
 /**
  * Patrol sweep geometry (Phase 7.2): an empty hunt radius walks the bot to
@@ -267,4 +267,13 @@ test("forage leaves the farm's wheat to the farm pass", async () => {
     (runner as unknown as { forageNear: (radius: number) => Promise<{ blocks: number }> }).forageNear(48));
   assert.equal(foraged.blocks, 0);
   assert.equal(collected, 0, "no collect of farm wheat");
+});
+
+test("a starving bot with no food hunts when home is unreachable", () => {
+  assert.equal(huntBeforeHome("failed", 0, 0), true);
+  assert.equal(huntBeforeHome("timed_out", 6, 0), true);
+  assert.equal(huntBeforeHome("failed", 18, 0), false, "not hungry: the home failure stands");
+  assert.equal(huntBeforeHome("failed", 0, 2), false, "carrying food: eat it, no emergency hunt");
+  assert.equal(huntBeforeHome("aborted", 0, 0), false, "a pause is not an unreachable home");
+  assert.equal(huntBeforeHome("wrong_dimension", 0, 0), false);
 });

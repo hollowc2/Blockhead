@@ -156,6 +156,16 @@ export function huntOutcomeMessage(mob: string, gained: number, eaten: number): 
   return `Hunted ${mob}; no food dropped.`;
 }
 
+/**
+ * Whether a failed trip home should fall through to a local hunt: only when
+ * the bot is hungry enough to be in crisis and carries nothing edible.
+ * Aborts and wrong-dimension results are not an unreachable home.
+ */
+export function huntBeforeHome(travelStatus: string, hunger: number, foodCarried: number): boolean {
+  if (travelStatus === "aborted" || travelStatus === "wrong_dimension" || travelStatus === "not_ready") return false;
+  return foodCarried === 0 && Number.isFinite(hunger) && hunger <= CRISIS_HUNGER;
+}
+
 /** Count food auto-eat finishes until `stop` is called. */
 export function watchEaten(bot: Bot): { count: () => number; stop: () => void } {
   let eaten = 0;
@@ -725,8 +735,17 @@ export class GatherFoodRunner {
       signal: this.signals?.signal,
     });
     if (this.stopped()) return this.interrupted(data);
+    let homeReached = true;
     if (travel.status !== "arrived" && travel.status !== "already_there") {
-      return this.fail(data, "PATH_UNREACHABLE", `could not return home: ${travel.status}`);
+      // The larder at home is the first stop, but a starving bot with nothing
+      // to eat cannot let an unreachable home end the run: 2026-11-08 it
+      // sat at hunger 0 for a week, failing here every ten minutes, while
+      // animals grazed nearby. Hunt where it stands instead.
+      if (!huntBeforeHome(travel.status, bot.food, countFoodItems(bot))) {
+        return this.fail(data, "PATH_UNREACHABLE", `could not return home: ${travel.status}`);
+      }
+      homeReached = false;
+      this.opts.logger.warn({ status: travel.status, hunger: bot.food, health: bot.health }, "gather_food: home unreachable and starving; hunting nearby");
     }
 
     // The farm first: ripe wheat and bread at home beat a long hunt, and
@@ -734,7 +753,7 @@ export class GatherFoodRunner {
     let farmFed = false;
     let growing = 0;
     this.farmTended = false;
-    if (this.targetMob === null) {
+    if (this.targetMob === null && homeReached) {
       this.farmTended = true;
       try {
         const farm = await tendFarm({ bot, home, logger: this.opts.logger, signal: this.signals?.signal, shouldAbort: this.travelAbort });

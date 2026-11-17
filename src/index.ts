@@ -149,6 +149,16 @@ const watchdog = new ActionWatchdog({
   maxFailures: config.watchdog?.max_failures,
   cooldownMs: (config.watchdog?.cooldown_seconds ?? 600) * 1000,
   persistence: actions,
+  // A week-long loop (2026-11-08) never surfaced because each failure only
+  // renewed a 10 minute block. Record where the bot was when it gave up.
+  onEscalate: ({ action, failures, reason }) => {
+    const liveBot = session?.bot;
+    const self = liveBot?.entity?.position;
+    logger.error({
+      action, failures, reason, health: liveBot?.health, hunger: liveBot?.food,
+      position: self === undefined ? null : { x: Math.floor(self.x), y: Math.floor(self.y), z: Math.floor(self.z) },
+    }, "ALERT: bot is stuck; an action keeps failing and needs intervention");
+  },
 });
 watchdog.rehydrate();
 const scheduler = new Scheduler({

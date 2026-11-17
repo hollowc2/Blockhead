@@ -294,3 +294,32 @@ test("failure after an expired cooldown starts a fresh cooldown", () => {
   assert.equal(watchdog.blockFor(COAL_32)?.retryAt, now + 60_000);
   assert.equal(watchdog.takeExpiredBlock(COAL_32), false);
 });
+
+test("an action failing across many cooldowns escalates at each threshold", () => {
+  const seen: Array<{ action: string; failures: number; reason: string }> = [];
+  const dog = new ActionWatchdog({ maxFailures: 2, cooldownMs: 60_000, now: clock, escalateAfter: 4, onEscalate: (info) => seen.push(info) });
+  for (let i = 0; i < 9; i++) {
+    dog.record("go_home", "failure", false, "could not return home: failed");
+    advance(61_000);
+  }
+  assert.deepEqual(seen.map((s) => s.failures), [4, 8]);
+  assert.equal(seen[0]?.reason, "could not return home: failed");
+  dog.record("go_home", "success");
+  for (let i = 0; i < 3; i++) dog.record("go_home", "failure");
+  assert.equal(seen.length, 2, "a success restarts the count");
+});
+
+test("a stuck block tells the director retrying will not help", () => {
+  const dog = new ActionWatchdog({ maxFailures: 2, cooldownMs: 3_600_000, now: clock, escalateAfter: 3 });
+  dog.record("go_home", "failure", false, "no path");
+  dog.record("go_home", "failure", false, "no path");
+  assert.doesNotMatch(dog.activeBlocks()[0]?.reason ?? "", /STUCK/);
+  dog.record("go_home", "failure", false, "no path");
+  assert.match(dog.activeBlocks()[0]?.reason ?? "", /^STUCK/);
+});
+
+test("a throwing escalation handler cannot break the watchdog", () => {
+  const dog = new ActionWatchdog({ maxFailures: 2, now: clock, escalateAfter: 1, onEscalate: () => { throw new Error("boom"); } });
+  assert.doesNotThrow(() => dog.record("x", "failure"));
+  assert.equal(dog.failureCount("x"), 1);
+});

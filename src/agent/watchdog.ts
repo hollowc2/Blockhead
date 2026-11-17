@@ -59,6 +59,22 @@ export interface ActionWatchdogOptions {
   now?: () => number;
   /** Durable action-level state, rehydrated explicitly during startup. */
   persistence?: WatchdogPersistence;
+  /**
+   * Failures after which an action counts as stuck, not merely unlucky. The
+   * block cooldown only paces retries: 2026-11-08 a bot sat under its home
+   * for a week with ~1000 identical failures and nothing ever raised it.
+   * Default 12 (about an hour of cooldown cycles).
+   */
+  escalateAfter?: number;
+  /** Called when an action's failures reach each multiple of `escalateAfter`. */
+  onEscalate?: (info: ActionEscalation) => void;
+}
+
+/** An action that keeps failing across many cooldown cycles. */
+export interface ActionEscalation {
+  action: string;
+  failures: number;
+  reason: string;
 }
 
 /** How one settled run of an action changed its failure state. */
@@ -87,6 +103,7 @@ export interface BlockView {
 
 export const DEFAULT_MAX_FAILURES = 3;
 export const DEFAULT_COOLDOWN_MS = 10 * 60_000;
+export const DEFAULT_ESCALATE_AFTER = 12;
 
 /**
  * Stable fingerprint of one high-level action: task type + normalized
@@ -234,6 +251,8 @@ export class ActionWatchdog {
   private readonly cooldownMs: number;
   private readonly now: () => number;
   private readonly persistence: WatchdogPersistence | undefined;
+  private readonly escalateAfter: number;
+  private readonly onEscalate: ((info: ActionEscalation) => void) | undefined;
   /** fingerprint -> consecutive failure count (not counting resets/partials). */
   private readonly failures = new Map<string, number>();
   /** Cooldowns retained through expiry until the scheduler consumes the retry. */
@@ -244,6 +263,8 @@ export class ActionWatchdog {
     this.cooldownMs = options.cooldownMs ?? DEFAULT_COOLDOWN_MS;
     this.now = options.now ?? Date.now;
     this.persistence = options.persistence;
+    this.escalateAfter = Math.max(1, Math.floor(options.escalateAfter ?? DEFAULT_ESCALATE_AFTER));
+    this.onEscalate = options.onEscalate;
   }
 
   rehydrate(): void {
@@ -318,6 +339,12 @@ export class ActionWatchdog {
       logger.warn({ action, failures: count, cooldownMs: this.cooldownMs }, "action blocked by anti-loop watchdog");
     }
     this.persist(action);
+    if (count % this.escalateAfter === 0) {
+      const lastReason = reason !== "" ? reason : this.blocks.get(action)?.lastReason ?? "";
+      logger.error({ action, failures: count, reason: lastReason }, "action stuck: repeated failures across cooldowns");
+      try { this.onEscalate?.({ action, failures: count, reason: lastReason }); }
+      catch (err) { logger.error({ err: String(err), action }, "watchdog escalation handler threw"); }
+    }
   }
 
   /** Reset an action's failure state (fresh owner intent, or an owner success). */
@@ -366,12 +393,15 @@ export class ActionWatchdog {
     const views: BlockView[] = [];
     for (const block of [...this.blocks.values()].sort((a, b) => b.blockedAt - a.blockedAt)) {
       if (block.retryAt <= now) continue;
+      // Past the escalation threshold the same attempt has failed for hours:
+      // tell the director to change approach, not to wait out another block.
+      const stuck = (this.failures.get(block.action) ?? block.failures) >= this.escalateAfter ? "STUCK, retrying will not help: " : "";
       views.push({
         action: block.action,
-        reason:
+        reason: stuck + (
           block.lastReason === ""
             ? `${block.failures} failed attempts; temporarily blocked until ${new Date(block.retryAt).toISOString()}`
-            : `${block.failures} failed attempts (${block.lastReason}); temporarily blocked until ${new Date(block.retryAt).toISOString()}`,
+            : `${block.failures} failed attempts (${block.lastReason}); temporarily blocked until ${new Date(block.retryAt).toISOString()}`),
         retryInSeconds: Math.max(0, Math.ceil((block.retryAt - now) / 1000)),
       });
     }
