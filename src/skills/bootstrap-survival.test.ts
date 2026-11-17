@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { BootstrapRunner, groundLevelAt, isNearAnySite, isNearSurfaceElevation, isUsableStoneRelocation, logsForSticks, maxWoolColorCount, stoneExplorationSites } from "./bootstrap-survival.js";
+import { BootstrapRunner, groundLevelAt, homeSnapAllowed, isNearAnySite, isNearSurfaceElevation, isUsableStoneRelocation, logsForSticks, maxWoolColorCount, stoneExplorationSites } from "./bootstrap-survival.js";
 import { BootstrapStage, nextBootstrapStage } from "../agent/bootstrap.js";
 import { Vec3 } from "vec3";
 
@@ -117,4 +117,15 @@ test("an odd plank cannot make sticks, so a log is gathered", () => {
   assert.equal(logsForSticks(4, [["oak_planks", 2]]), 0);
   assert.equal(logsForSticks(5, [["oak_planks", 2]]), 1);
   assert.equal(logsForSticks(0, []), 0);
+});
+
+test("a home Y snap cannot drag home down into the bot's own shaft", () => {
+  // 2026-11-06: home y=63 slid to y=50 under a plank roof and fill.
+  const home = { x: 0, y: 63, z: 0 };
+  const covered = { 64: "oak_planks", 65: "oak_planks", 58: "dirt" };
+  const bot = columnBot(covered);
+  assert.equal(homeSnapAllowed(bot, home, 50), false, "a 13 block drop under cover");
+  assert.equal(homeSnapAllowed(bot, home, 59), true, "a small adjustment still passes");
+  assert.equal(homeSnapAllowed(bot, home, 70), true, "raising home always passes");
+  assert.equal(homeSnapAllowed(columnBot({}), { x: 0, y: 100, z: 0 }, 90), true, "a real lower surface under open sky passes");
 });

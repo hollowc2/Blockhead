@@ -609,7 +609,7 @@ export class BootstrapRunner {
     const p = self.position;
     if (Math.hypot(p.x - home.x, p.z - home.z) <= ARRIVE_RANGE) {
       const surfaceY = groundLevelAt(bot, Math.floor(home.x), Math.floor(home.z)) ?? Math.floor(p.y);
-      if (surfaceY !== Math.floor(home.y)) {
+      if (surfaceY !== Math.floor(home.y) && homeSnapAllowed(bot, home, surfaceY, this.opts.logger)) {
         this.opts.state.setHome({ ...home, y: surfaceY });
         this.opts.logger.info({ from: Math.floor(home.y), to: surfaceY }, "home Y snapped to ground level");
       }
@@ -630,7 +630,7 @@ export class BootstrapRunner {
         const after = bot.entity;
         if (after !== null) {
           const surfaceY = groundLevelAt(bot, Math.floor(home.x), Math.floor(home.z)) ?? Math.floor(after.position.y);
-          if (surfaceY !== Math.floor(home.y)) {
+          if (surfaceY !== Math.floor(home.y) && homeSnapAllowed(bot, home, surfaceY, this.opts.logger)) {
             this.opts.state.setHome({ ...home, y: surfaceY });
             this.opts.logger.info({ from: Math.floor(home.y), to: surfaceY }, "home Y snapped to ground level");
           }
@@ -692,7 +692,7 @@ export class BootstrapRunner {
 
     if (Math.hypot(p.x - home.x, p.z - home.z) <= ARRIVE_RANGE) {
       const surfaceY = snapY();
-      if (surfaceY !== Math.floor(home.y)) {
+      if (surfaceY !== Math.floor(home.y) && homeSnapAllowed(bot, home, surfaceY, this.opts.logger)) {
         this.opts.state.setHome({ ...home, y: surfaceY });
         this.opts.logger.info({ from: Math.floor(home.y), to: surfaceY }, "home Y snapped to ground level");
       }
@@ -704,7 +704,7 @@ export class BootstrapRunner {
       const after = bot.entity;
       if (after !== null) {
         const surfaceY = groundLevelAt(bot, Math.floor(home.x), Math.floor(home.z)) ?? Math.floor(after.position.y);
-        if (surfaceY !== Math.floor(home.y)) {
+        if (surfaceY !== Math.floor(home.y) && homeSnapAllowed(bot, home, surfaceY, this.opts.logger)) {
           this.opts.state.setHome({ ...home, y: surfaceY });
           this.opts.logger.info({ from: Math.floor(home.y), to: surfaceY }, "home Y snapped to ground level");
         }
@@ -864,7 +864,7 @@ export class BootstrapRunner {
     const after = bot.entity;
     if (after !== null) {
       const surfaceY = groundLevelAt(bot, Math.floor(home.x), Math.floor(home.z)) ?? Math.floor(after.position.y);
-      if (surfaceY !== Math.floor(home.y)) {
+      if (surfaceY !== Math.floor(home.y) && homeSnapAllowed(bot, home, surfaceY, this.opts.logger)) {
         this.opts.state.setHome({ ...home, y: surfaceY });
         this.opts.logger.info({ from: Math.floor(home.y), to: surfaceY }, "home Y snapped to ground level");
       }
@@ -2703,6 +2703,32 @@ function isBuildingBlock(block: Block | null): boolean {
 }
 
 /** True when no ground block covers this cell (tree canopy does not count). */
+/** Largest drop a home-Y snap may make when the new standing cell is under cover. */
+export const MAX_COVERED_HOME_DROP = 6;
+
+/**
+ * Whether re-snapping home to `candidateY` is safe. A drop larger than a few
+ * blocks onto a cell with anything solid above it is not a lower surface, it
+ * is the bot's own shaft, fill or a cave under the base: 2026-11-06 home slid
+ * from the y=63 surface to y=50, the base was then built underground, zombies
+ * spawned in its dark pocket, and the bot died 18 times and starved there.
+ * Raising home, small adjustments, and drops onto open sky still pass.
+ */
+export function homeSnapAllowed(bot: Bot, home: { x: number; y: number; z: number }, candidateY: number, logger?: { warn: (o: object, m: string) => void }): boolean {
+  const drop = Math.floor(home.y) - candidateY;
+  if (drop <= MAX_COVERED_HOME_DROP) return true;
+  const x = Math.floor(home.x), z = Math.floor(home.z);
+  for (let y = candidateY + 2; y <= 319; y++) {
+    const block = bot.blockAt(new Vec3(x, y, z));
+    if (block === null) return true; // above the loaded height
+    if (block.boundingBox === "block") {
+      logger?.warn({ from: Math.floor(home.y), to: candidateY, coveredBy: block.name, at: y }, "home Y snap refused: the new level is under cover");
+      return false;
+    }
+  }
+  return true;
+}
+
 function hasOpenSkyAbove(bot: Bot, feet: Vec3): boolean {
   for (let y = feet.y + 2; y <= 319; y++) {
     const block = bot.blockAt(new Vec3(feet.x, y, feet.z));
