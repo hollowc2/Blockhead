@@ -1906,11 +1906,16 @@ async function travelHomeAndWaitImpl(bot: Bot, home: HomeLocation, options: Trav
       arrivalRange,
       timeoutMs: legTimeout,
     }, "home route leg");
+    // A 3D GoalNear radius wider than the height tolerance is already met
+    // from a pocket two blocks under the home cell: the pathfinder answers
+    // "arrived" without moving, the height check fails, and the no-progress
+    // exit repeats forever (2026-11-08: starving at y=48 under a y=50 home).
+    // From the wrong height the final leg must demand the cell itself.
     const interiorCells = finalLeg && skyHomeY !== null && skyHomeY - homeSurfaceY >= 2
       ? homeApproachCells(bot, home, homeSurfaceY, arrivalRange).filter(cell => atHomeHeight(cell.y)) : [];
     const routeGoal = interiorCells.length > 0
       ? new goals.GoalCompositeAny(interiorCells.map(cell => new goals.GoalNear(cell.x, cell.y, cell.z, 0)))
-      : new goals.GoalNear(goal.x, goal.y, goal.z, Math.min(range, 3));
+      : new goals.GoalNear(goal.x, goal.y, goal.z, finalLeg && !atHomeHeight(current.position.y) ? Math.min(range, 1) : Math.min(range, 3));
     const trip = bot.pathfinder
       .goto(routeGoal)
       .then(() => ({ status: "arrived" } as const), (err: unknown) => ({ status: "failed" as const, error: String(err) }));

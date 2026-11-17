@@ -848,6 +848,39 @@ test("a tree canopy high over the home steps off instead of reporting the entran
   assert.ok(position.y < 70, "stepped down off the canopy");
 });
 
+test("a pocket two blocks under home is not satisfied by the wide final-leg goal", async () => {
+  // 2026-11-08: at 22,48,-40 under a y=50 home the 3D GoalNear(range 3) was
+  // already met, so every trip "arrived" without moving and failed no-progress.
+  const { goals } = requireLib("mineflayer-pathfinder");
+  const position = new Vec3(22.38, 48, -39.5);
+  const bot = {
+    registry: minecraftData("1.21.4"), game: { dimension: "overworld" }, collectBlock: {}, health: 1,
+    entity: { position, onGround: true },
+    blockAt: (at: Vec3) => {
+      const p = at.floored();
+      const pocket = p.x === 22 && p.z === -40 && p.y >= 48 && p.y <= 51;
+      const roomFloor = p.x === 24 && p.z === -39 && p.y >= 50 && p.y <= 51;
+      const solid = !pocket && !roomFloor && (p.y <= 47 || p.y === 49 || p.y === 50 || p.y === 51 || p.y === 52);
+      return { position: p, name: solid ? "stone" : "air", boundingBox: solid ? "block" : "empty", hardness: 1.5 };
+    },
+    inventory: { items: () => [] },
+    clearControlStates: () => {}, setControlState: () => {},
+    pathfinder: {
+      setMovements: () => {}, stop: () => {}, setGoal: () => {},
+      goto: async (goal: { isEnd(node: { x: number; y: number; z: number }): boolean }) => {
+        if (goal.isEnd(position.floored())) return; // the real pathfinder returns at once
+        position.set(22.5, 50, -39.5);
+      },
+    },
+  } as any;
+  void goals;
+  const signal = new AbortController().signal;
+  const result = await new WorldActionExecutor().run("pocket-under-home", signal, () =>
+    travelHomeAndWait(bot, { x: 22, y: 50, z: -40, dimension: "overworld" }, { signal, timeoutMs: 3000 }));
+  assert.equal(result.status, "arrived");
+  assert.equal(position.y, 50);
+});
+
 test("a cave far under the home column climbs out instead of reporting the entrance", async () => {
   // 18:24 2026-10-18: at y=25 under a y=103 home every trip home failed with
   // "entrance needs repair" and the staircase climb never ran.
