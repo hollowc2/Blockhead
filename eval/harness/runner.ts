@@ -17,6 +17,8 @@ export interface RunOptions {
   suiteId: string;
   keepArtifacts: boolean;
   git: { sha: string; dirty: boolean };
+  /** The harness's own sha, when the agent under test is another checkout. */
+  harnessGitSha?: string;
   llm: string;
   log: (line: string) => void;
   now?: () => number;
@@ -63,6 +65,7 @@ export async function runSuite(options: RunOptions): Promise<SuiteReport> {
     wallSeconds: Math.round((finished - started) / 1000),
     gitSha: options.git.sha,
     gitDirty: options.git.dirty,
+    ...(options.harnessGitSha === undefined ? {} : { harnessGitSha: options.harnessGitSha }),
     llm: options.llm,
     valid: invalidReasons.length === 0,
     invalidReasons,
