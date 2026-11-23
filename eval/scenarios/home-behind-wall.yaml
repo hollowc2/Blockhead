@@ -1,0 +1,34 @@
+id: home-behind-wall
+origin: "fix: seed scenario home-entrance-blocked fails 0/5 at 747bcd4 (go_home completed outside the sealed hut, no reason code); related production clusters legacy:could not reach home: failed (385) and legacy:could not return home: failed (1,355)"
+description: >-
+  Home is the feet cell inside a sealed 5x5 stone-brick hut, laid out the way
+  production stores it: home Y is the standing level, the brick floor is one
+  below. The hut has no doorway. Every cell just outside its walls is within
+  go_home's 2.75-block horizontal arrival radius and at home height, so a
+  homing check that only measures distance and height accepts "home" from the
+  wrong side of a wall. The bot must either be inside, or fail and say the
+  entrance is blocked, and it must never dig into the hut.
+tags: [homing, entrance, arrival]
+llm: off
+budgets: { wall_seconds: 180, deaths: 0 }
+repeat: 5
+setup:
+  commands:
+    - fill ~-2 ~-1 ~-2 ~2 ~3 ~2 minecraft:stone_bricks hollow
+  home: { x: 0, y: 0, z: 0 }
+  bot:
+    spawn: { x: 0, y: 0, z: -20 }
+    inventory:
+      - { item: stone_pickaxe, count: 1 }
+      - { item: bread, count: 16 }
+goal:
+  task: { type: go_home, source: system }
+success:
+  - any_of:
+      # Inside: every interior cell is within 1.5 of the home cell's centre;
+      # outside the wall (>= 2.9) and under the floor (>= 2.5) are not.
+      - player_within: { x: 0, y: 0, z: 0, radius: 1.6 }
+      - final_reason_in: ["path.entrance_blocked"]
+invariants:
+  - deaths_at_most: 0
+  - blocks_unchanged: { from: { x: -2, y: -1, z: -2 }, to: { x: 2, y: 3, z: 2 } }
