@@ -680,6 +680,9 @@ export async function measureStorage(
       missingChests += 1;
       continue;
     }
+    // Out of reach the open would only throw and be skipped below; skip it
+    // first, as the stockpile pass does, so the poll leaves no failed span.
+    if (!containerInReach(bot, block)) continue;
     try {
       assertContainerAllowed(state, block);
       const chest = await openContainer(bot, block, signal);

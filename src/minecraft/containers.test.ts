@@ -6,7 +6,7 @@ import { Vec3 } from "vec3";
 import type { AgentState } from "../agent/state.js";
 import { withWorldActionLease } from "../agent/world-actions.js";
 import type { StorageRepository } from "../memory/storage.js";
-import { adoptHomeChests, chestOpenableAt, countStoredItems, findHomeChest, deliverCarried, describeDeliveryFailure, homeStorageUnloaded, rememberChestContents, pruneBlockedChests, withdrawFirstOfEach } from "./containers.js";
+import { adoptHomeChests, chestOpenableAt, countStoredItems, measureStorage, findHomeChest, deliverCarried, describeDeliveryFailure, homeStorageUnloaded, rememberChestContents, pruneBlockedChests, withdrawFirstOfEach } from "./containers.js";
 import { junkToShed, MIN_FREE_SLOTS_FOR_GATHER } from "./inventory.js";
 
 function leased<T>(action: () => Promise<T>): Promise<T> {
@@ -114,6 +114,22 @@ test("the stockpile pass does not try to open a loaded chest beyond reach", asyn
   } as unknown as Bot;
   rememberChestContents(992, chest, { coal: 7 });
   assert.deepEqual(await leased(() => countStoredItems(far, state, storage)), { coal: 7 }, "falls back to the last read");
+  assert.equal(opens, 0);
+});
+
+test("measuring storage skips a loaded chest beyond reach instead of trying to open it", async () => {
+  const chest = { x: 10, y: 64, z: 0 };
+  const storage = { list: () => [chest] } as unknown as StorageRepository;
+  const state = { worldId: 993 } as unknown as AgentState;
+  let opens = 0;
+  const far = {
+    entity: { position: new Vec3(0.5, 64, 0.5) },
+    blockAt: () => ({ name: "chest", type: 1, position: new Vec3(chest.x, chest.y, chest.z) }),
+    openContainer: async () => { opens++; throw new Error("should not open"); },
+  } as unknown as Bot;
+  const measured = await leased(() => measureStorage(far, state, storage));
+  assert.equal(measured.reachable, false);
+  assert.equal(measured.missingChests, 0);
   assert.equal(opens, 0);
 });
 
