@@ -516,6 +516,9 @@ test("the director consults the LLM at most once per interval and then stands by
   h.crisis = null;
   h.shortage = null;
   h.config.background!.llm_decision_interval_seconds = 60;
+  // A pick that does work: after a "wait" with nothing changed the model is
+  // not re-asked at all (see the unchanged-inputs tests below).
+  h.directorResult = { task: { type: "collect_resource", resource: "iron_ore", quantity: 12 } };
 
   await h.manager.tick();
   assert.equal(h.decisionCount, 1);
@@ -1274,3 +1277,107 @@ for (const reason of ["could not return home: failed", "storage unavailable"]) {
     } finally { h.manager.stop(); }
   });
 }
+
+/** The no-op upgrade check the fallback ladder enqueues, as `task.completed` carries it. */
+function completedFallbackUpgradeTask(id: string): Task {
+  return {
+    id,
+    type: "upgrade_equipment",
+    priority: TaskPriority.BACKGROUND,
+    source: "background",
+    objective: "Upgrade tools when resources allow.",
+    parameters: {},
+    status: TaskStatus.COMPLETED,
+    createdAt: new Date().toISOString(),
+  };
+}
+
+test("a vetoed director pick does not re-ask the model every time the fallback's no-op task settles", async (t) => {
+  // Maia 2026-11-23 14:24-14:34: the director picked a restore for a full
+  // stockpile, the veto ran the fallback ladder, its upgrade check completed
+  // in 50 ms, and that completion kicked a decision-eligible pass that
+  // skipped the 60 s interval: one ~5 s model call every 6-7 s, all day.
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const h = newHarness(20, 19);
+  h.crisis = null;
+  h.shortage = null;
+  h.config.background!.llm_decision_interval_seconds = 60;
+  h.directorResult = { task: { type: "stockpile_maintenance", kind: "wood" } };
+
+  await h.manager.tick();
+  assert.equal(h.decisionCount, 1);
+  assert.equal(h.enqueued.at(-1)?.type, "upgrade_equipment", "the veto ran the fallback ladder");
+
+  for (let i = 0; i < 10; i++) {
+    h.advance(6_000);
+    h.bus.emit("task.completed", { task: completedFallbackUpgradeTask(`upgrade-${i}`) });
+    t.mock.timers.tick(1_000);
+    await flushMacrotasks();
+  }
+  assert.equal(h.decisionCount, 1, "the manager's own fallback work settling is not news to the director");
+
+  h.manager.stop();
+  t.mock.timers.reset();
+});
+
+test("after an idle director pick the model is not re-asked while its inputs are unchanged", async () => {
+  const h = newHarness(20, 19);
+  h.crisis = null;
+  h.shortage = null;
+  h.config.background!.llm_decision_interval_seconds = 60;
+  h.directorResult = { task: { type: "stockpile_maintenance", kind: "wood" } };
+
+  await h.manager.tick();
+  assert.equal(h.decisionCount, 1);
+
+  // Interval after interval with the same inputs: the same no-op answer
+  // would come back, so the model is not asked.
+  for (let i = 0; i < 5; i++) {
+    h.advance(60_000);
+    await h.manager.tick();
+  }
+  assert.equal(h.decisionCount, 1, "unchanged inputs after an idle pick do not re-ask the model");
+
+  // The world changes (the base now needs work): the next interval asks.
+  h.buildNeedsWork = true;
+  h.directorResult = { task: { type: "build_base" } };
+  h.advance(60_000);
+  await h.manager.tick();
+  assert.equal(h.decisionCount, 2, "a changed situation is asked about at the next interval");
+
+  // A real pick keeps the usual cadence: the next interval asks again.
+  h.advance(60_000);
+  await h.manager.tick();
+  assert.equal(h.decisionCount, 3, "after a pick that did work the interval cadence holds");
+
+  h.manager.stop();
+});
+
+test("unchanged inputs are still re-checked after the staleness cap", async () => {
+  const h = newHarness(20, 19);
+  h.crisis = null;
+  h.shortage = null;
+  h.config.background!.llm_decision_interval_seconds = 60;
+  h.directorResult = { task: { type: "wait" } };
+
+  await h.manager.tick();
+  h.advance(9 * 60_000);
+  await h.manager.tick();
+  assert.equal(h.decisionCount, 1, "a wait with nothing changed holds for the staleness cap");
+  h.advance(60_000);
+  await h.manager.tick();
+  assert.equal(h.decisionCount, 2, "after ten minutes the model is asked again");
+
+  h.manager.stop();
+});
+
+test("the situation digest names the stockpile kinds a restore could act on", async () => {
+  const h = newHarness(20, 19);
+  h.crisis = null;
+  h.shortage = null;
+  h.directorResult = { task: { type: "wait" } };
+  await h.manager.tick();
+  // The harness snapshot is short on food only.
+  assert.match(h.lastSituation ?? "", /Stockpile restores that can act now: food\./);
+  h.manager.stop();
+});

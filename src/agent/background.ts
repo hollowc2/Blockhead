@@ -59,6 +59,13 @@ const GOAL_AFTER_DEATH_PAUSE_MS = 60 * 60_000;
 /** Nor while GOAL_MAX_DEATHS deaths fall within this window. */
 const GOAL_UNSAFE_WINDOW_MS = 6 * 60 * 60_000;
 const RE_CHECK_DELAY_MS = 1_000;
+/**
+ * After a director pick that did nothing (a "wait" or a vetoed choice), the
+ * model is not asked again while its inputs are unchanged, up to this long:
+ * the same inputs bring back the same no-op answer (2026-11-23, one model
+ * call every 6-7 s). The cap re-checks what the digest does not capture.
+ */
+const UNCHANGED_REASK_MS = 10 * 60_000;
 
 /** Horizontal standoff from home at which the bot counts as "home". */
 const AUTO_SLEEP_HOME_RADIUS = 12;
@@ -143,6 +150,12 @@ export class BackgroundManager {
   private recheckPending = false;
   /** Wall-clock of the last LLM director call (decision-interval throttle). */
   private lastDecisionAt: number | null = null;
+  /** The last director pick did nothing: a "wait" or a vetoed choice. */
+  private lastDecisionIdle = false;
+  /** The director inputs that pick was made on (see `directorFingerprint`). */
+  private lastDecisionFingerprint: string | null = null;
+  /** Whether the pending kick's pass may skip the decision interval. */
+  private kickEligible = false;
 
   /** Wall-clock of the last home-chest restore attempt (repair cooldown). */
   private lastHomeChestRepairAt: number | null = null;
@@ -210,11 +223,11 @@ export class BackgroundManager {
         this.lastBlockNotice.delete(key);
         this.opts.backgroundFailures?.remove(key);
       }
-      this.scheduleKick();
+      this.scheduleKick(settleIsNews(task));
     };
     const onFailed = ({ task }: { task: Task }): void => {
       this.recordFailure(task);
-      this.scheduleKick();
+      this.scheduleKick(settleIsNews(task));
     };
     // One-shot re-checks, retained so stop() detaches them: a session's
     // manager is rebuilt on reconnect and must not keep firing on a dead bot.
@@ -256,11 +269,14 @@ export class BackgroundManager {
    * pace). A kick never schedules another kick — only settle events and the
    * periodic timer do — so the loop cannot recurse.
    */
-  private scheduleKick(): void {
+  private scheduleKick(decisionEligible = true): void {
+    this.kickEligible ||= decisionEligible;
     if (this.kickTimer !== null) return;
     this.kickTimer = setTimeout(() => {
       this.kickTimer = null;
-      void this.tick(true);
+      const eligible = this.kickEligible;
+      this.kickEligible = false;
+      void this.tick(eligible);
     }, RE_CHECK_DELAY_MS);
     this.kickTimer.unref?.();
   }
@@ -577,18 +593,28 @@ export class BackgroundManager {
 
     try {
       const buildCheck = await this.worldProbe(() => this.opts.buildBase.needsAttention());
+      // A pick that did nothing, on inputs that have not changed since, would
+      // come back the same: stand by instead of asking again (up to the cap).
+      const fingerprint = this.directorFingerprint(snapshot, buildCheck);
+      if (!decisionEligible && this.lastDecisionIdle && fingerprint === this.lastDecisionFingerprint
+        && this.lastDecisionAt !== null && now - this.lastDecisionAt < UNCHANGED_REASK_MS) return;
       const decision = await this.opts.decider.decideNextTask(
         { from: "system", instruction: "Choose the next background task." },
         this.toolContext(),
         this.buildSituation(snapshot, buildCheck),
       );
       this.lastDecisionAt = now;
-      if (!this.applyDirectedDecision(decision, snapshot)) await this.deterministicFallback(snapshot);
+      this.lastDecisionFingerprint = fingerprint;
+      const applied = this.applyDirectedDecision(decision, snapshot);
+      this.lastDecisionIdle = !applied || decision.task.type === "wait";
+      if (!applied) await this.deterministicFallback(snapshot);
     } catch (err) {
       // Model down or invalid output: the deterministic ladder keeps the bot
       // working, and the interval is honored before the next attempt.
       logger.warn({ err: String(err) }, "director decision failed; falling back to deterministic ladder");
       this.lastDecisionAt = now;
+      this.lastDecisionIdle = false;
+      this.lastDecisionFingerprint = null;
       await this.deterministicFallback(snapshot);
     }
   }
@@ -824,6 +850,10 @@ export class BackgroundManager {
         .join("; ");
       lines.push(`Stockpiles: ${shortages}.`);
     }
+    // The model kept choosing restores for full stockpiles, which the veto
+    // skips; name the kinds a restore would actually act on.
+    const actionable = this.actionableStockpileKinds(snapshot);
+    lines.push(`Stockpile restores that can act now: ${actionable.length > 0 ? actionable.join(", ") : "none (choose stockpile_maintenance only for a kind listed here)"}.`);
     lines.push(
       `Base structure: ${buildCheck.needsWork ? `incomplete (${buildCheck.reason ?? "needs work"})` : "complete"}.`,
     );
@@ -851,6 +881,32 @@ export class BackgroundManager {
     }
 
     return lines.join("\n");
+  }
+
+  /** Stockpile kinds short of target and not cooling down after a failed restore. */
+  private actionableStockpileKinds(snapshot: StockpileSnapshot): string[] {
+    const now = this.now();
+    return snapshot.deficits
+      .map((deficit) => deficit.kind)
+      .filter((kind) => (this.retryAt.get(kind) ?? 0) <= now);
+  }
+
+  /**
+   * What the director's choice depends on, minus the clock: which restores
+   * can act, the base, the time of day, the active goal, the cooldowns,
+   * failures and watchdog blocks. Counts and countdowns are left out so they do not look like news.
+   */
+  private directorFingerprint(snapshot: StockpileSnapshot, buildCheck: { needsWork: boolean }): string {
+    const now = this.now();
+    return JSON.stringify({
+      restores: this.actionableStockpileKinds(snapshot),
+      build: buildCheck.needsWork,
+      phase: this.opts.state.timePhase ?? null,
+      goal: this.opts.goals?.active()?.id ?? null,
+      cooldowns: [...this.retryAt].filter(([, at]) => at > now).map(([key]) => key).sort(),
+      failures: [...this.lastFailedAt.keys()].sort(),
+      blocked: this.opts.scheduler.blockedActions().map((block) => block.action).sort(),
+    });
   }
 
   /**
@@ -1412,6 +1468,16 @@ function goalStepLabel(type: string, args: Record<string, unknown>): string {
 const MAX_RESTORE_COOLDOWN_MS = 30 * 60_000;
 
 /** Only the restore manager may expire these shared-repository records. */
+/**
+ * Whether a settled task is news the director should hear about before its
+ * interval is up. The manager's own background work (fallback ladder, night
+ * return, re-arm) settling is not: a vetoed pick's fallback upgrade check
+ * completing in 50 ms kicked a fresh model call every 6-7 s (2026-11-23).
+ */
+function settleIsNews(task: Task): boolean {
+  return task.source !== "background";
+}
+
 function isRestoreFailureKey(action: string): boolean {
   return ["wood", "food", "fuel", "torches", "upgrade", "build", "light", "develop"].includes(action)
     || /^(resource|develop|rearm):/.test(action);
