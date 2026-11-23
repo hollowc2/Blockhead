@@ -7,11 +7,15 @@ a scenario that reproduces the failure, a root-cause fix, and before/after
 numbers. Invoke it with the group named, e.g.:
 
 > Follow `docs/implementation-prompts/agent-fix-loop.md` for triage group
-> `build_base · Base partially built: <n> wall, <n> roof, door ok still to go.`
+> `build_base · legacy:base partially built: <n> wall, <n> roof, door ok still to go.`
 > from `triage-2026-11-23.md`.
 
-You stop at a proposal. Merging needs `npm run gate -- <branch>` to pass,
-and then the owner decides. Deploying is the owner's call too.
+Copy the group id exactly as the report's section heading spells it,
+including any `legacy:` prefix.
+
+You stop at a proposal. You don't run the gate: whoever reviews your branch
+runs `npm run gate -- <branch>` independently, and then the owner decides
+whether to merge. Deploying is the owner's call too.
 
 ## Hard rules
 
@@ -62,9 +66,12 @@ The triage report is written daily at 00:30 on Maia into the live
 checkout. Read it there, read-only:
 
 ```bash
-ssh maia 'ls -t /mnt/Repos/Games/Blockhead/data/triage/'
+ssh maia 'bash -c "command ls -t /mnt/Repos/Games/Blockhead/data/triage/"'
 ssh maia 'cat /mnt/Repos/Games/Blockhead/data/triage/triage-<date>.md'
 ```
+
+Maia's login shell is fish and `ls` is aliased there: wrap anything with
+`$`, loops or pipes in `bash -c`, or send a script with `ssh maia 'bash -s' <<'EOF'`.
 
 Each group has a section `## <n>. \`<group id>\``. It gives the failure
 count, time lost, stuck span, trend, one example message, up to three span
@@ -96,6 +103,13 @@ Write `eval/scenarios/<id>.yaml` following [`eval/README.md`](../../eval/README.
   non-self-check `origin` to say `production`, `regression` or `fix`.
   - Tag it with the task type and a topic, e.g. `[build_base, building]`.
 - **Rebuild the failing situation in the world**, not a caricature of it.
+  When the failure depends on an actual production structure, copy it block
+  for block. Read a *copy* of the live world's region file (scp
+  `maia:mc-server/<level-name>/region/r.<x>.<z>.mca` into your scratch dir;
+  autosave flushes it every few minutes, and never run console commands on
+  the live server), decode the area around the failure and emit `setblock`
+  commands. `eval/scenarios/base-roof-over-head.yaml` (on its branch until
+  merged) is an example made this way.
   Use `setup.commands` for the terrain or structure (`fill`, `setblock`,
   relative to the slot origin), `setup.bot` for position, inventory and
   equipment, `setup.containers` for chest contents, and `setup.home` for
@@ -117,7 +131,9 @@ npx tsx eval/run.ts --scenario <id> --keep-artifacts
 
 It must fail on main: at most 2 of 5, and normally 0 of 5. The failure must
 be the same one: compare the final reason, the trace reasons, and the
-attempt's `agent.out`/`agent.db` under `$TMPDIR/blockhead-eval/`.
+attempt's `agent.out`/`agent.db` under `/tmp/blockhead-eval/<suite id>/`
+(the report's `artifacts` field names it). Other agents' runs live in
+`/tmp/blockhead-eval/` too; only touch your own suite directory.
 
 - **It passes on main?** Your reproduction is wrong. Revise it until it fails
   for the production reason.
@@ -188,13 +204,10 @@ Write `eval/proposals/agent-fix-<slug>.md`. That is the branch name with
   watch in the next scorecard or triage after a deploy.
 - **Not done:** anything left open.
 
-Then run the gate yourself and paste its summary into the proposal:
+Don't run the gate; the reviewer does (see the top of this file).
 
-```bash
-EVAL_PORT=$EVAL_PORT npx tsx scripts/gate.ts agent/fix-<slug>
-```
-
-Report back with the branch name, the gate verdict and the proposal path.
+Report back with the branch name, the red/green numbers, the suite diff and
+the proposal path.
 Don't merge, push, deploy or update `eval/baselines/main.json`. When the
 owner merges, they rewrite the baseline in the same merge
 (`npx tsx eval/run.ts --write-baseline`).

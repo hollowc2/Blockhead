@@ -1,7 +1,7 @@
 import type { LlamaClient, LlmMessage } from "./client.js";
 import { buildStateSnapshot, type DecisionInput, type StateSnapshot } from "./context.js";
-import { buildDirectorMessages, buildGoalDecisionMessages, buildMessages, fewShotsFromSkills } from "./prompt.js";
-import { AgentDecisionSchema, NextGoalActionSchema, NextTaskSchema, type AgentDecision, type NextGoalActionDecision, type NextTaskDecision } from "./schemas.js";
+import { buildDirectorMessages, buildGoalDecisionMessages, buildMessages, buildPlanMessages, buildRecoveryMessages, fewShotsFromSkills } from "./prompt.js";
+import { AgentDecisionSchema, NextGoalActionSchema, NextTaskSchema, PlanDecisionSchema, RecoveryDecisionSchema, type AgentDecision, type NextGoalActionDecision, type NextTaskDecision, type PlanDecision, type RecoveryDecision } from "./schemas.js";
 import type { DebugLog } from "./debug-log.js";
 import { currentSpan, withSpan } from "../trace/span.js";
 import type { SkillsRepository } from "../memory/skills.js";
@@ -11,7 +11,7 @@ import type { ToolContext } from "../tools/types.js";
 export interface DecisionMakerOptions { client: LlamaClient; registry: ToolRegistry; debugLog: DebugLog; maxRetries: number; skills?: SkillsRepository; }
 export type LlmRuntimeState = "READY" | "PAUSED" | "DEGRADED";
 const FEW_SHOT_FETCH = 8;
-export interface LlmActivity { thinking: boolean; callType: "owner_instruction" | "background_director" | "goal_decision" | null; startedAt: string | null; }
+export interface LlmActivity { thinking: boolean; callType: "owner_instruction" | "background_director" | "goal_decision" | "plan" | "recovery" | null; startedAt: string | null; }
 export interface LlmCallRecord { at: number; latencyMs: number; tool: string; rationale: string | null; success: boolean; error: string | null; }
 /**
  * A successful decision; failed calls never replace it, so the latest reasoning survives an outage.
@@ -89,6 +89,47 @@ export class DecisionMaker {
     });
   }
 
+  /**
+   * Planner mode (research sandbox P6): break an owner instruction into
+   * ordered steps. Invalid output throws like every decision; the planner
+   * then falls back to the rails' single-tool `decide`.
+   */
+  async decidePlan(input: DecisionInput, ctx: ToolContext): Promise<PlanDecision> {
+    return this.withActivity("plan", async (startedAt) => {
+      const snapshot = buildStateSnapshot(ctx, input); this.logRequest(snapshot, { event: "plan_decision" });
+      const result = await this.completeWithRepair(PlanDecisionSchema, buildPlanMessages(snapshot), "plan_decision", normalizePlan);
+      const decision = result.decision as PlanDecision;
+      this.resume();
+      this.logResult(decision, result.raw, Date.now() - startedAt);
+      this.recordDecision("plan", { at: startedAt, latencyMs: Date.now() - startedAt, tool: decision.steps.map((step) => step.type).join(">") || "respond", rationale: concise(decision.rationale) });
+      return decision;
+    });
+  }
+
+  /**
+   * Planner mode: choose a recovery for a failed plan step. `allowed` is the
+   * option set the failure's reason code permits; an answer outside it is
+   * invalid output (repaired like a schema error, then thrown).
+   */
+  async decideRecovery(input: DecisionInput, ctx: ToolContext, failure: string, allowed: readonly RecoveryDecision["action"]["type"][]): Promise<RecoveryDecision> {
+    return this.withActivity("recovery", async (startedAt) => {
+      const snapshot = buildStateSnapshot(ctx, input); this.logRequest(snapshot, { event: "recovery_decision", failure, allowed });
+      const schema = {
+        parse: (value: unknown): RecoveryDecision => {
+          const decision = RecoveryDecisionSchema.parse(value);
+          if (!allowed.includes(decision.action.type)) throw new Error(`recovery "${decision.action.type}" is not allowed here; choose one of: ${allowed.join(", ")}`);
+          return decision;
+        },
+      };
+      const result = await this.completeWithRepair(schema, buildRecoveryMessages(snapshot, failure, allowed), "recovery_decision", normalizeRecovery);
+      const decision = result.decision;
+      this.resume();
+      this.logResult(decision, result.raw, Date.now() - startedAt);
+      this.recordDecision("recovery", { at: startedAt, latencyMs: Date.now() - startedAt, tool: decision.action.type, rationale: concise(decision.rationale) });
+      return decision;
+    });
+  }
+
   private withActivity<T>(callType: NonNullable<LlmActivity["callType"]>, action: (startedAt: number) => Promise<T>): Promise<T> {
     // One `llm` span per decision; the HTTP completions (and any repair
     // retries) nest under it. The chosen tool is read from the record the
@@ -117,7 +158,7 @@ export class DecisionMaker {
     } finally { this.activeCalls.delete(id); }
   }
 
-  private async completeWithRepair<T extends object>(schema: { parse(input: unknown): T }, initial: LlmMessage[], eventPrefix: string): Promise<ParsedResult<T>> {
+  private async completeWithRepair<T extends object>(schema: { parse(input: unknown): T }, initial: LlmMessage[], eventPrefix: string, normalize: (parsed: unknown) => unknown = normalizeDecision): Promise<ParsedResult<T>> {
     let messages = initial;
     let lastError: unknown;
     for (let attempt = 0; attempt <= this.maxRetries; attempt++) {
@@ -139,7 +180,7 @@ export class DecisionMaker {
         continue;
       }
       try {
-        const decision = schema.parse(normalizeDecision(parsed));
+        const decision = schema.parse(normalize(parsed));
         if (attempt > 0) this.debugLog.write({ event: `${eventPrefix}_corrected_retry_success`, attempt: attempt + 1 });
         return { decision, raw, startedAt };
       } catch (err) {
@@ -226,6 +267,50 @@ export function normalizeDecision(parsed: unknown): unknown {
   if (out.rationale === undefined && typeof out.reason === "string") out.rationale = out.reason;
   delete out.reason;
   if (typeof out.rationale === "string" && out.rationale.length > 300) out.rationale = out.rationale.slice(0, 300);
+  return out;
+}
+
+/**
+ * Planner near-misses: a step named by `tool`/`action`/`name` instead of
+ * `type`, its arguments nested under parameters/args/arguments, or the step
+ * list under `plan`.
+ */
+export function normalizePlan(parsed: unknown): unknown {
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return parsed;
+  const out: Record<string, unknown> = { ...(parsed as Record<string, unknown>) };
+  if (out.steps === undefined && Array.isArray(out.plan)) { out.steps = out.plan; delete out.plan; }
+  if (Array.isArray(out.steps)) out.steps = out.steps.map(normalizeStep);
+  if (out.rationale === undefined && typeof out.reason === "string") out.rationale = out.reason;
+  delete out.reason;
+  if (typeof out.rationale === "string" && out.rationale.length > 300) out.rationale = out.rationale.slice(0, 300);
+  return out;
+}
+
+/** Recovery near-misses: the decision near-misses, plus loosely shaped steps. */
+export function normalizeRecovery(parsed: unknown): unknown {
+  const out = normalizeDecision(parsed);
+  if (typeof out !== "object" || out === null) return out;
+  const action = (out as Record<string, unknown>).action;
+  if (typeof action === "object" && action !== null && Array.isArray((action as Record<string, unknown>).steps)) {
+    (action as Record<string, unknown>).steps = ((action as Record<string, unknown>).steps as unknown[]).map(normalizeStep);
+  }
+  return out;
+}
+
+function normalizeStep(step: unknown): unknown {
+  if (typeof step !== "object" || step === null || Array.isArray(step)) return step;
+  const out: Record<string, unknown> = { ...(step as Record<string, unknown>) };
+  if (out.type === undefined) {
+    for (const key of ["tool", "action", "name"]) {
+      if (typeof out[key] === "string") { out.type = out[key]; delete out[key]; break; }
+    }
+  }
+  for (const wrapper of ["parameters", "params", "args", "arguments"]) {
+    const nested = out[wrapper];
+    if (typeof nested !== "object" || nested === null || Array.isArray(nested)) continue;
+    delete out[wrapper];
+    for (const [name, arg] of Object.entries(nested as Record<string, unknown>)) if (out[name] === undefined) out[name] = arg;
+  }
   return out;
 }
 

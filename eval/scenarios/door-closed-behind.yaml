@@ -1,0 +1,28 @@
+id: door-closed-behind
+origin: "production risk found while backfilling a regression scenario for fix 4f54462 'close doors behind': a door the pathfinder opens on its own route is never closed (closeDoorBehind only follows openReachableDoor after a NoPath); fails at HEAD"
+description: >-
+  The bot is inside a closed hut whose only way out is an oak door, and is
+  sent to a spot 20 blocks outside. It has to open the door, go through,
+  and close it behind itself.
+tags: [movement, doors, finding]
+llm: off
+budgets: { wall_seconds: 120, deaths: 0 }
+repeat: 5
+setup:
+  commands:
+    - fill ~-3 ~0 ~-3 ~3 ~3 ~3 minecraft:cobblestone hollow
+    - setblock ~0 ~0 ~3 minecraft:oak_door[facing=south,half=lower]
+    - setblock ~0 ~1 ~3 minecraft:oak_door[facing=south,half=upper]
+    - setblock ~2 ~0 ~-2 minecraft:chest
+  home: { x: 0, y: 0, z: 0 }
+  bot:
+    spawn: { x: 0, y: 0, z: 0 }
+    inventory:
+      - { item: bread, count: 16 }
+goal:
+  task: { type: travel_to, params: { x: 0, y: 0, z: 20 } }
+success:
+  - player_within: { x: 0, y: 0, z: 20, radius: 3, horizontal: true }
+  - block_is: { x: 0, y: 0, z: 3, block: "oak_door[open=false]" }
+invariants:
+  - deaths_at_most: 0

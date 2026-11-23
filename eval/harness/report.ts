@@ -6,8 +6,11 @@ export interface SuiteReport {
   startedAt: string;
   finishedAt: string;
   wallSeconds: number;
+  /** The code under test (the agent checkout). */
   gitSha: string;
   gitDirty: boolean;
+  /** Set when the agent ran from another checkout than the harness (a backfill run). */
+  harnessGitSha?: string;
   llm: string;
   /** False when a self-check misbehaved: the numbers below then mean nothing. */
   valid: boolean;

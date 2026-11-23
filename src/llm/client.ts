@@ -50,6 +50,16 @@ export class LlmHttpError extends Error {
 const MODEL_ID_PENDING = "local-model";
 const ModelsSchema = z.object({ data: z.array(z.object({ id: z.string().min(1) })).min(1) });
 
+/** One completion's text plus the server's token counts, when it reports them. */
+interface Completion { content: string; usage: { prompt: number; completion: number } | null }
+
+/** `usage.{prompt,completion}_tokens` from an OpenAI-compatible body; null when absent or malformed. */
+function usageOf(body: unknown): Completion["usage"] {
+  const usage = (body as { usage?: { prompt_tokens?: unknown; completion_tokens?: unknown } } | null)?.usage;
+  const prompt = usage?.prompt_tokens, completion = usage?.completion_tokens;
+  return typeof prompt === "number" && typeof completion === "number" ? { prompt, completion } : null;
+}
+
 
 export class LlamaClient {
   private readonly baseUrl: string;
@@ -129,26 +139,35 @@ export class LlamaClient {
       attrs: { priority: options.priority ?? "normal", messages: messages.length, promptChars: messages.reduce((sum, m) => sum + m.content.length, 0) },
       settle: (response) => {
         if (this.modelId !== null) noteRunModel(this.modelId);
-        return { status: "ok", attrs: { model: this.modelName, responseChars: response.length } };
+        // Token counts come from the server's `usage` block when it sends one.
+        const usage = response.usage === null ? {} : { promptTokens: response.usage.prompt, completionTokens: response.usage.completion };
+        return { status: "ok", attrs: { model: this.modelName, responseChars: response.content.length, ...usage } };
       },
       failReason: (error) => {
         const message = error instanceof Error ? error.message : String(error);
         return { code: /timed? ?out|deadline|TimeoutError/i.test(message) ? "llm.timeout" : "llm.unavailable", detail: { error: message.slice(0, 300) } };
       },
-    });
+    }).then((response) => response.content);
   }
 
-  private async completeUntraced(messages: LlmMessage[], options: CompletionOptions): Promise<string> {
+  private async completeUntraced(messages: LlmMessage[], options: CompletionOptions): Promise<Completion> {
     const controller = new AbortController();
     const signal = options.signal ? AbortSignal.any([controller.signal, options.signal]) : controller.signal;
     const timer = options.deadline !== undefined ? setTimeout(() => controller.abort(new DOMException("deadline exceeded", "TimeoutError")), Math.max(0, options.deadline - Date.now())) : undefined;
     try {
       if (options.deadline !== undefined && options.deadline <= Date.now()) controller.abort(new DOMException("deadline exceeded", "TimeoutError"));
-      return await modelQueue.add(() => this.completeSerialized(messages, signal), signal, options.priority === "public");
+      // The queue carries text only; the job hands its token counts out here.
+      let usage: Completion["usage"] = null;
+      const content = await modelQueue.add(async () => {
+        const completion = await this.completeSerialized(messages, signal);
+        usage = completion.usage;
+        return completion.content;
+      }, signal, options.priority === "public");
+      return { content, usage };
     } finally { clearTimeout(timer); }
   }
 
-  private async completeSerialized(messages: LlmMessage[], signal: AbortSignal): Promise<string> {
+  private async completeSerialized(messages: LlmMessage[], signal: AbortSignal): Promise<Completion> {
     const transport = { abandoned: false };
     try {
       await this.guard?.before(signal);
@@ -159,7 +178,7 @@ export class LlamaClient {
     }
   }
 
-  private async attempts(messages: LlmMessage[], signal: AbortSignal, transport: { abandoned: boolean }): Promise<string> {
+  private async attempts(messages: LlmMessage[], signal: AbortSignal, transport: { abandoned: boolean }): Promise<Completion> {
     let lastError: unknown;
     for (let attempt = 0; attempt <= this.maxRetries; attempt++) {
       try {
@@ -191,7 +210,7 @@ export class LlamaClient {
     throw lastError instanceof Error ? lastError : new Error(String(lastError));
   }
 
-  private async chatOnce(messages: LlmMessage[], parent: AbortSignal, transport: { abandoned: boolean }): Promise<string> {
+  private async chatOnce(messages: LlmMessage[], parent: AbortSignal, transport: { abandoned: boolean }): Promise<Completion> {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), this.timeoutMs);
     const signal = AbortSignal.any([controller.signal, parent]);
@@ -207,8 +226,9 @@ export class LlamaClient {
       });
       if (!res.ok) throw await this.httpError(res, "llama.cpp returned");
       try { this.guard?.verify(res.headers); } catch (error) { await res.body?.cancel().catch(() => undefined); throw error; }
-      const data = ChatCompletionSchema.parse(await this.json(res));
-      return data.choices[0]!.message.content;
+      const body = await this.json(res);
+      const data = ChatCompletionSchema.parse(body);
+      return { content: data.choices[0]!.message.content, usage: usageOf(body) };
     } catch (error) {
       // A request cut off by its deadline or caller may still be running upstream.
       if (signal.aborted) transport.abandoned = true;

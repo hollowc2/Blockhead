@@ -6,6 +6,7 @@ import type { AttemptResult, Domain, PredicateResult, SuiteSession } from "../ha
 import type { CoreScenario } from "../harness/spec.js";
 import { AgentProcess } from "./agent.js";
 import { startScriptedModel, type ScriptedModel } from "./scripted-model.js";
+import { chatSettled } from "./settle.js";
 import { evaluate, regionKey, unchangedRegions, type PredicateContext } from "./predicates.js";
 import { isErrorReply, parsePosition, parseScore, parseTest } from "./rcon.js";
 import { EvalServer, SERVER_PORT, SURFACE_Y } from "./server.js";
@@ -33,7 +34,12 @@ const SNAPSHOT_DY = 150;
 const TERMINAL = new Set(["completed", "failed", "cancelled", "blocked"]);
 const POLL_MS = 1000;
 
-export function minecraftDomain(options: { root: string }): Domain {
+/**
+ * `root` is the harness checkout; `agentRoot` (default `root`) is the
+ * checkout whose agent is under test, e.g. a worktree of an older commit
+ * when checking that a scenario tells a fix from its parent.
+ */
+export function minecraftDomain(options: { root: string; agentRoot?: string }): Domain {
   const parsed = new Map<string, MinecraftScenario>();
   return {
     name: "minecraft",
@@ -59,7 +65,7 @@ export function minecraftDomain(options: { root: string }): Domain {
           slot += 1;
           const origin = { x: slot * SLOT_SPACING, y: SURFACE_Y, z: 0 };
           const runDir = join(runRoot, `${core.id}-${attempt}`);
-          const result = await runAttempt({ root: options.root, server, core, scenario, origin, runDir, suiteId, slot, log });
+          const result = await runAttempt({ root: options.root, agentRoot: options.agentRoot, server, core, scenario, origin, runDir, suiteId, slot, log });
           if (!keepArtifacts && result.outcome === "pass") rmSync(runDir, { recursive: true, force: true });
           else result.artifacts = runDir;
           return result;
@@ -76,6 +82,7 @@ export function minecraftDomain(options: { root: string }): Domain {
 
 interface AttemptInput {
   root: string;
+  agentRoot?: string;
   server: EvalServer;
   core: CoreScenario;
   scenario: MinecraftScenario;
@@ -132,11 +139,13 @@ async function runAttempt(input: AttemptInput): Promise<AttemptResult> {
     const home = abs(setup.home);
     agent = new AgentProcess({
       root: input.root,
+      ...(input.agentRoot === undefined ? {} : { agentRoot: input.agentRoot }),
       runDir,
       server: { host: "127.0.0.1", port: SERVER_PORT, username: PLAYER, worldKey: `eval-${input.suiteId}-${input.slot}` },
       owner: OWNER,
       home: { ...home, protectedSize: setup.home.protected_size },
       llmBaseUrl: core.llm === "off" ? null : core.llm === "live" ? (process.env.EVAL_LLM_URL ?? "http://127.0.0.1:8080") : model!.baseUrl,
+      llmMode: core.llm_mode,
     });
     const goal = scenario.goal;
     await agent.prepare("task" in goal ? {
@@ -144,7 +153,7 @@ async function runAttempt(input: AttemptInput): Promise<AttemptResult> {
       priority: goal.task.priority,
       source: goal.task.source,
       objective: goal.task.objective ?? `eval: ${core.id}`,
-      parameters: goal.task.params,
+      parameters: slotParams(goal.task.params, origin),
     } : null);
     const budgetMs = core.budgets.wall_seconds * 1000;
     const goalStarted = Date.now();
@@ -164,16 +173,33 @@ async function runAttempt(input: AttemptInput): Promise<AttemptResult> {
     let budget: AttemptResult["budget"];
     let deaths = 0;
     let task: ReturnType<AgentProcess["goalTask"]> = null;
+    // Chat goals: the latest owner task alone does not say the attempt is
+    // over (a plan or a goal may still be working); see settle.ts.
+    let terminalKey: string | null = null;
+    let terminalAt = 0;
     for (;;) {
-      task = "task" in goal ? agent.goalTask() : agent.latestUserTask(chatSince);
-      if (task !== null && TERMINAL.has(task.status)) break;
+      if ("task" in goal) {
+        task = agent.goalTask();
+        if (task !== null && TERMINAL.has(task.status)) break;
+      } else {
+        const latest = agent.latestUserTask(chatSince);
+        task = latest;
+        const key = latest !== null && TERMINAL.has(latest.status) ? `${latest.id}:${latest.status}` : null;
+        if (key !== terminalKey) { terminalKey = key; terminalAt = Date.now(); }
+        if (chatSettled({ task: latest, goal: agent.latestGoal(chatSince), plan: agent.planState(chatSince), terminalForMs: key === null ? 0 : Date.now() - terminalAt })) break;
+      }
       deaths = parseScore(await command(`scoreboard players get ${PLAYER} ${DEATHS}`)) ?? 0;
       if (deaths > core.budgets.deaths) { budget = "deaths"; break; }
       if (Date.now() - goalStarted > budgetMs) { budget = "wall"; break; }
       if (agent.exited) throw new Error("agent process exited mid-attempt");
       await new Promise((resolve) => setTimeout(resolve, POLL_MS));
     }
-    await new Promise((resolve) => setTimeout(resolve, 1500)); // let the last movement settle server-side
+    // Freeze the agent where the goal left it, then let the last movement
+    // packets settle server-side. Without the freeze, idle work the agent
+    // starts once the goal is done (home-storage repair, a walk back) moved
+    // the bot and opened doors before the judging below.
+    agent.freeze();
+    await new Promise((resolve) => setTimeout(resolve, 1500));
     deaths = parseScore(await command(`scoreboard players get ${PLAYER} ${DEATHS}`)) ?? deaths;
     task = ("task" in goal ? agent.goalTask() : agent.latestUserTask(chatSince)) ?? task;
 
@@ -185,7 +211,9 @@ async function runAttempt(input: AttemptInput): Promise<AttemptResult> {
     for (const predicate of scenario.invariants) invariants.push(await evaluate(predicate, ctx));
     await agent.stop();
     const passed = success.every((p) => p.ok) && invariants.every((p) => p.ok) && deaths <= core.budgets.deaths;
+    const llm = core.llm === "off" ? undefined : agent.llmUsage();
     return {
+      ...(llm === undefined ? {} : { llm }),
       outcome: passed ? "pass" : budget !== undefined ? "budget_exhausted" : "fail",
       durationMs: Date.now() - goalStarted,
       deaths,
@@ -206,6 +234,20 @@ async function runAttempt(input: AttemptInput): Promise<AttemptResult> {
     await model?.close();
     await command(`forceload remove ${origin.x - SLOT_RADIUS} ${origin.z - SLOT_RADIUS} ${origin.x + SLOT_RADIUS} ${origin.z + SLOT_RADIUS}`).catch(() => undefined);
   }
+}
+
+/**
+ * Goal parameters in a scenario are relative to the slot origin, like every
+ * other coordinate in it: a top-level numeric `x`, `y` or `z` (travel_to's
+ * destination) is moved to the slot. Without this a travel_to aimed at
+ * world (0, 0, 20) from a slot 3,000 blocks out.
+ */
+export function slotParams(params: Record<string, unknown>, origin: RelVec): Record<string, unknown> {
+  const out = { ...params };
+  for (const axis of ["x", "y", "z"] as const) {
+    if (typeof out[axis] === "number") out[axis] = (out[axis] as number) + origin[axis];
+  }
+  return out;
 }
 
 async function joinOwner(): Promise<mineflayer.Bot> {

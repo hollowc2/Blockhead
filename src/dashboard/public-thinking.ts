@@ -1,6 +1,6 @@
 import { publicActivityForTask, type PublicActivity } from "./public-status.js";
 import { stripCoordinates } from "./story.js";
-import type { LlmDecisionType } from "./types.js";
+import { isOwnerDecision, type LlmDecisionType } from "./types.js";
 
 /**
  * The public thinking bubble: the model's latest spectator line, else its
@@ -128,7 +128,7 @@ export function isPublicSafeText(text: string, privateTerms: readonly string[]):
 
 /** The fixed phrase shown instead of a rejected or missing rationale. */
 export function fallbackThought(tool: string | null | undefined, callType: LlmDecisionType | null | undefined): string {
-  if (callType === "owner_instruction") return OWNER_PHRASE;
+  if (isOwnerDecision(callType)) return OWNER_PHRASE;
   const byTool = typeof tool === "string" && Object.hasOwn(TOOL_PHRASE, tool) ? TOOL_PHRASE[tool] : undefined;
   return byTool ?? ACTIVITY_PHRASE[publicActivityForTask(tool) ?? "working"];
 }
@@ -157,7 +157,7 @@ export interface ThoughtInput {
  */
 export function publicThought(input: ThoughtInput): string {
   const fallback = fallbackThought(input.tool, input.callType);
-  if (input.callType === "owner_instruction") return fallback;
+  if (isOwnerDecision(input.callType)) return fallback;
   for (const candidate of [input.spectator, input.rationale]) {
     const shown = displayable(candidate, input.privateTerms);
     if (shown !== null) return shown;

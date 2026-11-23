@@ -245,3 +245,82 @@ export function buildGoalDecisionMessages(snapshot: StateSnapshot, context: stri
     },
   ];
 }
+
+/**
+ * Planner mode (research sandbox P6): the step vocabulary as the model sees
+ * it. Mirrors `PlanStepSchema`; every step becomes one owner task.
+ */
+const PLAN_STEP_DOC = [
+  '"collect_resource" — gather `quantity` of a block/item (e.g. oak_log, birch_log, stone, coal_ore, iron_ore). Parameters: resource, quantity (1-256).',
+  '"ensure_item" — have `quantity` of `item`, crafting, smelting or gathering whatever it needs (e.g. wooden_pickaxe, stone_sword, torch). Parameters: item, quantity (1-64).',
+  '"craft_item" — craft `quantity` of `item` from materials already available. Parameters: item, quantity (1-64).',
+  '"smelt_item" — smelt to produce `quantity` of `item` (e.g. iron_ingot). Parameters: item, quantity (1-64).',
+  '"gather_food" — hunt animals for `quantity` food. Parameters: quantity (1-64).',
+  '"give_item" — hand `quantity` of `item` to the owner who asked. Parameters: item, quantity (1-256).',
+  '"store_items" — put carried items in the home chest. Parameters: filter (optional item name).',
+  '"upgrade_equipment" — craft and equip the best tools and armor available.',
+  '"organize_storage" — sort the home chests.',
+  '"build_base" — build or repair the shed at home.',
+  '"go_home" — walk back to home.',
+].join("\n");
+
+const PLANNER_SYSTEM_PROMPT = [
+  "You are CobbleBob's planner, a Minecraft companion.",
+  "Turn the owner's instruction into an ordered list of steps from the vocabulary below. Deterministic code executes each step; you never control movement, slots or combat.",
+  "Use as few steps as the instruction needs, in the order the owner asked. Prefer ensure_item for anything that must be crafted: it gathers its own materials.",
+  "If the instruction is a question or cannot be done with these steps, return no steps and a short reply.",
+  'Respond only with JSON: {"steps": [{"type": "...", ...parameters}], "reply": "optional short chat line", "rationale": "one short sentence"}.',
+  'Example: owner says "make me a stone sword then come home" -> {"steps": [{"type": "ensure_item", "item": "stone_sword", "quantity": 1}, {"type": "go_home"}], "rationale": "Craft the sword, then return."}',
+].join("\n");
+
+/** Planner mode: the owner instruction to a step plan. */
+export function buildPlanMessages(snapshot: StateSnapshot): LlmMessage[] {
+  return [
+    { role: "system", content: PLANNER_SYSTEM_PROMPT },
+    {
+      role: "user",
+      content: [
+        "Step vocabulary:",
+        PLAN_STEP_DOC,
+        "",
+        "Current state:",
+        JSON.stringify(snapshot, null, 2),
+        "",
+        `Owner instruction: "${snapshot.instruction}"`,
+        "",
+        "Return the plan. Respond only with valid JSON.",
+      ].join("\n"),
+    },
+  ];
+}
+
+const RECOVERY_SYSTEM_PROMPT = [
+  "You are CobbleBob's planner. A step of the owner's plan just failed.",
+  "Choose ONE recovery from the allowed options, using the failure code and detail to decide.",
+  'Options: {"type": "retry"} runs the step again; {"type": "prepend", "steps": [...]} runs 1-3 new steps first, then retries; {"type": "replace", "steps": [...]} runs 1-3 steps instead of the failed one; {"type": "skip"} drops it and continues; {"type": "give_up", "message": "..."} stops and tells the owner.',
+  "Do not retry unchanged when the detail shows the same attempt cannot work (e.g. the resource does not exist nearby); pick an alternative that still serves the owner's instruction.",
+  'Respond only with JSON: {"action": {...}, "rationale": "one short sentence"}.',
+].join("\n");
+
+/** Planner mode: one failed step to a recovery choice. */
+export function buildRecoveryMessages(snapshot: StateSnapshot, failure: string, allowed: readonly string[]): LlmMessage[] {
+  return [
+    { role: "system", content: RECOVERY_SYSTEM_PROMPT },
+    {
+      role: "user",
+      content: [
+        "Step vocabulary (for prepend/replace):",
+        PLAN_STEP_DOC,
+        "",
+        `Allowed options for this failure: ${allowed.join(", ")}.`,
+        "",
+        failure,
+        "",
+        "Current state:",
+        JSON.stringify(snapshot, null, 2),
+        "",
+        "Choose the recovery. Respond only with valid JSON.",
+      ].join("\n"),
+    },
+  ];
+}

@@ -11,7 +11,7 @@ import type { EventBus } from "../events/bus.js";
 import type { SkillsRepository } from "../memory/skills.js";
 import type { CollectResourceRunner } from "./collect-resource.js";
 import type { HomeLocation } from "../minecraft/movement.js";
-import { withoutPathfinderScaffolding, creativeFlyToAndWait, travelAndWait, travelHomeAndWait, doorwayDropLimit, withPathfinderDropLimit, type Location, type TravelWaitResult } from "../minecraft/movement.js";
+import { withoutPathfinderScaffolding, creativeFlyToAndWait, travelAndWait, travelHomeAndWait, doorwayDropLimit, withPathfinderDropLimit, isOwnFillBlock, withOwnFillDigging, type Location, type TravelWaitResult } from "../minecraft/movement.js";
 import { craftItem, craftPlanks } from "../minecraft/crafting.js";
 import { bareName, countLogs, countPlanks, isPlanksItemName, itemsSummary } from "../minecraft/inventory.js";
 import {
@@ -378,6 +378,81 @@ function findReferenceFor(bot: Bot, cell: Vec3, placed: ReadonlySet<string>): Pi
 export function isPlacementWithinReach(bot: Bot, reference: Block, face: Vec3): boolean {
   const eye = bot.entity?.position.offset(0, 1.62, 0);
   return eye !== undefined && eye.distanceTo(reference.position.offset(0.5, 0.5, 0.5).plus(face.scaled(0.5))) <= SIMPLE_BUILD_PLACE_REACH;
+}
+
+/**
+ * True when a player standing with its feet at `position` overlaps `cell`
+ * (the 0.6 x 1.8 hitbox). The server refuses to place a block there and the
+ * client only sees the cell stay air.
+ */
+export function bodyOverlapsCell(position: Vec3, cell: Vec3): boolean {
+  return cell.x + 1 > position.x - 0.3 && cell.x < position.x + 0.3
+    && cell.z + 1 > position.z - 0.3 && cell.z < position.z + 0.3
+    && cell.y + 1 > position.y && cell.y < position.y + 1.8;
+}
+
+/** How far around a target cell `placementStandSpots` looks for footing. */
+const STAND_SPOT_RADIUS = 3;
+const STAND_SPOT_DROP = 4;
+/** Stand spots walked to before falling back to the fixed step-out offsets. */
+const STAND_SPOT_TRIES = 4;
+/** Budget for digging out the fill block underfoot (10 s by hand) and landing. */
+const OWN_FILL_DROP_TIMEOUT_MS = 20_000;
+
+/**
+ * Standing spots (feet positions, cell centres) from which `cell` can be
+ * placed: open feet and head room over a solid floor, a body clear of the
+ * cell, and the reference face within placement reach. Nearest to the bot
+ * first. A stray block in the home column lifted the bot one block, its
+ * head filled the last roof cell above home, and build_base asked the server
+ * for a plank inside its own hitbox every half hour for days (2026-11-17 to
+ * 11-23); the fixed two-block step-out offsets were all walled in by the
+ * shell, so this searches for footing the reference can be reached from.
+ */
+export function placementStandSpots(bot: Bot, cell: Vec3, support: Pick<PlacementSpot, "reference" | "face"> | null): Vec3[] {
+  const target = support === null
+    ? cell.offset(0.5, 0.5, 0.5)
+    : support.reference.position.offset(0.5, 0.5, 0.5).plus(support.face.scaled(0.5));
+  const open = (block: Block | null): boolean => block !== null && block.boundingBox === "empty" && !/water|lava|fire/.test(block.name);
+  const spots: Vec3[] = [];
+  for (let dx = -STAND_SPOT_RADIUS; dx <= STAND_SPOT_RADIUS; dx++) {
+    for (let dz = -STAND_SPOT_RADIUS; dz <= STAND_SPOT_RADIUS; dz++) {
+      for (let dy = -STAND_SPOT_DROP; dy <= 0; dy++) {
+        const feet = cell.offset(dx, dy, dz);
+        const stand = feet.offset(0.5, 0, 0.5);
+        if (bodyOverlapsCell(stand, cell)) continue;
+        if (stand.offset(0, 1.62, 0).distanceTo(target) > SIMPLE_BUILD_PLACE_REACH) continue;
+        if (!open(bot.blockAt(feet)) || !open(bot.blockAt(feet.offset(0, 1, 0))) || !isSolid(bot.blockAt(feet.offset(0, -1, 0)))) continue;
+        spots.push(stand);
+      }
+    }
+  }
+  const self = bot.entity?.position;
+  if (self !== undefined && self !== null) spots.sort((a, b) => a.distanceTo(self) - b.distanceTo(self));
+  return spots;
+}
+
+/**
+ * The bot's own fill block (cobblestone) it stands on, when digging it out
+ * drops the bot one block onto solid ground, clear of `cell` and still in
+ * reach of its reference face; else null. In production the pathfinder had
+ * pillared two cobblestones into the home column, the bot stood on them with
+ * its head in the last roof cell, and every way out was a 4-block drop the
+ * pathfinder refuses (2026-11-17 to 11-23).
+ */
+export function ownFillUnderfoot(bot: Bot, cell: Vec3, support: Pick<PlacementSpot, "reference" | "face"> | null): Block | null {
+  const p = bot.entity?.position;
+  if (p === undefined || p === null) return null;
+  // Only a bot standing squarely on one column falls when that block goes.
+  const feet = new Vec3(Math.floor(p.x), Math.floor(p.y), Math.floor(p.z));
+  if (Math.floor(p.x - 0.3) !== feet.x || Math.floor(p.x + 0.3) !== feet.x || Math.floor(p.z - 0.3) !== feet.z || Math.floor(p.z + 0.3) !== feet.z) return null;
+  const fill = bot.blockAt(feet.offset(0, -1, 0));
+  if (fill === null || !isSolid(fill) || !isOwnFillBlock(fill.name)) return null;
+  if (!isSolid(bot.blockAt(feet.offset(0, -2, 0)))) return null;
+  const lower = new Vec3(p.x, feet.y - 1, p.z);
+  if (bodyOverlapsCell(lower, cell)) return null;
+  if (support !== null && lower.offset(0, 1.62, 0).distanceTo(support.reference.position.offset(0.5, 0.5, 0.5).plus(support.face.scaled(0.5))) > SIMPLE_BUILD_PLACE_REACH) return null;
+  return fill;
 }
 
 /**
@@ -1450,7 +1525,7 @@ export class BaseBuilderRunner {
         continue;
       }
       if (this.stopRequested) return false;
-      if (!isCreativeMode(this.opts.bot)) await this.stepOutOfCell(cell);
+      if (!isCreativeMode(this.opts.bot)) await this.stepOutOfCell(cell, placed);
       const placedBlock = await placeAtCell(this.opts.bot, item, cell, placed, this.signals?.signal, {
         logger: this.opts.logger,
         approachIndex: attempt,
@@ -1466,15 +1541,40 @@ export class BaseBuilderRunner {
   private botOccupies(cell: Vec3): boolean {
     const p = this.opts.bot.entity?.position;
     if (p === undefined) return false;
-    return cell.x + 1 > p.x - 0.3 && cell.x < p.x + 0.3
-      && cell.z + 1 > p.z - 0.3 && cell.z < p.z + 0.3
-      && cell.y + 1 > p.y && cell.y < p.y + 1.8;
+    return bodyOverlapsCell(p, cell);
   }
 
-  /** Step to a nearby standing spot so the target cell is free to place into. */
-  private async stepOutOfCell(cell: Vec3): Promise<void> {
+  /**
+   * Step out of the way so the target cell is free to place into: walk to
+   * the nearest footing the reference face is reachable from; failing that,
+   * drop off the bot's own fill block it stands on; then try two blocks aside
+   * at the bot's own height.
+   */
+  private async stepOutOfCell(cell: Vec3, placed: ReadonlySet<string> = new Set()): Promise<void> {
     const bot = this.opts.bot;
     if (!this.botOccupies(cell)) return;
+    const support = findReferenceFor(bot, cell, placed);
+    const ready = (): boolean => !this.botOccupies(cell) && (support === null || isPlacementWithinReach(bot, support.reference, support.face));
+    const spots = placementStandSpots(bot, cell, support);
+    this.opts.logger.info({ cell: { x: cell.x, y: cell.y, z: cell.z }, position: bot.entity?.position, spots: spots.length }, "build: stepping out of the target cell");
+    for (const spot of spots.slice(0, STAND_SPOT_TRIES)) {
+      await travelAndWait(bot, spot, { range: 0, timeoutMs: 8_000, shouldAbort: this.travelAbort, signal: this.signals?.signal });
+      if (ready() || this.signals?.signal.aborted || this.stopRequested) return;
+    }
+    const fill = ownFillUnderfoot(bot, cell, support);
+    if (fill !== null) {
+      // The pathfinder digs it, as when the bot is walled in by its own fill
+      // (`digOutThroughOwnFill`): a skill dig of a non-terrain block inside
+      // the protected home region is refused by policy.
+      this.opts.logger.info({ cell: { x: cell.x, y: cell.y, z: cell.z }, fill: fill.position, block: fill.name }, "build: no footing to walk to; dropping off own fill out of the target cell");
+      // Cobblestone by hand takes 10 s; the bot may have no pickaxe.
+      const drop = await withOwnFillDigging(bot, () => travelAndWait(bot, fill.position.offset(0.5, 0, 0.5), { range: 0, timeoutMs: OWN_FILL_DROP_TIMEOUT_MS, shouldAbort: this.travelAbort, signal: this.signals?.signal }));
+      // The pathfinder counts the floored landing cell as arrival mid-fall.
+      const settle = Date.now() + 1_000;
+      while (!ready() && Date.now() < settle && this.signals?.signal.aborted !== true) await new Promise((resolve) => setTimeout(resolve, 50));
+      if (ready() || this.signals?.signal.aborted || this.stopRequested) return;
+      this.opts.logger.warn({ at: fill.position, block: fill.name, travel: drop.status }, "build: could not drop off own fill out of the target cell");
+    }
     const feetY = Math.floor(bot.entity?.position.y ?? cell.y);
     for (const [dx, dz] of [[2, 0], [-2, 0], [0, 2], [0, -2], [2, 2], [-2, -2], [2, -2], [-2, 2]] as const) {
       await travelAndWait(bot, { x: cell.x + dx + 0.5, y: feetY, z: cell.z + dz + 0.5 }, { range: 1, timeoutMs: 8_000, signal: this.signals?.signal });
@@ -1503,11 +1603,16 @@ export class BaseBuilderRunner {
    * Place one base shell cell, walking into reach first. Placing from where
    * the bot stood worked for a fresh shell built from inside; a repair after
    * "home" put the bot on the roof was 7 blocks from a ground-level wall cell,
-   * and the server ignored it twice (2026-10-06 05:34, 06:00).
+   * and the server ignored it twice (2026-10-06 05:34, 06:00). Being in reach
+   * is not enough either: standing in the cell (head in the last roof cell
+   * over home, 2026-11-17 to 11-23) made the server refuse every plank, so
+   * step out of it first, as `placeSimpleTarget` does.
    */
   private async placeShellCell(item: Item, cell: Vec3, placed: ReadonlySet<string>): Promise<Block | null> {
     const approach = await this.moveWithinSimpleBuildReach(cell);
     if (this.stopRequested || !approach.ok) return null;
+    if (!isCreativeMode(this.opts.bot)) await this.stepOutOfCell(cell, placed);
+    if (this.stopRequested) return null;
     return placeAtCell(this.opts.bot, item, cell, placed, this.signals?.signal, { logger: this.opts.logger, travelStatus: approach.status, destination: approach.destination ?? undefined });
   }
 

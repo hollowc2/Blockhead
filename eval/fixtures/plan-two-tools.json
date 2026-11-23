@@ -1,0 +1,15 @@
+{
+  "routes": [
+    {
+      "when": "CobbleBob's planner, a Minecraft companion",
+      "responses": [
+        "{\"steps\": [{\"type\": \"ensure_item\", \"item\": \"wooden_pickaxe\", \"quantity\": 1}, {\"type\": \"ensure_item\", \"item\": \"wooden_sword\", \"quantity\": 1}], \"rationale\": \"Two tools, one after the other.\"}"
+      ]
+    },
+    {
+      "when": "A step of the owner's plan just failed",
+      "responses": ["{\"action\": {\"type\": \"retry\"}, \"rationale\": \"Try once more.\"}", "{\"action\": {\"type\": \"skip\"}, \"rationale\": \"Move on.\"}"]
+    }
+  ],
+  "fallback": "{\"task\": {\"type\": \"wait\"}, \"rationale\": \"The owner's request comes first.\"}"
+}

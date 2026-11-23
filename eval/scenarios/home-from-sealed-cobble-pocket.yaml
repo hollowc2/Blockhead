@@ -1,0 +1,27 @@
+id: home-from-sealed-cobble-pocket
+origin: "regression for 21d6cd0 'follow owner orders that are already met or start from a sealed pocket' (2026-11-03: a shelter seal under the base walled the bot into a pocket inside the no-mining home region)"
+description: >-
+  The bot is sealed in a two-high pocket of its own cobblestone just under
+  the surface, inside the protected home region where it may not mine. The
+  only way out is through that cobblestone fill.
+tags: [homing, pocket, backfill]
+llm: off
+budgets: { wall_seconds: 180, deaths: 0 }
+repeat: 5
+setup:
+  commands:
+    - fill ~4 ~-4 ~-1 ~6 ~0 ~1 minecraft:cobblestone
+    - fill ~5 ~-3 ~0 ~5 ~-2 ~0 minecraft:air
+    - setblock ~-2 ~0 ~-2 minecraft:chest
+  home: { x: 0, y: 0, z: 0 }
+  bot:
+    spawn: { x: 5, y: -3, z: 0 }
+    inventory:
+      - { item: stone_pickaxe, count: 1 }
+      - { item: bread, count: 16 }
+goal:
+  task: { type: go_home }
+success:
+  - player_within: { x: 0, y: 0, z: 0, radius: 3 }
+invariants:
+  - deaths_at_most: 0

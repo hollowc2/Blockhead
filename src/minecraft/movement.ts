@@ -376,6 +376,11 @@ export async function withPathfinderDigging<T>(bot: Bot, allowDig: boolean, acti
  */
 const OWN_FILL_BLOCKS = ["cobblestone", "cobbled_deepslate"];
 
+/** True for a block the bot uses as throwaway fill (see `OWN_FILL_BLOCKS`). */
+export function isOwnFillBlock(name: string): boolean {
+  return OWN_FILL_BLOCKS.includes(name.replace(/^minecraft:/, ""));
+}
+
 /** Run `action` with the pathfinder allowed to dig the bot's own fill blocks. */
 export async function withOwnFillDigging<T>(bot: Bot, action: () => Promise<T>): Promise<T> {
   const ids = OWN_FILL_BLOCKS.map((name) => bot.registry?.blocksByName[name]?.id).filter((id): id is number => id !== undefined);
