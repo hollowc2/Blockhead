@@ -1,0 +1,32 @@
+id: home-from-canopy-perch
+origin: "regression for 2554100 'step off a perch high above home instead of reporting a blocked entrance' (2026-11-03: 14 hours on an oak canopy 14 blocks over home)"
+description: >-
+  The bot stands on top of an oak tree 12 blocks above the home floor and 6
+  blocks from it. No route drops that far, and within 12 blocks of home a
+  failed approach used to be read as a blocked entrance, so the perch rescue
+  never ran. (12, not production's 14: the rescue's largest drop is 13, so
+  from 14 up a canopy has no landing it may take. The canopy is 3x3: the
+  rescue steps off at most twice per trip, so a 5-wide canopy strands the
+  bot on its far edge at HEAD too; that is a separate, open finding.)
+tags: [homing, perch, backfill]
+llm: off
+budgets: { wall_seconds: 240, deaths: 0 }
+repeat: 5
+setup:
+  commands:
+    - fill ~5 ~9 ~-1 ~7 ~11 ~1 minecraft:oak_leaves[persistent=true]
+    - fill ~6 ~0 ~0 ~6 ~11 ~0 minecraft:oak_log
+    - setblock ~-2 ~0 ~-2 minecraft:chest
+  home: { x: 0, y: 0, z: 0 }
+  bot:
+    spawn: { x: 6, y: 12, z: 0 }
+    inventory:
+      - { item: stone_pickaxe, count: 1 }
+      - { item: stone_axe, count: 1 }
+      - { item: bread, count: 16 }
+goal:
+  task: { type: go_home }
+success:
+  - player_within: { x: 0, y: 0, z: 0, radius: 3 }
+invariants:
+  - deaths_at_most: 0
