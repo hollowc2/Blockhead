@@ -130,7 +130,10 @@ process.on("exit", () => { for (const child of children) child.kill("SIGKILL"); 
 async function startModelServer(bin: string, model: ModelSpec, port: number, ctx: number, logDir: string, stamp: string): Promise<ChildProcess> {
   if (await portOpen(port)) throw new Error(`port ${port} is already in use; stop whatever serves it first`);
   const log = createWriteStream(join(logDir, `matrix-${stamp}-llama-${slug(model.name)}.log`));
-  const child = spawn(bin, ["-m", model.path, "--host", "127.0.0.1", "--port", String(port), "-c", String(ctx), "-ngl", String(model.ngl), "--jinja"], { stdio: ["ignore", "pipe", "pipe"] });
+  // A local llama.cpp build keeps its shared libraries beside the binary
+  // without an RPATH; look there first.
+  const libraryPath = [dirname(bin), process.env.LD_LIBRARY_PATH].filter(Boolean).join(":");
+  const child = spawn(bin, ["-m", model.path, "--host", "127.0.0.1", "--port", String(port), "-c", String(ctx), "-ngl", String(model.ngl), "--jinja"], { stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, LD_LIBRARY_PATH: libraryPath } });
   children.add(child);
   child.stdout?.pipe(log);
   child.stderr?.pipe(log);
