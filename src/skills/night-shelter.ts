@@ -40,6 +40,11 @@ const WAIT_POLL_MS = 2_000;
 const FALL_SETTLE_MS = 3_000;
 const STEP_TIMEOUT_MS = 15_000;
 const BREAKOUT_TIMEOUT_MS = 60_000;
+/** Budget and tolerance for sneaking to the middle of the hut cell before walling in. */
+const CENTER_TIMEOUT_MS = 2_000;
+const CENTER_TOLERANCE = 0.15;
+/** How long a shelter claimed before login waits for the bot to spawn. */
+const SPAWN_WAIT_MS = 30_000;
 
 const AIR = new Set(["air", "cave_air", "void_air"]);
 const FLUIDS = new Set(["water", "flowing_water", "lava", "flowing_lava", "bubble_column"]);
@@ -212,6 +217,84 @@ export function isSealedPocket(cell: CellLookup, feet: Cell): boolean {
   return true;
 }
 
+/**
+ * One block the surface hut places: `cell` against a face of `reference`
+ * (a block that is solid by then: natural ground or an earlier placement).
+ */
+export interface HutPlacement { cell: Cell; reference: Cell }
+
+/**
+ * The fallback when there is no ground to dig into (sand, gravel and water
+ * everywhere: ~234 production failures gave up with cobblestone in the
+ * bag). The bot stands still and walls itself in on the surface: four walls
+ * at feet and head height and a roof, the same cells `isSealedPocket`
+ * checks. Placements come in order, each against a block that is solid by
+ * then: feet walls on the ground, head walls on the feet walls, and the roof
+ * against a block beside it at roof height (a cap on one head wall when
+ * nothing is there yet). Falling ground is fine to stand and build on;
+ * nothing is dug. Null when the site cannot be sealed this way: fluid at the
+ * feet, a wall cell or the roof, unsupported wall cells, or an unloaded cell.
+ */
+export function hutPlacements(cell: CellLookup, feet: Cell): HutPlacement[] | null {
+  const solid = (name: string | null): boolean => name !== null && !passable(name) && !fluid(name);
+  const { x, y, z } = feet;
+  if (!passable(cell(x, y, z)) || !passable(cell(x, y + 1, z)) || !solid(cell(x, y - 1, z))) return null;
+  const walls: HutPlacement[] = [];
+  const heads: HutPlacement[] = [];
+  for (const d of DIRS) {
+    const low = { x: x + d.dx, y, z: z + d.dz };
+    const high = { x: low.x, y: y + 1, z: low.z };
+    const lowName = cell(low.x, low.y, low.z);
+    if (passable(lowName)) {
+      if (!solid(cell(low.x, y - 1, low.z))) return null;
+      walls.push({ cell: low, reference: { x: low.x, y: y - 1, z: low.z } });
+    } else if (!solid(lowName)) return null;
+    const highName = cell(high.x, high.y, high.z);
+    if (passable(highName)) heads.push({ cell: high, reference: low });
+    else if (!solid(highName)) return null;
+  }
+  const roof = { x, y: y + 2, z };
+  const roofName = cell(roof.x, roof.y, roof.z);
+  if (solid(roofName)) return [...walls, ...heads];
+  if (!passable(roofName)) return null;
+  const beside = DIRS.map((d) => ({ x: x + d.dx, y: y + 2, z: z + d.dz }));
+  const anchor = beside.find((c) => solid(cell(c.x, c.y, c.z)));
+  if (anchor !== undefined) return [...walls, ...heads, { cell: roof, reference: anchor }];
+  const cap = beside.find((c) => passable(cell(c.x, c.y, c.z)));
+  if (cap === undefined) return null;
+  return [...walls, ...heads, { cell: cap, reference: { x: cap.x, y: y + 1, z: cap.z } }, { cell: roof, reference: cap }];
+}
+
+/**
+ * The nearest surface hut site around `origin` that `blocks` placeable
+ * blocks can seal, searched like `findShelterSpot`. Null when none.
+ */
+export function findHutSite(cell: CellLookup, origin: Cell, blocks: number, radius = SPOT_SEARCH_RADIUS): { feet: Cell; placements: HutPlacement[] } | null {
+  const columns: Array<{ x: number; z: number; d: number }> = [];
+  for (let dx = -radius; dx <= radius; dx++) {
+    for (let dz = -radius; dz <= radius; dz++) {
+      const d = Math.hypot(dx, dz);
+      if (d <= radius) columns.push({ x: origin.x + dx, z: origin.z + dz, d });
+    }
+  }
+  columns.sort((a, b) => a.d - b.d);
+  for (const column of columns) {
+    for (let dy = 0; dy <= SPOT_SEARCH_HEIGHT; dy++) {
+      for (const y of dy === 0 ? [origin.y] : [origin.y + dy, origin.y - dy]) {
+        const feet = { x: column.x, y, z: column.z };
+        const placements = hutPlacements(cell, feet);
+        if (placements !== null && placements.length <= blocks) return { feet, placements };
+      }
+    }
+  }
+  return null;
+}
+
+/** True when the bot at `feet` sits in a surface hut (open air over its roof) rather than a dug pocket. */
+export function inSurfaceHut(cell: CellLookup, feet: Cell): boolean {
+  return passable(cell(feet.x, feet.y + 3, feet.z));
+}
+
 export interface NightShelterOptions {
   bot: Bot;
   logger: Logger;
@@ -255,7 +338,10 @@ export class NightShelterRunner {
 
   private async execute(data: NightShelterData, healUntilHealth = 0): Promise<SkillResult<NightShelterData>> {
     const bot = this.opts.bot;
-    if (bot.entity === null || bot.entity === undefined) return this.fail(data, "NOT_READY", "bot is not spawned");
+    // A shelter queued before a restart is claimed as soon as anything pokes
+    // the scheduler, which can be before login: wait for the world briefly
+    // instead of failing a non-retryable shelter at dusk.
+    if (!(await this.spawned())) return this.fail(data, "NOT_READY", "bot is not spawned");
     const cell = this.lookup();
 
     if (!isSealedPocket(cell, this.feet())) {
@@ -290,7 +376,11 @@ export class NightShelterRunner {
     const signal = this.signals?.signal;
     const hasPickaxe = TOOL_FAMILIES.pickaxe.some((name) => bot.inventory.items().some((item) => bareName(item.name) === name));
     const spot = findShelterSpot(cell, this.feet(), hasPickaxe);
-    if (spot === null) return { ...this.fail(data, "RESOURCE_NOT_FOUND", "no safe ground to dig a night shelter in nearby"), reason: "world.no_safe_ground" };
+    if (spot === null) {
+      const hut = findHutSite(cell, this.feet(), this.fillCount());
+      if (hut === null) return { ...this.fail(data, "RESOURCE_NOT_FOUND", "no safe ground to dig a night shelter in nearby"), reason: "world.no_safe_ground" };
+      return this.buildHut(data, hut.feet);
+    }
     data.spot = spot;
     this.opts.logger.info({ spot, hasPickaxe }, "night shelter: digging in");
 
@@ -346,11 +436,72 @@ export class NightShelterRunner {
     return null;
   }
 
-  /** Back to the surface: the pathfinder digs natural ground and towers up. */
+  /** Wall the bot in on the surface (see `hutPlacements`). Null on success. */
+  private async buildHut(data: NightShelterData, site: Cell): Promise<SkillResult<NightShelterData> | null> {
+    const bot = this.opts.bot;
+    const signal = this.signals?.signal;
+    this.opts.logger.info({ site }, "night shelter: no ground to dig into; walling in on the surface");
+    const start = await travelAndWait(bot, site, { range: 0, timeoutMs: STEP_TIMEOUT_MS, allowDig: false, shouldAbort: this.travelAbort, signal });
+    if (this.stopRequested) return this.interrupted(data);
+    if (start.status !== "arrived" && start.status !== "already_there") return withTravel(this.fail(data, "PATH_UNREACHABLE", `could not reach the shelter spot: ${start.status}`), start);
+    // Plan from where the bot actually stands: arrival may be a cell off.
+    const feet = this.feet();
+    const placements = hutPlacements(this.lookup(), feet);
+    if (placements === null) return { ...this.fail(data, "RESOURCE_NOT_FOUND", "no safe ground to dig a night shelter in nearby"), reason: "world.no_safe_ground" };
+    await this.centerOn(feet);
+    for (const { cell: c, reference: r } of placements) {
+      this.checkInterrupt();
+      if (this.stopRequested) return this.interrupted(data);
+      const target = bot.blockAt(new Vec3(c.x, c.y, c.z));
+      if (target !== null && !passable(bareName(target.name))) continue;
+      const item = this.fillItem();
+      const reference = bot.blockAt(new Vec3(r.x, r.y, r.z));
+      if (item === null || reference === null) break;
+      try {
+        throwIfAborted(signal);
+        await equipItem(bot, item, signal);
+        await placeBlock(bot, reference, new Vec3(c.x - r.x, c.y - r.y, c.z - r.z), signal, c, bareName(item.name));
+      } catch (err) {
+        if (signal?.aborted === true) return this.interrupted(data);
+        this.opts.logger.warn({ at: c, err: String(err) }, "night shelter: could not place a hut block");
+        break;
+      }
+    }
+    if (!isSealedPocket(this.lookup(), this.feet())) return this.fail(data, "INSUFFICIENT_MATERIALS", "could not seal the night shelter");
+    this.opts.logger.info({ at: this.feet(), placed: placements.length }, "night shelter: walled in");
+    return null;
+  }
+
+  /**
+   * Sneak to the middle of `feet`'s cell: pathfinder arrival can leave the
+   * body overlapping a wall cell, and the server refuses a block there.
+   */
+  private async centerOn(feet: Cell): Promise<void> {
+    const bot = this.opts.bot;
+    const target = new Vec3(feet.x + 0.5, feet.y, feet.z + 0.5);
+    const deadline = Date.now() + CENTER_TIMEOUT_MS;
+    try {
+      while (Date.now() < deadline) {
+        const p = bot.entity.position;
+        if (Math.abs(p.x - target.x) <= CENTER_TOLERANCE && Math.abs(p.z - target.z) <= CENTER_TOLERANCE) return;
+        await bot.lookAt(new Vec3(target.x, p.y + 1.62, target.z), true);
+        bot.setControlState("sneak", true);
+        bot.setControlState("forward", true);
+        await waitMs(50);
+        bot.setControlState("forward", false);
+      }
+    } finally {
+      bot.setControlState("forward", false);
+      bot.setControlState("sneak", false);
+    }
+  }
+
+  /** Back outside: the pathfinder digs natural ground and towers up, or out through a hut wall. */
   private async breakOut(data: NightShelterData): Promise<SkillResult<NightShelterData> | null> {
     const bot = this.opts.bot;
     const self = bot.entity?.position;
     if (self === undefined || self === null) return null;
+    if (inSurfaceHut(this.lookup(), this.feet())) return this.leaveHut(data);
     const surfaceY = Math.floor(self.y) + SHAFT_DEPTH;
     const out = await travelAndWait(bot, { x: Math.floor(self.x), y: surfaceY, z: Math.floor(self.z) }, {
       range: 2,
@@ -363,6 +514,20 @@ export class NightShelterRunner {
     if (out.status !== "arrived" && out.status !== "already_there") {
       // Not fatal: the next trip anywhere digs out the same way.
       this.opts.logger.warn({ travel: out }, "night shelter: break-out trip did not reach the surface");
+    }
+    return null;
+  }
+
+  /** Out of a surface hut: walk two cells out, digging through the wall, onto open ground if there is some. */
+  private async leaveHut(data: NightShelterData): Promise<SkillResult<NightShelterData> | null> {
+    const cell = this.lookup();
+    const feet = this.feet();
+    const outside = DIRS.map((d) => ({ x: feet.x + 2 * d.dx, y: feet.y, z: feet.z + 2 * d.dz }));
+    const target = outside.find((c) => passable(cell(c.x, c.y, c.z)) && passable(cell(c.x, c.y + 1, c.z)) && !passable(cell(c.x, c.y - 1, c.z)) && !fluid(cell(c.x, c.y - 1, c.z))) ?? outside[0]!;
+    const out = await travelAndWait(this.opts.bot, target, { range: 1, timeoutMs: BREAKOUT_TIMEOUT_MS, allowDig: true, shouldAbort: this.travelAbort, signal: this.signals?.signal });
+    if (this.stopRequested) return this.interrupted(data);
+    if (out.status !== "arrived" && out.status !== "already_there") {
+      this.opts.logger.warn({ travel: out }, "night shelter: could not walk out of the hut");
     }
     return null;
   }
@@ -403,6 +568,21 @@ export class NightShelterRunner {
       if (item !== undefined) return item;
     }
     return null;
+  }
+
+  /** True once the bot has an entity, waiting up to `SPAWN_WAIT_MS` for it. */
+  private async spawned(): Promise<boolean> {
+    const deadline = Date.now() + SPAWN_WAIT_MS;
+    while (this.opts.bot.entity === null || this.opts.bot.entity === undefined) {
+      if (Date.now() >= deadline || this.signals?.signal.aborted === true) return false;
+      await waitMs(200);
+    }
+    return true;
+  }
+
+  /** Placeable blocks carried (everything `fillItem` may pick). */
+  private fillCount(): number {
+    return this.opts.bot.inventory.items().filter((item) => FILL_PREFERENCE.includes(bareName(item.name))).reduce((sum, item) => sum + item.count, 0);
   }
 
   private feet(): Cell {
