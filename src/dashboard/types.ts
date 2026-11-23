@@ -61,7 +61,13 @@ export interface InventorySummary { items: readonly InventoryItemSummary[]; tota
 export const EQUIPMENT_SLOTS = ["hand", "off-hand", "head", "torso", "legs", "feet"] as const;
 export type EquipmentSummary = Record<typeof EQUIPMENT_SLOTS[number], InventoryItemSummary | null>;
 export interface LlmLastCallSummary { at: string | null; latencyMs: number | null; tool: string | null; rationale: string | null }
-export type LlmDecisionType = "owner_instruction" | "background_director" | "goal_decision";
+/** `plan` / `recovery` are planner-mode decisions about an owner instruction: as private as `owner_instruction`. */
+export type LlmDecisionType = "owner_instruction" | "background_director" | "goal_decision" | "plan" | "recovery";
+
+/** Decisions that answer the owner: their reasoning never goes public. */
+export function isOwnerDecision(callType: LlmDecisionType | null | undefined): boolean {
+  return callType === "owner_instruction" || callType === "plan" || callType === "recovery";
+}
 export type LlmActivityState = "thinking" | "working" | "idle" | "not_called" | "disconnected";
 export interface LlmFailureSummary { at: string; kind: string; error: string }
 export interface LlmActivity {
