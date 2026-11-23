@@ -1,0 +1,9 @@
+[Unit]
+Description=Daily Blockhead scorecard at 00:15
+
+[Timer]
+OnCalendar=*-*-* 00:15:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target

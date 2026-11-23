@@ -1,0 +1,13 @@
+[Unit]
+Description=Write the Blockhead daily scorecard (previous UTC day)
+
+[Service]
+Type=oneshot
+Nice=19
+IOSchedulingClass=idle
+UMask=0077
+# The bot's data/ lives in the shared checkout (blockhead.service's working
+# directory); the code runs from the deployed runtime copy. The scorecard only
+# reads the live DB, through an online-backup snapshot in Maia's local /tmp.
+WorkingDirectory=/mnt/Repos/Games/Blockhead
+ExecStart=%h/.local/share/blockhead-runtime/node_modules/.bin/tsx %h/.local/share/blockhead-runtime/scripts/scorecard.ts --db data/blockhead.db --out data/scorecards --snapshot-dir /tmp --server-logs %h/mc-server/logs --player CobbleBob
