@@ -170,3 +170,12 @@ test("the harness runs the same entry point as npm start", () => {
   const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as { scripts: Record<string, string> };
   assert.equal(pkg.scripts.start, `tsx ${AGENT_ENTRY}`, "eval/minecraft/agent.ts must launch what `npm start` launches");
 });
+
+test("EVAL_PORT moves the game port, and junk is refused", async () => {
+  const { evalPort } = await import("./server.js");
+  assert.equal(evalPort(undefined), 25599);
+  assert.equal(evalPort(""), 25599);
+  assert.equal(evalPort("26599"), 26599);
+  assert.throws(() => evalPort("80"));
+  assert.throws(() => evalPort("abc"));
+});

@@ -13,8 +13,19 @@ import { Rcon } from "./rcon.js";
  * shafts can be dug; standing height is SURFACE_Y.
  */
 
-export const SERVER_PORT = 25599;
-export const RCON_PORT = 25598;
+/**
+ * Game and RCON ports. `EVAL_PORT` moves both (RCON is one below) so two
+ * suites, e.g. a baseline and a candidate checkout, can run side by side.
+ */
+export const SERVER_PORT = evalPort(process.env.EVAL_PORT);
+export const RCON_PORT = SERVER_PORT - 1;
+
+export function evalPort(raw: string | undefined): number {
+  if (raw === undefined || raw === "") return 25599;
+  const port = Number(raw);
+  if (!Number.isInteger(port) || port < 1025 || port > 65535) throw new Error(`EVAL_PORT must be an integer port in 1025-65535, got '${raw}'`);
+  return port;
+}
 /** Feet height on top of the generated grass. */
 export const SURFACE_Y = -30;
 

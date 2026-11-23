@@ -22,7 +22,8 @@ and the report's `artifacts` field points at it.
 Requirements: Java 21 and the vanilla 1.21.4 jar Maia runs, cached at
 `eval/.cache/server-1.21.4.jar` (`scp maia:mc-server/server.jar
 eval/.cache/server-1.21.4.jar`). Ports 25599 (game) and 25598 (RCON) must be
-free; the harness checks and refuses otherwise. Nothing touches Maia, the
+free; the harness checks and refuses otherwise. `EVAL_PORT=<n>` moves the
+game port to `n` and RCON to `n-1`, so two suites can run at once. Nothing touches Maia, the
 live world, or a checkout's `data/` and `logs/`.
 
 ## What one attempt does
