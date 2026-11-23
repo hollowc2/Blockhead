@@ -47,6 +47,10 @@ export interface Task {
   executionPolicy?: TaskExecutionPolicy;
   resumeState?: object;
   lastError?: string;
+  /** Closed-list code for the last failure/block (src/trace/reasons.ts); cleared on success. */
+  reasonCode?: string;
+  /** Context explaining `reasonCode` (underlying error, distances, positions). */
+  reasonDetail?: Record<string, unknown>;
   workKey?: string;
   phase?: string;
   progressFingerprint?: string;

@@ -14,6 +14,7 @@ import { travelHomeAndWait, travelAndWait } from "../minecraft/movement.js";
 import { collectBlocks, findBlockNear, findBlocksNear, findPlacementSpot, hasAirNeighbor, isRawLog, placeItemAt } from "../minecraft/world.js";
 import { ChatThrottle, gameChatBudgetAllows, type SkillResult } from "./skill-library.js";
 import type { BlockerExplanation, MaterialGap } from "../agent/blockers.js";
+import { withTravel } from "./reasons.js";
 
 /**
  * Phase 7: `ensure_torches` skill (spec 29 — torch stockpile; one
@@ -186,7 +187,7 @@ export class EnsureTorchesRunner {
     });
     if (this.stopRequested) return this.interrupted(data);
     if (travel.status !== "arrived" && travel.status !== "already_there") {
-      return this.fail(data, "PATH_UNREACHABLE", `could not return home: ${travel.status}`);
+      return withTravel(this.fail(data, "PATH_UNREACHABLE", `could not return home: ${travel.status}`), travel);
     }
 
     // Fuel: carried -> home chest -> fresh coal ore.

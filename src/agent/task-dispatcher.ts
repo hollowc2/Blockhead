@@ -36,6 +36,9 @@ import type { BaseBuilderRunner, BaseResumeState, SimpleStructureSpec } from "..
 import type { UtilityRunner } from "../skills/utility.js";
 import type { NightShelterRunner } from "../skills/night-shelter.js";
 import type { SkillResult } from "../skills/skill-library.js";
+import { reasonForResult, withTravel } from "../skills/reasons.js";
+import type { Reason } from "../trace/reasons.js";
+import { withSpan, type SpanStatus } from "../trace/span.js";
 import { ActionWatchdog, actionFingerprint } from "./watchdog.js";
 import { isEscapeMove, stopWorldPrimitives } from "./world-actions.js";
 import type { WorldMutation } from "./world-actions.js";
@@ -181,7 +184,13 @@ export class TaskDispatcher {
     }
     this.running.add(task.id);
     try {
-      await this.executeOnce(task);
+      // One trace tree per run: the task span covers execution and
+      // settlement, so its status is what the scheduler made of the result.
+      await withSpan("task", task.type, () => this.executeOnce(task), {
+        taskId: task.id,
+        attrs: { source: task.source, priority: task.priority, attempts: task.attempts ?? 0, ...(task.projectId === undefined ? {} : { projectId: task.projectId }) },
+        settle: () => taskSpanVerdict(task),
+      });
     } finally {
       this.running.delete(task.id);
     }
@@ -194,7 +203,7 @@ export class TaskDispatcher {
       ? null
       : this.opts.destructiveAuthorizations.contextFor(task.id, task.projectId, this.opts.state.worldId, dimension);
     const run = typeof this.opts.scheduler.runWorldAction === "function"
-      ? this.opts.scheduler.runWorldAction(task.id, signals.signal, () => this.runSkill(task), {
+      ? this.opts.scheduler.runWorldAction(task.id, signals.signal, () => this.tracedSkill(task), {
         authorization: authorization ?? undefined,
         beforeMutation: (mutation: WorldMutation) => {
           const point = mutation.point ?? this.opts.bot.entity?.position;
@@ -217,7 +226,7 @@ export class TaskDispatcher {
         onCancel: () => stopWorldPrimitives(this.opts.bot),
         onRecovery: () => stopWorldPrimitives(this.opts.bot),
       })
-      : this.runSkill(task);
+      : this.tracedSkill(task);
     let timer: ReturnType<typeof setTimeout> | undefined;
     const progressTimer = setInterval(() => {
       heartbeat(this.opts.logger, this.opts.bot, {
@@ -288,11 +297,13 @@ export class TaskDispatcher {
         else if (isAbortError(err) && this.isResumable(task)) {
           // A stray abort (restart, reconnect, a torn-down primitive) is not
           // the work failing: keep the resumable progress and try again.
-          scheduler.requeueActive(message);
+          scheduler.requeueActive(message, { code: "interrupt.aborted", detail: { error: String(err).slice(0, 500) } });
         } else {
           const fingerprint = actionFingerprint(task.type, task.parameters);
           this.opts.watchdog.record(fingerprint, "failure", task.source === "user", message);
-          scheduler.failActive(message);
+          scheduler.failActive(message, message.startsWith("skill execution timed out")
+            ? { code: "task.timeout", detail: { timeoutMs: skillTimeoutMs(task) } }
+            : { code: "internal.exception", detail: { error: String(err).slice(0, 500) } });
         }
       }
     } finally {
@@ -362,13 +373,14 @@ export class TaskDispatcher {
       scheduler.settleInterrupted();
       return;
     }
+    const reason: Reason | undefined = reasonForResult(result) ?? undefined;
     const projectSettlement = this.settleProject(task, result);
     if (projectSettlement !== "none") {
       switch (projectSettlement) {
         case "complete": scheduler.completeActive(); return;
-        case "requeue": scheduler.requeueActive(result.message ?? result.errorCode); return;
-        case "block": scheduler.blockActive(result.message ?? result.errorCode ?? "project blocked"); return;
-        case "fail": scheduler.failActive(result.message ?? result.errorCode ?? "project failed"); return;
+        case "requeue": scheduler.requeueActive(result.message ?? result.errorCode, result.status === "partial" ? undefined : reason); return;
+        case "block": scheduler.blockActive(result.message ?? result.errorCode ?? "project blocked", reason); return;
+        case "fail": scheduler.failActive(result.message ?? result.errorCode ?? "project failed", reason); return;
       }
     }
     const message = result.message ?? result.errorCode ?? "skill failed";
@@ -377,11 +389,12 @@ export class TaskDispatcher {
         scheduler.completeActive();
         return;
       case "partial":
+        // Partial progress that can resume is not a failure: no reason.
         if (this.isResumable(task)) scheduler.requeueActive(message);
-        else scheduler.failActive(message);
+        else scheduler.failActive(message, reason);
         return;
       case "blocked":
-        scheduler.blockActive(message);
+        scheduler.blockActive(message, reason);
         return;
       case "interrupted":
         // Adapters can observe an interruption without a scheduler checkpoint.
@@ -390,10 +403,21 @@ export class TaskDispatcher {
         scheduler.settleInterrupted();
         return;
       case "failed":
-        if (result.retryable === true && this.isResumable(task)) scheduler.requeueActive(message);
-        else scheduler.failActive(message);
+        if (result.retryable === true && this.isResumable(task)) scheduler.requeueActive(message, reason);
+        else scheduler.failActive(message, reason);
         return;
     }
+  }
+
+  /** The skill run as its own span, ended from the skill's result. */
+  private tracedSkill(task: Task): Promise<SkillResult> {
+    return withSpan("skill", task.type, () => this.runSkill(task), {
+      settle: (result) => ({
+        status: SKILL_SPAN_STATUS[result.status],
+        reason: reasonForResult(result),
+        attrs: result.message === undefined ? undefined : { message: result.message.slice(0, 300) },
+      }),
+    });
   }
 
   private settleProject(task: Task, result: SkillResult): ProjectTaskSettlement {
@@ -424,6 +448,8 @@ export class TaskDispatcher {
         ok: false,
         status: "failed",
         errorCode: "NOT_READY",
+        reason: "interrupt.abandoned",
+        detail: { attempts: task.attempts },
         message: `autonomous action abandoned after ${task.attempts} interrupted attempts; waiting for cooldown or owner direction`,
         retryable: true,
       };
@@ -753,7 +779,7 @@ export class TaskDispatcher {
         const home = this.opts.state.home;
         if (home === null) return { ok: false, status: "blocked", errorCode: "RETURN_ROUTE_LOST", message: "terrain maintenance has no known home return route", retryable: false };
         const returned = await travelHomeAndWait(this.opts.bot, home, { dimension: home.dimension, timeoutMs: GO_HOME_TIMEOUT_MS, signal: signals.signal });
-        if (returned.status !== "arrived" && returned.status !== "already_there") return { ok: false, status: "blocked", errorCode: "RETURN_ROUTE_LOST", message: `terrain maintenance could not return home: ${returned.status}`, retryable: true };
+        if (returned.status !== "arrived" && returned.status !== "already_there") return withTravel({ ok: false, status: "blocked", errorCode: "RETURN_ROUTE_LOST", message: `terrain maintenance could not return home: ${returned.status}`, retryable: true }, returned);
         if (task.parameters.reason === "hunger") return this.opts.utility.eat({ signals });
         return { ok: true, status: "completed", message: "returned to a safe home waypoint" };
       }
@@ -810,7 +836,7 @@ export class TaskDispatcher {
     if (tool === "come_to_player") {
       const entity = bot.players[player]?.entity ?? null;
       if (entity === null) {
-        return { ok: false, status: "failed", message: "could not see the player", retryable: true };
+        return { ok: false, status: "failed", errorCode: "RESOURCE_NOT_FOUND", reason: "target.not_found", message: "could not see the player", retryable: true };
       }
       // Bounded: walk within follow range and stop. Sustained follow-tracking
       // is Phase 9 companion behavior; as an interrupt the move completes and
@@ -836,11 +862,11 @@ export class TaskDispatcher {
         if (fallback.arrived) {
           return { ok: true, status: "completed", message: "arrived (fallback)" };
         }
-        return { ok: false, status: "failed", message: `could not reach the player: ${fallback.distance > 0 ? `${fallback.distance.toFixed(1)} blocks away after fallback` : travel.status}`, retryable: true };
+        return withTravel({ ok: false, status: "failed", errorCode: "PATH_UNREACHABLE", message: `could not reach the player: ${fallback.distance > 0 ? `${fallback.distance.toFixed(1)} blocks away after fallback` : travel.status}`, retryable: true, detail: { fallbackDistance: fallback.distance } }, travel);
       }
       return { ok: true, status: "completed", message: "arrived" };
     }
-    return { ok: false, status: "failed", message: `unknown interrupt '${tool}'`, retryable: false };
+    return { ok: false, status: "failed", errorCode: "INVALID_RESOURCE", message: `unknown interrupt '${tool}'`, retryable: false };
   }
 
   /**
@@ -862,7 +888,7 @@ export class TaskDispatcher {
       const self = bot.entity;
       if (entity === null || self === null) {
         unseenSince ??= Date.now();
-        if (Date.now() - unseenSince > FOLLOW_LOST_MS) return { ok: false, status: "failed", message: "lost sight of the player", retryable: false };
+        if (Date.now() - unseenSince > FOLLOW_LOST_MS) return { ok: false, status: "failed", errorCode: "RESOURCE_NOT_FOUND", reason: "target.not_found", message: "lost sight of the player", retryable: false };
         await new Promise((resolve) => setTimeout(resolve, 1_000));
         continue;
       }
@@ -889,7 +915,7 @@ export class TaskDispatcher {
     }
     const home = this.opts.state.home;
     if (home === null) {
-      return { ok: false, status: "failed", message: "no home coordinate configured", retryable: false };
+      return { ok: false, status: "failed", errorCode: "NOT_READY", message: "no home coordinate configured", retryable: false };
     }
     const shouldAbort = (): boolean => !signals.checkpoint();
     const travel = await travelHomeAndWait(this.opts.bot, home, {
@@ -902,7 +928,7 @@ export class TaskDispatcher {
       return { ok: false, status: "interrupted", message: "interrupted en route home" };
     }
     if (travel.status !== "arrived" && travel.status !== "already_there") {
-      return { ok: false, status: "failed", message: `could not reach home: ${travel.status}`, retryable: true };
+      return withTravel({ ok: false, status: "failed", errorCode: "PATH_UNREACHABLE", message: `could not reach home: ${travel.status}`, retryable: true }, travel);
     }
     return { ok: true, status: "completed", message: "home" };
   }
@@ -945,7 +971,7 @@ export class TaskDispatcher {
       return { ok: false, status: "interrupted", message: "interrupted en route" };
     }
     if (travel.status !== "arrived" && travel.status !== "already_there") {
-      return { ok: false, status: "failed", message: `could not reach the location: ${travel.status}`, retryable: true };
+      return withTravel({ ok: false, status: "failed", errorCode: "PATH_UNREACHABLE", message: `could not reach the location: ${travel.status}`, retryable: true }, travel);
     }
     return { ok: true, status: "completed", message: "arrived" };
   }
@@ -959,7 +985,7 @@ export class TaskDispatcher {
   private async runExplore(task: Task, signals: TaskSignals): Promise<SkillResult> {
     const home = this.opts.state.home;
     if (home === null) {
-      return { ok: false, status: "failed", message: "no home coordinate configured", retryable: false };
+      return { ok: false, status: "failed", errorCode: "NOT_READY", message: "no home coordinate configured", retryable: false };
     }
     // Dangerous-work health gate (spec 34): exploring requires walking out and
     // back; at/below the retreat threshold the bot stays put and heals.
@@ -988,7 +1014,7 @@ export class TaskDispatcher {
       return { ok: false, status: "interrupted", message: "interrupted exploring" };
     }
     if (outbound.status !== "arrived" && outbound.status !== "already_there") {
-      return { ok: false, status: "failed", message: `could not explore: ${outbound.status}`, retryable: true };
+      return withTravel({ ok: false, status: "failed", errorCode: "PATH_UNREACHABLE", message: `could not explore: ${outbound.status}`, retryable: true }, outbound);
     }
     if (signals.checkpoint()) {
       const inbound = await travelHomeAndWait(this.opts.bot, home, {
@@ -1013,6 +1039,27 @@ export class TaskDispatcher {
       message: `invalid ${taskType} task parameters`,
       retryable: false,
     };
+  }
+}
+
+const SKILL_SPAN_STATUS: Record<SkillResult["status"], SpanStatus> = {
+  completed: "ok",
+  partial: "partial",
+  blocked: "blocked",
+  failed: "failed",
+  interrupted: "interrupted",
+};
+
+/** A task span's outcome is the task's settled state, read after settlement. */
+function taskSpanVerdict(task: Task): { status: SpanStatus; reason: Reason | null } {
+  const reason = task.reasonCode === undefined ? null : { code: task.reasonCode, ...(task.reasonDetail === undefined ? {} : { detail: task.reasonDetail }) } as Reason;
+  switch (task.status) {
+    case TaskStatus.COMPLETED: return { status: "ok", reason: null };
+    case TaskStatus.FAILED: return { status: "failed", reason };
+    case TaskStatus.BLOCKED: return { status: "blocked", reason };
+    case TaskStatus.QUEUED: return { status: "partial", reason };
+    case TaskStatus.CANCELLED: return { status: "cancelled", reason: null };
+    default: return { status: "interrupted", reason: null };
   }
 }
 

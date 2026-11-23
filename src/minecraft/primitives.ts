@@ -5,9 +5,43 @@ import type { Item } from "prismarine-item";
 import type { Recipe } from "prismarine-recipe";
 import { cancelCollectTask, digBudgetMs, raceAbort, requireWorldActionCleanupLease, requireWorldActionLease, throwIfAborted } from "../agent/world-actions.js";
 import { junkToShed } from "./inventory.js";
+import type { Reason } from "../trace/reasons.js";
+import { countWorldAction, isAbort, recordWorldActionFailure } from "../trace/span.js";
 
 function beforeMutation(lease: ReturnType<typeof requireWorldActionLease>, action: string, point?: { x: number; y: number; z: number }, blockName?: string, ownBuildReplacement?: boolean): void {
-  lease.beforeMutation?.({ action, point, blockName, ownBuildReplacement });
+  try { lease.beforeMutation?.({ action, point, blockName, ownBuildReplacement }); }
+  catch (error) {
+    recordWorldActionFailure(action, error, { code: "target.protected", detail: { error: String(error).slice(0, 300), policy: true } }, { point, blockName });
+    throw error;
+  }
+  // Trace: count the mutation on the current span. Equipment swaps and
+  // window clicks are inventory bookkeeping, not world work, so they do not
+  // make an otherwise idle task (an `upgrade_equipment` poll) look busy.
+  countWorldAction(action, action !== "equipment" && action !== "window");
+}
+
+/**
+ * Run a mutation and, if it fails, store the failure as its own trace span
+ * (successes are only counted, see `beforeMutation`). Rethrows unchanged.
+ */
+async function traced<T>(action: string, target: { position?: { x: number; y: number; z: number }; name?: string } | undefined, work: () => Promise<T>): Promise<T> {
+  try { return await work(); }
+  catch (error) {
+    recordWorldActionFailure(action, error, mutationFailureReason(action, error), { point: target?.position, blockName: target?.name });
+    throw error;
+  }
+}
+
+function mutationFailureReason(action: string, error: unknown): Reason {
+  const message = String(error);
+  const detail = { error: message.slice(0, 300) };
+  if (isAbort(error)) return { code: "interrupt.aborted", detail };
+  if (/out of reach/.test(message)) return { code: "target.unreachable", detail };
+  if (/windowOpen|did not fire/.test(message) || (action === "container" || action === "smelt") && /timed? ?out/i.test(message)) return { code: "container.timeout", detail };
+  if (action === "place") return { code: "world.placement_failed", detail };
+  if (action === "dig") return { code: "world.dig_failed", detail };
+  if (action === "collection") return { code: /NoPath|no path/i.test(message) ? "path.no_route" : "target.unreachable", detail };
+  return { code: "internal.exception", detail };
 }
 
 function blockPoint(block: { position?: { x: number; y: number; z: number }; name?: string }): { x: number; y: number; z: number } | undefined {
@@ -64,7 +98,7 @@ export async function equipToolForBlock(bot: Bot, block: Parameters<NonNullable<
 export async function placeBlock(bot: Bot, reference: Parameters<Bot["placeBlock"]>[0], face: Parameters<Bot["placeBlock"]>[1], signal?: AbortSignal, mutationPoint?: { x: number; y: number; z: number }, blockName?: string): Promise<void> {
   const lease = requireWorldActionLease(signal); signal ??= lease.signal;
   beforeMutation(lease, "place", mutationPoint ?? blockPoint(reference), blockName);
-  await bot.placeBlock(reference, face);
+  await traced("place", { position: mutationPoint ?? blockPoint(reference), name: blockName }, () => bot.placeBlock(reference, face));
   throwIfAborted(signal);
 }
 
@@ -77,7 +111,7 @@ export async function placeBlock(bot: Bot, reference: Parameters<Bot["placeBlock
 export async function useHeldItemOn(bot: Bot, block: Block, face: Parameters<Bot["activateBlock"]>[1], resultName: string, signal?: AbortSignal): Promise<void> {
   const lease = requireWorldActionLease(signal); signal ??= lease.signal;
   beforeMutation(lease, "place", blockPoint(block), resultName);
-  await raceAbort(bot.activateBlock(block, face), signal, { timeoutMs: EQUIP_TIMEOUT_MS, label: "use item" });
+  await traced("place", { position: blockPoint(block), name: resultName }, () => raceAbort(bot.activateBlock(block, face), signal, { timeoutMs: EQUIP_TIMEOUT_MS, label: "use item" }));
   throwIfAborted(signal);
 }
 
@@ -94,14 +128,14 @@ function abortableDig(bot: Bot, block: Parameters<Bot["dig"]>[0], signal: AbortS
 export async function digOwnBuildBlock(bot: Bot, block: Parameters<Bot["dig"]>[0], signal?: AbortSignal): Promise<void> {
   const lease = requireWorldActionLease(signal); signal ??= lease.signal;
   beforeMutation(lease, "dig", blockPoint(block), block.name, true);
-  await abortableDig(bot, block, signal);
+  await traced("dig", block, () => abortableDig(bot, block, signal));
   throwIfAborted(signal);
 }
 
 export async function digBlock(bot: Bot, block: Parameters<Bot["dig"]>[0], signal?: AbortSignal): Promise<void> {
   const lease = requireWorldActionLease(signal); signal ??= lease.signal;
   beforeMutation(lease, "dig", blockPoint(block), block.name);
-  await abortableDig(bot, block, signal);
+  await traced("dig", block, () => abortableDig(bot, block, signal));
   throwIfAborted(signal);
 }
 
@@ -211,7 +245,7 @@ export async function collectBlockOperation(
   const lease = requireWorldActionLease(signal); signal ??= lease.signal;
   beforeMutation(lease, "collection");
   // collectblock takes no signal; race it so a cancel settles the caller.
-  await raceAbort(bot.collectBlock.collect(blocks, options), signal, { label: "collect", onStop: () => { void cancelCollectTask(bot as unknown as Parameters<typeof cancelCollectTask>[0]); } });
+  await traced("collection", undefined, () => raceAbort(bot.collectBlock.collect(blocks, options), signal, { label: "collect", onStop: () => { void cancelCollectTask(bot as unknown as Parameters<typeof cancelCollectTask>[0]); } }));
   throwIfAborted(signal);
 }
 
@@ -228,8 +262,10 @@ export async function openContainer(bot: Bot, block: Block, signal?: AbortSignal
   // fast so the caller can walk over (or report) instead.
   const eye = bot.entity?.position.offset(0, 1.62, 0);
   const reach = eye === undefined ? 0 : eye.distanceTo(block.position.offset(0.5, 0.5, 0.5));
-  if (reach > CONTAINER_REACH) throw new Error(`${block.name} is out of reach (${reach.toFixed(1)} blocks away)`);
-  const window = await bot.openContainer(block);
+  const window = await traced("container", block, async () => {
+    if (reach > CONTAINER_REACH) throw new Error(`${block.name} is out of reach (${reach.toFixed(1)} blocks away)`);
+    return bot.openContainer(block);
+  });
   bindWindow(window, block);
   throwIfAborted(signal);
   return window;
@@ -270,7 +306,7 @@ export async function clickWindow<T>(window: { click: (...args: any[]) => Promis
 export async function openFurnace(bot: Bot, block: Block, signal?: AbortSignal): Promise<Furnace> {
   const lease = requireWorldActionLease(signal); signal ??= lease.signal;
   beforeMutation(lease, "smelt", blockPoint(block), block.name);
-  const window = await bot.openFurnace(block);
+  const window = await traced("smelt", block, () => bot.openFurnace(block));
   bindWindow(window, block);
   throwIfAborted(signal);
   return window;

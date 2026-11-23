@@ -21,6 +21,7 @@ import { farmGrowing, tendFarm } from "./farm.js";
 import { ANIMAL_MOB_NAMES, attackTargetAllowed, canonicalMobName, combatOutcomeObserved, HOSTILE_MOB_NAMES, isDroppedItemEntity, isHumanTarget, isLiveMob, isMobEntity } from "../policy/combat.js";
 import { belowHealthRetreat, CRISIS_HUNGER, HEALTH_RETREAT_THRESHOLD } from "../policy/safety.js";
 import { ChatThrottle, gameChatBudgetAllows, HUNT_MIN_HEALTH, recoverLowHealth, withTimeout, type SkillResult } from "./skill-library.js";
+import { withTravel } from "./reasons.js";
 
 /**
  * Phase 7: `gather_food` skill (spec 29 — background food stockpile; spec 11
@@ -742,7 +743,7 @@ export class GatherFoodRunner {
       // sat at hunger 0 for a week, failing here every ten minutes, while
       // animals grazed nearby. Hunt where it stands instead.
       if (!huntBeforeHome(travel.status, bot.food, countFoodItems(bot))) {
-        return this.fail(data, "PATH_UNREACHABLE", `could not return home: ${travel.status}`);
+        return withTravel(this.fail(data, "PATH_UNREACHABLE", `could not return home: ${travel.status}`), travel);
       }
       homeReached = false;
       this.opts.logger.warn({ status: travel.status, hunger: bot.food, health: bot.health }, "gather_food: home unreachable and starving; hunting nearby");

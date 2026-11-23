@@ -3,6 +3,7 @@ import { buildStateSnapshot, type DecisionInput, type StateSnapshot } from "./co
 import { buildDirectorMessages, buildGoalDecisionMessages, buildMessages, fewShotsFromSkills } from "./prompt.js";
 import { AgentDecisionSchema, NextGoalActionSchema, NextTaskSchema, type AgentDecision, type NextGoalActionDecision, type NextTaskDecision } from "./schemas.js";
 import type { DebugLog } from "./debug-log.js";
+import { currentSpan, withSpan } from "../trace/span.js";
 import type { SkillsRepository } from "../memory/skills.js";
 import type { ToolRegistry } from "../tools/registry.js";
 import type { ToolContext } from "../tools/types.js";
@@ -88,7 +89,23 @@ export class DecisionMaker {
     });
   }
 
-  private async withActivity<T>(callType: NonNullable<LlmActivity["callType"]>, action: (startedAt: number) => Promise<T>): Promise<T> {
+  private withActivity<T>(callType: NonNullable<LlmActivity["callType"]>, action: (startedAt: number) => Promise<T>): Promise<T> {
+    // One `llm` span per decision; the HTTP completions (and any repair
+    // retries) nest under it. The chosen tool is read from the record the
+    // decision just wrote.
+    return withSpan("llm", `decide:${callType}`, () => this.withActivityUntraced(callType, action), {
+      attrs: { callType },
+      settle: () => ({ status: "ok", attrs: { tool: this.lastDecisionRecord?.tool ?? null, latencyMs: this.lastDecisionRecord?.latencyMs ?? null } }),
+      failReason: (error) => {
+        const message = error instanceof Error ? error.message : String(error);
+        const code = message.startsWith("model returned invalid output") ? "llm.invalid_decision"
+          : /timed? ?out|deadline|TimeoutError/i.test(message) ? "llm.timeout" : "llm.unavailable";
+        return { code, detail: { error: message.slice(0, 300) } };
+      },
+    });
+  }
+
+  private async withActivityUntraced<T>(callType: NonNullable<LlmActivity["callType"]>, action: (startedAt: number) => Promise<T>): Promise<T> {
     const startedAt = Date.now();
     const id = this.nextActivityId++;
     this.activeCalls.set(id, { callType, startedAt });
@@ -116,6 +133,7 @@ export class DecisionMaker {
       try { parsed = extractJson(raw); }
       catch (err) {
         lastError = err;
+        currentSpan()?.setAttrs({ invalidAttempts: attempt + 1 });
         this.debugLog.write({ event: `${eventPrefix}_parse_error`, attempt: attempt + 1, raw_response: raw, error: String(err) });
         if (attempt < this.maxRetries) messages = repairMessages(messages, raw, String(err), "valid JSON");
         continue;
@@ -126,6 +144,7 @@ export class DecisionMaker {
         return { decision, raw, startedAt };
       } catch (err) {
         lastError = err;
+        currentSpan()?.setAttrs({ invalidAttempts: attempt + 1 });
         this.debugLog.write({ event: `${eventPrefix}_schema_validation_failure`, attempt: attempt + 1, raw_response: raw, error: String(err) });
         if (attempt < this.maxRetries) messages = repairMessages(messages, raw, String(err), "the expected JSON schema");
       }

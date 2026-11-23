@@ -929,7 +929,7 @@ test("empty-path success cannot satisfy an infeasible action or repeat indefinit
   h.bot.pathfinder.goto = async () => { trips++; };
   const signal = new AbortController().signal;
   const result = await new WorldActionExecutor().run("invalid-action-arrival", signal, () => travelAndWait(h.bot as never,{x:1,y:64,z:0},{signal,range:0,arrivalCheck:()=>"target outside actual eye reach"}));
-  assert.deepEqual(result,{status:"failed",error:"arrival precondition: target outside actual eye reach"});
+  assert.deepEqual(result,{status:"failed",error:"arrival precondition: target outside actual eye reach",reason:"path.arrival_precondition"});
   assert.equal(trips,1);
 });
 
@@ -953,7 +953,7 @@ test("creative transport cannot bypass action arrival or post-flight dimension c
   });
   await new WorldActionExecutor().run("creative-action-boundary",signal,async()=>{
     const failed = await travelAndWait(bot as never,{x:.5,y:64,z:.5},{signal,dimension:"overworld",arrivalCheck:()=>"unsupported action pose"});
-    assert.deepEqual(failed,{status:"failed",error:"arrival precondition: unsupported action pose"});
+    assert.deepEqual(failed,{status:"failed",error:"arrival precondition: unsupported action pose",reason:"path.arrival_precondition"});
     bot._client.write = () => {bot.game.dimension="the_nether";};
     const changed = await travelAndWait(bot as never,{x:.5,y:64,z:.5},{signal,dimension:"overworld",arrivalCheck:()=>"awaiting flight"});
     assert.equal(changed.status,"wrong_dimension");
@@ -966,7 +966,7 @@ test("a transit leg landing inside distance range still requires action precondi
   h.bot.pathfinder.goto = async () => {trips++;h.bot.entity.position.set(120,64,0);};
   const signal = new AbortController().signal;
   const result = await new WorldActionExecutor().run("transit-action-boundary",signal,()=>travelAndWait(h.bot as never,{x:120,y:64,z:0},{signal,range:2,arrivalCheck:()=>"target access obstructed"}));
-  assert.deepEqual(result,{status:"failed",error:"arrival precondition: target access obstructed"});
+  assert.deepEqual(result,{status:"failed",error:"arrival precondition: target access obstructed",reason:"path.arrival_precondition"});
   assert.equal(trips,1);
 });
 

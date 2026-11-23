@@ -75,6 +75,8 @@ import { stopWorldPrimitives, throwIfAborted } from "../agent/world-actions.js";
 import type { WorldMutation } from "../agent/world-actions.js";
 import { isProtectedFixture, revalidateAction } from "../policy/action-boundary.js";
 import { canonicalMobName, HOSTILE_MOB_NAMES, isDroppedItemEntity, isLiveMob } from "../policy/combat.js";
+import { withSpan } from "../trace/span.js";
+import { classifyFailureText } from "./reasons.js";
 
 /** Default wood target / search radius when the config omits `bootstrap`. */
 const WOOD_LOG_TARGET = 8;
@@ -537,7 +539,15 @@ export class BootstrapRunner {
       const startedAt = Date.now();
       this.opts.logger.info({ stage, attempt, completed: this.completedStage, inventory: itemsSummary(this.opts.bot) }, "BOOTSTRAP phase start");
       throwIfAborted(this.signal ?? undefined);
-      last = await this.executeStage(stage);
+      // Bootstrap is not a task: its stages are their own trees, even when a
+      // task's settlement is what resumed it.
+      last = await withSpan("step", `bootstrap:${stage}`, () => this.executeStage(stage), {
+        root: true,
+        attrs: { attempt },
+        settle: (outcome) => outcome.ok
+          ? { status: "ok" }
+          : { status: "failed", reason: { code: classifyFailureText(outcome.reason), detail: { reason: outcome.reason.slice(0, 300) } } },
+      });
       this.opts.logger.info({ stage, attempt, elapsedMs: Date.now() - startedAt, ok: last.ok, reason: last.ok ? undefined : last.reason }, "BOOTSTRAP phase settled");
       if (last.ok) return last;
       if (attempt < attempts) {

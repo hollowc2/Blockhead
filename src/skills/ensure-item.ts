@@ -28,6 +28,7 @@ import { TOOL_FAMILIES } from "./expedition.js";
 import { missingIronKitFor } from "./armor.js";
 import { equipAllArmor } from "../minecraft/primitives.js";
 import { explainPlan, type BlockerExplanation } from "../agent/blockers.js";
+import { withTravel } from "./reasons.js";
 
 /**
  * Phase 13 (spec 14.3 / 20.2): the `ensure_item` family of skills.
@@ -579,7 +580,7 @@ export class EnsureItemRunner {
     });
     if (this.stopRequested) return this.interrupted(data);
     if (returned.status !== "arrived" && returned.status !== "already_there") {
-      return this.fail(data, "PATH_UNREACHABLE", `could not return home: ${returned.status}`, true);
+      return withTravel(this.fail(data, "PATH_UNREACHABLE", `could not return home: ${returned.status}`, true), returned);
     }
 
     const stored = await countStoredItems(bot, this.opts.state, this.opts.storage, this.signals?.signal);

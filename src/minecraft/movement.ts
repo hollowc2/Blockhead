@@ -8,6 +8,8 @@ import { digBudgetMs, raceAbort, registerWorldActionTeardown, requireWorldAction
 import type { WorldActionLease } from "../agent/world-actions.js";
 import { enableCreativeFlight, isCreativeMode } from "./mode.js";
 import { isNaturalBlock } from "./natural-blocks.js";
+import type { Reason, ReasonCode } from "../trace/reasons.js";
+import { withSpan } from "../trace/span.js";
 
 // Node's cjs-module-lexer fails to detect the `goals` named export of this CJS
 // package, so named ESM imports would resolve to undefined at runtime.
@@ -783,9 +785,18 @@ export async function stepOffPerch(bot: Bot, toward: { x: number; z: number }, s
     || a.depth - b.depth
     || (b.dx * towardX + b.dz * towardZ) - (a.dx * towardX + a.dz * towardZ));
   const pick = landings[0]!;
+  logger.warn({ at: { x: feet.x, y: feet.y, z: feet.z }, step: [pick.dx, pick.dz], drop: pick.depth }, "stranded on a perch; stepping off");
+  return withSpan("movement", "step_off_perch", () => stepOff(bot, feet, pick, signal), {
+    attrs: { from: flooredPoint(feet), drop: pick.depth },
+    settle: (stepped) => stepped ? { status: "ok" } : { status: "failed", reason: { code: "path.perch_stranded" } },
+  });
+}
+
+async function stepOff(bot: Bot, feet: Vec3, pick: { dx: number; dz: number; depth: number }, signal?: AbortSignal): Promise<boolean> {
+  const self = bot.entity;
+  if (self === null || self === undefined) return false;
   const startPosition = self.position.clone();
   const startY = startPosition.y;
-  logger.warn({ at: { x: feet.x, y: feet.y, z: feet.z }, step: [pick.dx, pick.dz], drop: pick.depth }, "stranded on a perch; stepping off");
   bot.clearControlStates();
   await raceAbort(bot.lookAt(new Vec3(feet.x + pick.dx + 0.5, self.position.y + 1.6, feet.z + pick.dz + 0.5), true), signal, { timeoutMs: 2_000, label: "look" });
   bot.setControlState("forward", true);
@@ -960,7 +971,7 @@ export async function openReachableDoor(bot: Bot, signal?: AbortSignal): Promise
     if (target === undefined) return false;
     logger.info({ at: target.position, from: feet }, "walking to closed door for navigation");
     const trip = bot.pathfinder.goto(new goals.GoalNear(target.position.x, target.position.y, target.position.z, 2))
-      .then(() => ({ status: "arrived" } as const), (err: unknown) => ({ status: "failed" as const, error: String(err) }));
+      .then(() => ({ status: "arrived" } as const), (err: unknown) => pathfinderFailure(err));
     await raceTrip(bot, trip, { timeoutMs: 15_000, signal });
     throwIfAborted(signal);
     door = inReach()[0];
@@ -1379,7 +1390,53 @@ export type TravelWaitStatus =
 
 export type TravelWaitResult =
   | { status: "arrived" | "already_there" | "not_ready" | "wrong_dimension" | "timed_out" | "aborted" }
-  | { status: "failed"; error: string };
+  | { status: "failed"; error: string; reason?: TravelFailureReason };
+
+/**
+ * Why a trip failed, from the closed reason list (src/trace/reasons.ts).
+ * Every `status: "failed"` built in this file sets one (movement-reasons
+ * test); `travelReason` classifies results that lack it by their error text.
+ * Callers used to keep only the status and report "could not return home:
+ * failed", discarding which of these it was.
+ */
+export type TravelFailureReason = Extract<ReasonCode, `path.${string}`>;
+
+/** A rejected pathfinder `goto`, classified by the error it threw. */
+export function pathfinderFailure(err: unknown): { status: "failed"; error: string; reason: TravelFailureReason } {
+  const error = String(err);
+  return { status: "failed", error, reason: classifyTravelError(error) };
+}
+
+function classifyTravelError(error: string): TravelFailureReason {
+  if (/NoPath|no path/i.test(error)) return "path.no_route";
+  if (/GoalChanged/.test(error)) return "path.goal_changed";
+  if (/stalled/i.test(error)) return "path.stalled";
+  if (/entrance needs repair/.test(error)) return "path.entrance_blocked";
+  if (/no progress/i.test(error)) return "path.no_progress";
+  if (/arrival precondition/.test(error)) return "path.arrival_precondition";
+  if (/reported arrival/.test(error)) return "path.false_arrival";
+  if (/timed? ?out|Timeout/i.test(error)) return "path.timeout";
+  return "path.pathfinder_error";
+}
+
+/** A route that stopped short: in water that is the lake/river, not the route. */
+function noProgressReason(bot: Bot): TravelFailureReason {
+  return (bot.entity as { isInWater?: boolean } | null)?.isInWater === true ? "path.water_blocked" : "path.no_progress";
+}
+
+/** The closed-list reason for a trip that did not arrive; null when it did. */
+export function travelReason(result: TravelWaitResult): Reason | null {
+  switch (result.status) {
+    case "arrived":
+    case "already_there":
+      return null;
+    case "not_ready": return { code: "path.not_ready" };
+    case "wrong_dimension": return { code: "path.wrong_dimension" };
+    case "timed_out": return { code: "path.timeout" };
+    case "aborted": return { code: "interrupt.aborted" };
+    case "failed": return { code: result.reason ?? classifyTravelError(result.error), detail: { error: result.error.slice(0, 500) } };
+  }
+}
 
 // One block per server tick is still comfortably below vanilla's movement
 // validation threshold, and halves the dead travel time between build cells.
@@ -1739,7 +1796,7 @@ export async function raceTrip(
       // Replanning nearby jumps under the same low ceiling can exhaust the
       // whole trip. Settle this attempt so the deterministic escape/climb
       // fallback runs while it still has a movement budget.
-      resolveNap({ status: "failed", error: "pathfinder repeatedly stalled at the same horizontal position" });
+      resolveNap({ status: "failed", error: "pathfinder repeatedly stalled at the same horizontal position", reason: "path.stalled" });
     }
   };
   const pathEvents = bot as unknown as Partial<NodeJS.EventEmitter>;
@@ -1760,7 +1817,7 @@ export async function raceTrip(
         stallTimer = setTimeout(() => {
           logger.warn({ pathfinderGoal: bot.pathfinder.goal, pathfinderMoving: isMoving }, "pathfinder has goal but is not moving; force-resetting");
           resetPathfinder(bot);
-          resolveNap({ status: "failed", error: "pathfinder stalled without progress" });
+          resolveNap({ status: "failed", error: "pathfinder stalled without progress", reason: "path.stalled" });
         }, PATHFINDER_STALL_MS);
       }
     } else {
@@ -1918,7 +1975,7 @@ async function travelHomeAndWaitImpl(bot: Bot, home: HomeLocation, options: Trav
       : new goals.GoalNear(goal.x, goal.y, goal.z, finalLeg && !atHomeHeight(current.position.y) ? Math.min(range, 1) : Math.min(range, 3));
     const trip = bot.pathfinder
       .goto(routeGoal)
-      .then(() => ({ status: "arrived" } as const), (err: unknown) => ({ status: "failed" as const, error: String(err) }));
+      .then(() => ({ status: "arrived" } as const), (err: unknown) => pathfinderFailure(err));
     const result = await raceTrip(bot, trip, { ...options, timeoutMs: legTimeout, signal });
     if (result.status === "timed_out" && Date.now() < deadline && (!finalLeg || movedSince(bot, legStart, 2)) && !trappedBelow(bot, home, legStart)) {
       // Slow is not stuck: digging a staircase with a wooden pickaxe easily
@@ -1949,7 +2006,7 @@ async function travelHomeAndWaitImpl(bot: Bot, home: HomeLocation, options: Trav
           logger.info({ cells: cells.length, position: here }, "home route trying supported arrival cells without digging");
           const approach = await withoutPathfinderScaffolding(bot, () => withPathfinderDigging(bot, false, async () => {
             const trip = bot.pathfinder.goto(new goals.GoalCompositeAny(cells.map(cell => new goals.GoalNear(cell.x, cell.y, cell.z, 0))))
-              .then(() => ({ status: "arrived" } as const), (err: unknown) => ({ status: "failed" as const, error: String(err) }));
+              .then(() => ({ status: "arrived" } as const), (err: unknown) => pathfinderFailure(err));
             return raceTrip(bot, trip, { ...options, timeoutMs: Math.max(1, Math.min(10_000, deadline - Date.now())), signal });
           }));
           if (signal.aborted || options.shouldAbort?.() === true) return { status: "aborted" };
@@ -1959,7 +2016,7 @@ async function travelHomeAndWaitImpl(bot: Bot, home: HomeLocation, options: Trav
         }
         // A blind walker here tunnels under the house or tries to dig its
         // walls. Preserve the structure and report the actual access blocker.
-        return { status: "failed", error: "no supported route into home; entrance needs repair" };
+        return { status: "failed", error: "no supported route into home; entrance needs repair", reason: "path.entrance_blocked" };
       }
       // NoPath is common when the bot is standing on a tree canopy or other
       // perch: the pathfinder rejects the drop before it can make any
@@ -2024,7 +2081,7 @@ async function travelHomeAndWaitImpl(bot: Bot, home: HomeLocation, options: Trav
       }, "home route made no progress");
       return distance <= arrivalRange + 0.01 && atHomeHeight(after.position.y)
         ? { status: "arrived" }
-        : { status: "failed", error: `home route made no progress at horizontal distance ${distance.toFixed(2)}` };
+        : { status: "failed", error: `home route made no progress at horizontal distance ${distance.toFixed(2)}`, reason: noProgressReason(bot) };
     }
   }
   return { status: "arrived" };
@@ -2125,7 +2182,11 @@ function interruptedTrip(result: TravelWaitResult, options: TravelWaitOptions): 
   return options.signal?.aborted === true || options.shouldAbort?.() === true ? { status: "aborted" } : result;
 }
 
-export async function travelHomeAndWait(bot: Bot, home: HomeLocation, options: TravelWaitOptions = {}): Promise<TravelWaitResult> {
+export function travelHomeAndWait(bot: Bot, home: HomeLocation, options: TravelWaitOptions = {}): Promise<TravelWaitResult> {
+  return traceTrip("travel_home", bot, home, () => travelHomeAndWaitTraced(bot, home, options));
+}
+
+async function travelHomeAndWaitTraced(bot: Bot, home: HomeLocation, options: TravelWaitOptions): Promise<TravelWaitResult> {
   await climbOutFirst(bot, { y: home.y }, options);
   const allowDig = options.allowDig ?? true;
   const result = interruptedTrip(await withPathfinderDigging(bot, allowDig, () => travelHomeAndWaitImpl(bot, home, options)), options);
@@ -2196,7 +2257,7 @@ async function travelAndWaitImpl(bot: Bot, location: Location, options: TravelWa
       if (remaining <= 0) return { status: "timed_out" };
       const trip = bot.pathfinder
         .goto(new goals.GoalNear(location.x, location.y, location.z, range))
-        .then(() => ({ status: "arrived" } as const), (err: unknown) => ({ status: "failed" as const, error: String(err) }));
+        .then(() => ({ status: "arrived" } as const), (err: unknown) => pathfinderFailure(err));
       const result = await raceTrip(bot, trip, { ...options, timeoutMs: remaining, signal });
       if (signal.aborted || options.shouldAbort?.() === true) return { status: "aborted" };
       if (options.dimension && String(bot.game.dimension).replace(/^minecraft:/, "") !== options.dimension.replace(/^minecraft:/, "")) return { status: "wrong_dimension" };
@@ -2204,7 +2265,7 @@ async function travelAndWaitImpl(bot: Bot, location: Location, options: TravelWa
         await settleArrivalStance(bot, options);
         if (signal.aborted || options.shouldAbort?.() === true) return { status: "aborted" };
         const blocker = options.arrivalCheck();
-        return blocker === null ? result : { status: "failed", error: `arrival precondition: ${blocker}` };
+        return blocker === null ? result : { status: "failed", error: `arrival precondition: ${blocker}`, reason: "path.arrival_precondition" };
       }
       // Trust the position, not the promise: sealed under the house floor,
       // goto settled as "arrived" 40 blocks short and the windmill slice
@@ -2212,7 +2273,7 @@ async function travelAndWaitImpl(bot: Bot, location: Location, options: TravelWa
       if (result.status === "arrived") {
         const now = bot.entity?.position;
         const left = now === undefined ? Infinity : Math.hypot(now.x - location.x, now.y - location.y, now.z - location.z);
-        if (left > range + 1) return { status: "failed", error: `pathfinder reported arrival ${left.toFixed(1)} blocks from the goal` };
+        if (left > range + 1) return { status: "failed", error: `pathfinder reported arrival ${left.toFixed(1)} blocks from the goal`, reason: "path.false_arrival" };
       }
       if (attempt >= 2 || !isNoPath(result) || !await openReachableDoor(bot, signal)) return result;
     }
@@ -2267,7 +2328,7 @@ async function travelAndWaitImpl(bot: Bot, location: Location, options: TravelWa
     }, "travel route leg");
     const trip = bot.pathfinder
       .goto(new goals.GoalNear(goal.x, goal.y, goal.z, Math.min(range, 3)))
-      .then(() => ({ status: "arrived" } as const), (err: unknown) => ({ status: "failed" as const, error: String(err) }));
+      .then(() => ({ status: "arrived" } as const), (err: unknown) => pathfinderFailure(err));
     const result = await raceTrip(bot, trip, { ...options, timeoutMs: legTimeout, signal });
     if (result.status === "timed_out" && Date.now() < deadline && (!finalLeg || movedSince(bot, legStart, 2)) && !trappedBelow(bot, location, legStart)) {
       logger.warn({ leg: legNumber, distance: Number(distance.toFixed(1)) }, "travel route leg timed out; retrying from current position");
@@ -2305,7 +2366,7 @@ async function travelAndWaitImpl(bot: Bot, location: Location, options: TravelWa
       });
       if (fallback.arrived) {
         const blocker = options.arrivalCheck?.();
-        return blocker == null ? { status: "arrived" } : { status: "failed", error: `arrival precondition: ${blocker}` };
+        return blocker == null ? { status: "arrived" } : { status: "failed", error: `arrival precondition: ${blocker}`, reason: "path.arrival_precondition" };
       }
       return result;
     }
@@ -2317,7 +2378,7 @@ async function travelAndWaitImpl(bot: Bot, location: Location, options: TravelWa
     const previousDistance = distance;
     distance = Math.hypot(after.position.x - location.x, after.position.y - location.y, after.position.z - location.z);
     if (options.arrivalCheck ? options.arrivalCheck() === null : distance <= range) return { status: "arrived" };
-    if (finalLeg && options.arrivalCheck) return { status: "failed", error: `arrival precondition: ${options.arrivalCheck()}` };
+    if (finalLeg && options.arrivalCheck) return { status: "failed", error: `arrival precondition: ${options.arrivalCheck()}`, reason: "path.arrival_precondition" };
     const horizontalDelta = previousDistance - distance;
     if (horizontalDelta < 0.01) noProgressLegs += 1;
     else noProgressLegs = 0;
@@ -2338,7 +2399,7 @@ async function travelAndWaitImpl(bot: Bot, location: Location, options: TravelWa
       }, "travel route made no progress");
       return (options.arrivalCheck ? options.arrivalCheck() === null : distance <= range + 0.01)
         ? { status: "arrived" }
-        : { status: "failed", error: `travel route made no progress at distance ${distance.toFixed(2)}` };
+        : { status: "failed", error: `travel route made no progress at distance ${distance.toFixed(2)}`, reason: noProgressReason(bot) };
     }
   }
   return { status: "arrived" };
@@ -2359,10 +2420,33 @@ function verifyActionArrival(bot: Bot, result: TravelWaitResult, options: Travel
   if (result.status !== "arrived" && result.status !== "already_there") return result;
   if (options.dimension && String(bot.game.dimension).replace(/^minecraft:/, "") !== options.dimension.replace(/^minecraft:/, "")) return { status: "wrong_dimension" };
   const blocker = options.arrivalCheck?.();
-  return blocker == null ? result : { status: "failed", error: `arrival precondition: ${blocker}` };
+  return blocker == null ? result : { status: "failed", error: `arrival precondition: ${blocker}`, reason: "path.arrival_precondition" };
 }
 
-export async function travelAndWait(bot: Bot, location: Location, options: TravelWaitOptions = {}): Promise<TravelWaitResult> {
+export function travelAndWait(bot: Bot, location: Location, options: TravelWaitOptions = {}): Promise<TravelWaitResult> {
+  return traceTrip("travel", bot, location, () => travelAndWaitTraced(bot, location, options));
+}
+
+/**
+ * A trip as a `movement` span: where it started and was headed, and the
+ * closed-list reason when it did not arrive (see `travelReason`).
+ */
+async function traceTrip(name: string, bot: Bot, goal: { x: number; y: number; z: number }, run: () => Promise<TravelWaitResult>): Promise<TravelWaitResult> {
+  return withSpan("movement", name, run, {
+    attrs: { from: flooredPoint(bot.entity?.position), goal: flooredPoint(goal) },
+    settle: (result) => ({
+      status: result.status === "arrived" || result.status === "already_there" ? "ok" : result.status === "aborted" ? "interrupted" : "failed",
+      reason: travelReason(result),
+      attrs: { result: result.status, to: flooredPoint(bot.entity?.position), inWater: (bot.entity as { isInWater?: boolean } | null)?.isInWater === true },
+    }),
+  });
+}
+
+function flooredPoint(point: { x: number; y: number; z: number } | null | undefined): { x: number; y: number; z: number } | null {
+  return point === null || point === undefined ? null : { x: Math.floor(point.x), y: Math.floor(point.y), z: Math.floor(point.z) };
+}
+
+async function travelAndWaitTraced(bot: Bot, location: Location, options: TravelWaitOptions): Promise<TravelWaitResult> {
   await climbOutFirst(bot, location, options);
   const allowDig = options.allowDig ?? true;
   const result = interruptedTrip(await withPathfinderDigging(bot, allowDig, () => travelAndWaitImpl(bot, location, options)), options);

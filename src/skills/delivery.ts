@@ -14,6 +14,8 @@ import { resourceStem } from "./skill-library.js";
 import { storageCategoryFor } from "./organize-storage.js";
 import { withTimeout, type SkillResult } from "./skill-library.js";
 import { throwIfAborted } from "../agent/world-actions.js";
+import { withTravel } from "./reasons.js";
+import type { ReasonCode } from "../trace/reasons.js";
 
 /**
  * Phase 13 delivery skills (spec 14.4): `give_item`, `store_items`, and
@@ -84,7 +86,7 @@ export class DeliveryRunner {
       });
       if (this.stopRequested) return this.interruptedResult(data);
       if (travel.status !== "arrived" && travel.status !== "already_there") {
-        return { ok: false, message: `could not reach ${player}: ${travel.status}`, errorCode: "PATH_UNREACHABLE", retryable: true, data };
+        return withTravel({ ok: false, message: `could not reach ${player}: ${travel.status}`, errorCode: "PATH_UNREACHABLE", retryable: true, data }, travel);
       }
       const held = findItem(bot, item);
       if (held === null) {
@@ -126,7 +128,7 @@ export class DeliveryRunner {
       });
       if (this.stopRequested) return this.interruptedResult(data);
       if (returned.status !== "arrived" && returned.status !== "already_there") {
-        return { ok: false, message: `could not return home: ${returned.status}`, errorCode: "PATH_UNREACHABLE", retryable: true, data };
+        return withTravel({ ok: false, message: `could not return home: ${returned.status}`, errorCode: "PATH_UNREACHABLE", retryable: true, data }, returned);
       }
 
       const matches = (name: string): boolean => {
@@ -192,7 +194,7 @@ export class DeliveryRunner {
       });
       if (this.stopRequested) return this.interruptedResult(data);
       if (travel.status !== "arrived" && travel.status !== "already_there") {
-        return { ok: false, message: `could not reach the chest at ${chest.x},${chest.y},${chest.z}: ${travel.status}`, errorCode: "PATH_UNREACHABLE", retryable: true, data };
+        return withTravel({ ok: false, message: `could not reach the chest at ${chest.x},${chest.y},${chest.z}: ${travel.status}`, errorCode: "PATH_UNREACHABLE", retryable: true, data }, travel);
       }
       const name = bareName(item);
       const carried = countItem(bot, name);
@@ -233,7 +235,7 @@ export class DeliveryRunner {
       });
       if (this.stopRequested) return this.interruptedResult(data);
       if (returned.status !== "arrived" && returned.status !== "already_there") {
-        return { ok: false, message: `could not return home: ${returned.status}`, errorCode: "PATH_UNREACHABLE", retryable: true, data };
+        return withTravel({ ok: false, message: `could not return home: ${returned.status}`, errorCode: "PATH_UNREACHABLE", retryable: true, data }, returned);
       }
 
       let withdrawn = 0;
@@ -261,7 +263,7 @@ export class DeliveryRunner {
     options: { signals?: TaskSignals; resumeState?: { interruptions?: number } },
     execute: (bot: Bot, data: DeliveryData) => Promise<
       | { ok: true; message: string; data: DeliveryData }
-      | { ok: false; message: string; errorCode: string; retryable: boolean; data: DeliveryData }
+      | { ok: false; message: string; errorCode: string; retryable: boolean; data: DeliveryData; reason?: ReasonCode; detail?: Record<string, unknown> }
     >,
   ): Promise<SkillResult<DeliveryData>> {
     if (this.running) {
@@ -285,7 +287,7 @@ export class DeliveryRunner {
       }
       const result = await execute(this.opts.bot, data);
       if (!result.ok) {
-        return { ok: false, status: "failed", errorCode: result.errorCode, message: result.message, retryable: result.retryable, data: result.data };
+        return { ok: false, status: "failed", errorCode: result.errorCode, message: result.message, retryable: result.retryable, data: result.data, reason: result.reason, detail: result.detail };
       }
       this.opts.logger.info({ action, message: result.message }, "delivery status");
       return { ok: true, status: "completed", data: result.data, message: result.message };

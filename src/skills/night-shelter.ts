@@ -9,6 +9,7 @@ import { digBlock, equipItem, equipToolForBlock, placeBlock } from "../minecraft
 import { HOSTILE_MOB_NAMES, isMobEntity } from "../policy/combat.js";
 import { TOOL_FAMILIES } from "./expedition.js";
 import { sleep as waitMs, type SkillResult } from "./skill-library.js";
+import { withTravel } from "./reasons.js";
 
 /**
  * Emergency night shelter: with no bed to sleep in, CobbleBob stood in the
@@ -298,7 +299,7 @@ export class NightShelterRunner {
     // the pathfinder's 3-block drop) could never get down to dig in.
     const start = await travelAndWait(bot, spot.shaft, { range: 0, timeoutMs: STEP_TIMEOUT_MS, allowDig: true, shouldAbort: this.travelAbort, signal });
     if (this.stopRequested) return this.interrupted(data);
-    if (start.status !== "arrived" && start.status !== "already_there") return this.fail(data, "PATH_UNREACHABLE", `could not reach the shelter spot: ${start.status}`);
+    if (start.status !== "arrived" && start.status !== "already_there") return withTravel(this.fail(data, "PATH_UNREACHABLE", `could not reach the shelter spot: ${start.status}`), start);
 
     // Dig straight down, dropping one block at a time.
     const { shaft, pocket } = shelterDigCells(spot);
@@ -315,7 +316,7 @@ export class NightShelterRunner {
     const feet = shelterPocketFeet(spot);
     const step = await travelAndWait(bot, feet, { range: 0, timeoutMs: STEP_TIMEOUT_MS, allowDig: false, shouldAbort: this.travelAbort, signal });
     if (this.stopRequested) return this.interrupted(data);
-    if (step.status !== "arrived" && step.status !== "already_there") return this.fail(data, "PATH_UNREACHABLE", `could not step into the shelter pocket: ${step.status}`);
+    if (step.status !== "arrived" && step.status !== "already_there") return withTravel(this.fail(data, "PATH_UNREACHABLE", `could not step into the shelter pocket: ${step.status}`), step);
 
     // Refill the shaft bottom-up; the first two blocks seal the pocket.
     const bottomUp = [...shaft].reverse();

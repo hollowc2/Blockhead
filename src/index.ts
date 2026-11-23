@@ -13,6 +13,9 @@ import { HostileTracker } from "./minecraft/entities.js";
 import { TuiApp, shouldEnableTui, detectStdoutIsTty } from "./tui/app.js";
 import { EventBus } from "./events/bus.js";
 import { AppDatabase } from "./memory/database.js";
+import { SqliteTraceStore } from "./trace/store.js";
+import { newRunMetadata, onRunModel } from "./trace/run.js";
+import { installTracer, Tracer } from "./trace/span.js";
 import { ActionsRepository } from "./memory/actions.js";
 import { MIGRATIONS } from "./memory/migrations.js";
 import { LocationsRepository } from "./memory/locations.js";
@@ -113,7 +116,7 @@ import { SurvivalInterruptCoordinator } from "./agent/survival-interrupts.js";
 import { WorkSafetyCoordinator } from "./agent/work-safety.js";
 import { ShutdownCoordinator, withTimeout } from "./agent/shutdown.js";
 
-const config = loadConfig("config/minecraft.yaml");
+const config = loadConfig(process.env.BLOCKHEAD_CONFIG ?? "config/minecraft.yaml");
 const connectionState = new ConnectionStateMachine();
 
 // Process-lifetime services. Only the bot session (below) is rebuilt per
@@ -123,6 +126,40 @@ const bus = new EventBus();
 const eventHistory = new EventHistory({ bus });
 const db = new AppDatabase(config.storage?.db_path ?? "data/blockhead.db");
 db.runMigrations(MIGRATIONS);
+// Research-sandbox traces (src/trace/): one `runs` row per process, spans
+// batched into SQLite about once a second. Observation only; a trace write
+// failure is logged and dropped, never surfaced to the agent.
+const traceStore = new SqliteTraceStore(db.sql);
+/** Spans and no-op counters older than this are pruned at startup and hourly. */
+const TRACE_RETENTION_MS = 14 * 24 * 60 * 60_000;
+const run = newRunMetadata({
+  config,
+  worldKey: config.server.world_key ?? null,
+  model: config.dashboard?.public_viewer?.model_label ?? null,
+  mode: process.env.BLOCKHEAD_RUN_MODE === "eval" ? "eval" : "live",
+});
+traceStore.startRun(run);
+onRunModel((model) => traceStore.noteModel(run.runId, model));
+let traceErrorsLogged = 0;
+const tracer = new Tracer({
+  runId: run.runId,
+  sink: traceStore,
+  onError: (error) => { if (traceErrorsLogged++ < 5) logger.warn({ err: String(error) }, "trace write failed; spans dropped"); },
+});
+installTracer(tracer);
+logger.info({ runId: run.runId, gitSha: run.gitSha, configHash: run.configHash.slice(0, 12), mode: run.mode }, "run started");
+const pruneTraces = (): void => {
+  try {
+    const pruned = traceStore.prune(new Date(Date.now() - TRACE_RETENTION_MS).toISOString());
+    const stats = tracer.stats;
+    logger.info({ prunedSpans: pruned.spans, prunedNoops: pruned.noops, written: stats.written, dropped: stats.dropped, noops: stats.noops }, "trace retention pass");
+  } catch (error) {
+    logger.warn({ err: String(error) }, "trace retention pass failed");
+  }
+};
+pruneTraces();
+const tracePruneTimer = setInterval(pruneTraces, 3_600_000);
+tracePruneTimer.unref();
 // The story feed persists so the viewer's history survives restarts.
 const storyStore = new StoryRepository(db);
 const storyFeed = new StoryFeed({ bus, store: storyStore });
@@ -690,6 +727,10 @@ const shutdownCoordinator = new ShutdownCoordinator({
       {
         name: "close database",
         run: () => {
+          clearInterval(tracePruneTimer);
+          installTracer(null);
+          tracer.close();
+          try { traceStore.endRun(run.runId, new Date().toISOString()); } catch { /* best effort */ }
           const checkpoint = db.checkpoint();
           db.close();
           logger.info({ checkpoint }, "database checkpointed and closed");

@@ -49,6 +49,7 @@ import type { BuildingDesign } from "../building/schema.js";
 import { compileBuildingDesign, type Blueprint } from "../building/compiler.js";
 import { DEFAULT_BUILDING_LIMITS } from "../building/validation.js";
 import type { BlockerExplanation } from "../agent/blockers.js";
+import { withTravel } from "./reasons.js";
 
 /**
  * The centralized stockpile base (spec 4.3 "improve basic infrastructure"):
@@ -886,7 +887,7 @@ export class BaseBuilderRunner {
         const travel = await this.travelToSimpleAnchor(approach, effectiveSpec.origin.dimension);
         if (this.stopRequested) return this.interrupted(data);
         if (travel.status !== "arrived" && travel.status !== "already_there") {
-          return this.fail(data, "PATH_UNREACHABLE", `could not reach structure anchor: ${travel.status}`);
+          return withTravel(this.fail(data, "PATH_UNREACHABLE", `could not reach structure anchor: ${travel.status}`), travel);
         }
       }
 
@@ -1099,7 +1100,7 @@ export class BaseBuilderRunner {
       // anchor it could not step to blocked the build (17:41, 2026-10-05).
       const self = this.opts.bot.entity?.position;
       const nearSite = self !== undefined && self !== null && Math.hypot(self.x - blueprint.origin.x, self.z - blueprint.origin.z) <= DESIGN_SITE_NEAR;
-      if (travel.status !== "arrived" && travel.status !== "already_there" && !nearSite) return { ok: false, status: "blocked", errorCode: "PATH_UNREACHABLE", message: `could not reach design anchor: ${travel.status}`, data };
+      if (travel.status !== "arrived" && travel.status !== "already_there" && !nearSite) return withTravel({ ok: false, status: "blocked", errorCode: "PATH_UNREACHABLE", message: `could not reach design anchor: ${travel.status}`, data }, travel);
       // A persisted cursor is historical evidence, not proof the world still
       // matches it. Refuse drift before making new changes, especially when
       // an owner has installed fixtures in a previously completed wall.
@@ -1623,7 +1624,7 @@ export class BaseBuilderRunner {
     });
     if (this.stopRequested) return this.interrupted(data);
     if (travel.status !== "arrived" && travel.status !== "already_there") {
-      return this.fail(data, "PATH_UNREACHABLE", `could not reach home: ${travel.status}`);
+      return withTravel(this.fail(data, "PATH_UNREACHABLE", `could not reach home: ${travel.status}`), travel);
     }
 
     const displaced = displacedBaseOffset(bot, home);

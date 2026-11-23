@@ -2,6 +2,8 @@ import { modelQueue, type CompletionOptions } from "./request-queue.js";
 import { z } from "zod";
 import { ChatCompletionSchema } from "./schemas.js";
 import { readBounded } from "./public-firewall.js";
+import { withSpan } from "../trace/span.js";
+import { noteRunModel } from "../trace/run.js";
 
 export interface LlmMessage {
   role: "system" | "user" | "assistant";
@@ -122,7 +124,21 @@ export class LlamaClient {
 
   get queueState(): ReturnType<typeof modelQueue.stats> { return modelQueue.stats(); }
 
-  async complete(messages: LlmMessage[], options: CompletionOptions = {}): Promise<string> {
+  complete(messages: LlmMessage[], options: CompletionOptions = {}): Promise<string> {
+    return withSpan("llm", "complete", () => this.completeUntraced(messages, options), {
+      attrs: { priority: options.priority ?? "normal", messages: messages.length, promptChars: messages.reduce((sum, m) => sum + m.content.length, 0) },
+      settle: (response) => {
+        if (this.modelId !== null) noteRunModel(this.modelId);
+        return { status: "ok", attrs: { model: this.modelName, responseChars: response.length } };
+      },
+      failReason: (error) => {
+        const message = error instanceof Error ? error.message : String(error);
+        return { code: /timed? ?out|deadline|TimeoutError/i.test(message) ? "llm.timeout" : "llm.unavailable", detail: { error: message.slice(0, 300) } };
+      },
+    });
+  }
+
+  private async completeUntraced(messages: LlmMessage[], options: CompletionOptions): Promise<string> {
     const controller = new AbortController();
     const signal = options.signal ? AbortSignal.any([controller.signal, options.signal]) : controller.signal;
     const timer = options.deadline !== undefined ? setTimeout(() => controller.abort(new DOMException("deadline exceeded", "TimeoutError")), Math.max(0, options.deadline - Date.now())) : undefined;

@@ -11,6 +11,7 @@ import { findBlocksNearPoint, placeItemAt, type PlacementSpot } from "../minecra
 import type { EnsureTorchesRunner } from "./ensure-torches.js";
 import type { SkillResult } from "./skill-library.js";
 import { baseLayoutFor } from "./base.js";
+import { withTravel } from "./reasons.js";
 
 /**
  * Home lighting. CobbleBob's home sits in dark forest: with no torches,
@@ -296,7 +297,7 @@ export class LightHomeRunner {
     const travel = await travelHomeAndWait(bot, home, { dimension: home.dimension, timeoutMs: TRAVEL_TIMEOUT_MS * 2, signal, shouldAbort: () => signals?.checkpoint() === false });
     if (signals?.checkpoint() === false) return interrupted();
     if (travel.status !== "arrived" && travel.status !== "already_there") {
-      return { ok: false, status: "failed", errorCode: "PATH_UNREACHABLE", message: `could not reach home: ${travel.status}`, retryable: true, data };
+      return withTravel({ ok: false, status: "failed", errorCode: "PATH_UNREACHABLE", message: `could not reach home: ${travel.status}`, retryable: true, data }, travel);
     }
 
     let left = 0;

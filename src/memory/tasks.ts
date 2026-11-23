@@ -26,6 +26,8 @@ interface TaskRow {
   project_phase_id: string | null;
   execution_policy: string | null;
   held_at: string | null;
+  reason_code: string | null;
+  reason_detail_json: string | null;
 }
 
 const SELECT_TASK = `
@@ -33,7 +35,8 @@ const SELECT_TASK = `
          status, resume_state_json, parent_task_id, interrupted_task_id,
          last_error, created_at, started_at, completed_at, pause_sequence,
          work_key, phase, progress_fingerprint, last_progress_at, attempts,
-         project_id, project_phase_id, execution_policy, held_at
+         project_id, project_phase_id, execution_policy, held_at,
+         reason_code, reason_detail_json
   FROM tasks`;
 
 const UNFINISHED = `
@@ -54,8 +57,9 @@ export class TasksRepository {
             resume_state_json, parent_task_id, interrupted_task_id, last_error,
             created_at, started_at, completed_at, pause_sequence,
             work_key, phase, progress_fingerprint, last_progress_at, attempts,
-            project_id, project_phase_id, execution_policy, held_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            project_id, project_phase_id, execution_policy, held_at,
+            reason_code, reason_detail_json)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         task.id,
@@ -82,6 +86,8 @@ export class TasksRepository {
         task.projectPhaseId ?? null,
         task.executionPolicy ?? null,
         task.heldAt ?? null,
+        task.reasonCode ?? null,
+        jsonOrNull(task.reasonDetail),
       );
   }
 
@@ -93,7 +99,8 @@ export class TasksRepository {
            status = ?, resume_state_json = ?, parent_task_id = ?,
            interrupted_task_id = ?, last_error = ?, started_at = ?, completed_at = ?, pause_sequence = ?,
            work_key = ?, phase = ?, progress_fingerprint = ?, last_progress_at = ?, attempts = ?,
-           project_id = ?, project_phase_id = ?, execution_policy = ?, held_at = ?
+           project_id = ?, project_phase_id = ?, execution_policy = ?, held_at = ?,
+           reason_code = ?, reason_detail_json = ?
          WHERE id = ?`,
       )
       .run(
@@ -118,6 +125,8 @@ export class TasksRepository {
         task.projectPhaseId ?? null,
         task.executionPolicy ?? null,
         task.heldAt ?? null,
+        task.reasonCode ?? null,
+        jsonOrNull(task.reasonDetail),
         task.id,
       );
   }
@@ -225,6 +234,8 @@ function toTask(row: TaskRow): Task {
     ...(row.project_phase_id === null ? {} : { projectPhaseId: row.project_phase_id }),
     ...(row.execution_policy === "resumable" || row.execution_policy === "terminal" ? { executionPolicy: row.execution_policy } : {}),
     ...(row.held_at === null || row.held_at === undefined ? {} : { heldAt: row.held_at }),
+    ...(row.reason_code === null || row.reason_code === undefined ? {} : { reasonCode: row.reason_code }),
+    ...(row.reason_detail_json === null || row.reason_detail_json === undefined ? {} : { reasonDetail: parseJson(row.reason_detail_json, {}) }),
   };
 }
 

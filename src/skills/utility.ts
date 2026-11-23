@@ -14,6 +14,8 @@ import { TOOL_FAMILIES } from "./expedition.js";
 import { sleep as waitMs, withTimeout, type SkillResult } from "./skill-library.js";
 import { throwIfAborted } from "../agent/world-actions.js";
 import { cancelEating, eatFood, equipAllArmor, equipItem, sleepAt, wakeBot } from "../minecraft/primitives.js";
+import { withTravel } from "./reasons.js";
+import type { ReasonCode } from "../trace/reasons.js";
 
 /** True when a block is a bed of any color. */
 export function isBedBlock(block: Block | null): boolean {
@@ -84,7 +86,7 @@ export class UtilityRunner {
       });
       if (this.stopRequested) return this.interruptedResult();
       if (returned.status !== "arrived" && returned.status !== "already_there") {
-        return { ok: false, errorCode: "PATH_UNREACHABLE", message: `could not return home: ${returned.status}`, retryable: true };
+        return withTravel({ ok: false, errorCode: "PATH_UNREACHABLE", message: `could not return home: ${returned.status}`, retryable: true }, returned);
       }
 
       const beds = findBlocksNear(bot, isBedBlock, BED_SCAN_RADIUS, 4).map((v) => bot.blockAt(v)).filter((block) => block !== null);
@@ -196,7 +198,7 @@ export class UtilityRunner {
       });
       if (this.stopRequested) return this.interruptedResult();
       if (returned.status !== "arrived" && returned.status !== "already_there") {
-        return { ok: false, errorCode: "PATH_UNREACHABLE", message: `could not return home: ${returned.status}`, retryable: true };
+        return withTravel({ ok: false, errorCode: "PATH_UNREACHABLE", message: `could not return home: ${returned.status}`, retryable: true }, returned);
       }
 
       const broken: string[] = [];
@@ -221,7 +223,7 @@ export class UtilityRunner {
   private async run(
     action: string,
     options: { signals?: TaskSignals },
-    execute: (bot: Bot) => Promise<{ ok: boolean; message: string; errorCode?: string; retryable?: boolean }>,
+    execute: (bot: Bot) => Promise<{ ok: boolean; message: string; errorCode?: string; retryable?: boolean; reason?: ReasonCode; detail?: Record<string, unknown> }>,
   ): Promise<SkillResult<UtilityData>> {
     if (this.running) {
       return { ok: false, status: "blocked", errorCode: "ALREADY_RUNNING", message: "utility skill already running" };
@@ -236,7 +238,7 @@ export class UtilityRunner {
       }
       const result = await execute(this.opts.bot);
       if (!result.ok) {
-        return { ok: false, status: "failed", errorCode: result.errorCode ?? "NOT_READY", message: result.message, retryable: result.retryable ?? true, data: this.data() };
+        return { ok: false, status: "failed", errorCode: result.errorCode ?? "NOT_READY", message: result.message, retryable: result.retryable ?? true, data: this.data(), reason: result.reason, detail: result.detail };
       }
       return { ok: true, status: "completed", data: this.data(), message: result.message };
     } finally {

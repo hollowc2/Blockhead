@@ -14,6 +14,7 @@ import type { SkillResult } from "./skill-library.js";
 import type { BuildingDesign } from "../building/schema.js";
 import type { BackgroundFailuresRepository } from "../memory/background-failures.js";
 import { VILLAGE_ORDER, VILLAGE_SITE, villageDesign, type VillageBuilding } from "../building/village.js";
+import { withTravel } from "./reasons.js";
 
 /**
  * Land development for idle time: the owner asked for a bot that keeps
@@ -751,7 +752,7 @@ export class DevelopLandRunner {
     const travel = await (this.opts.actions?.home ?? travelHomeAndWait)(bot, home, { dimension: home.dimension, timeoutMs: TRAVEL_TIMEOUT_MS, signal, shouldAbort: () => signals?.checkpoint() === false });
     if (signals?.checkpoint() === false) return interrupted();
     if (travel.status !== "arrived" && travel.status !== "already_there") {
-      return { ok: false, status: "failed", errorCode: "PATH_UNREACHABLE", message: `could not reach home: ${travel.status}`, retryable: true, data };
+      return withTravel({ ok: false, status: "failed", errorCode: "PATH_UNREACHABLE", message: `could not reach home: ${travel.status}`, retryable: true, data }, travel);
     }
 
     this.workMemo = null;

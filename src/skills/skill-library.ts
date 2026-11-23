@@ -8,6 +8,7 @@
  */
 
 import type { Bot } from "mineflayer";
+import type { ReasonCode } from "../trace/reasons.js";
 
 /** Structured result every skill returns (spec 35). */
 export interface SkillResult<T = unknown> {
@@ -17,6 +18,14 @@ export interface SkillResult<T = unknown> {
   errorCode?: string;
   message?: string;
   retryable?: boolean;
+  /**
+   * Closed-list reason (src/trace/reasons.ts) when the skill knows more than
+   * its `errorCode` says, e.g. the movement cause behind PATH_UNREACHABLE.
+   * Without it the reason is derived from `errorCode` (skills/reasons.ts).
+   */
+  reason?: ReasonCode;
+  /** Context for `reason`: the underlying error, distances, positions. */
+  detail?: Record<string, unknown>;
 }
 
 /** Failure codes shared across skills (spec 35's examples, plus Phase 6). */

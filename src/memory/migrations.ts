@@ -483,4 +483,50 @@ export const MIGRATIONS: readonly string[] = [
       replies_json TEXT NOT NULL DEFAULT '[]'
   );
   `,
+  // v21: research-sandbox traces (src/trace/). One `runs` row per process
+  // start; `trace_spans` nest run → task → skill → step → movement/world
+  // action/LLM call; completed tasks with no world work only bump an hourly
+  // counter in `trace_noops`. Settled tasks gain a closed-list reason code
+  // (src/trace/reasons.ts) beside the free-text last_error.
+  `
+  CREATE TABLE IF NOT EXISTS runs (
+      run_id TEXT PRIMARY KEY,
+      started_at TEXT NOT NULL,
+      ended_at TEXT,
+      git_sha TEXT NOT NULL,
+      config_hash TEXT NOT NULL,
+      model TEXT,
+      world_key TEXT,
+      host TEXT NOT NULL,
+      mode TEXT NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS trace_spans (
+      span_id TEXT PRIMARY KEY,
+      run_id TEXT NOT NULL,
+      parent_span_id TEXT,
+      task_id TEXT,
+      kind TEXT NOT NULL,
+      name TEXT NOT NULL,
+      started_at TEXT NOT NULL,
+      ended_at TEXT NOT NULL,
+      status TEXT NOT NULL,
+      reason_code TEXT,
+      reason_detail_json TEXT,
+      attrs_json TEXT
+  );
+  CREATE INDEX IF NOT EXISTS idx_trace_spans_run ON trace_spans(run_id, started_at);
+  CREATE INDEX IF NOT EXISTS idx_trace_spans_task ON trace_spans(task_id);
+  CREATE INDEX IF NOT EXISTS idx_trace_spans_reason ON trace_spans(reason_code, started_at);
+  CREATE INDEX IF NOT EXISTS idx_trace_spans_started ON trace_spans(started_at);
+  CREATE TABLE IF NOT EXISTS trace_noops (
+      run_id TEXT NOT NULL,
+      task_type TEXT NOT NULL,
+      hour TEXT NOT NULL,
+      count INTEGER NOT NULL,
+      PRIMARY KEY (run_id, task_type, hour)
+  );
+  ALTER TABLE tasks ADD COLUMN reason_code TEXT;
+  ALTER TABLE tasks ADD COLUMN reason_detail_json TEXT;
+  CREATE INDEX IF NOT EXISTS idx_tasks_reason ON tasks(reason_code);
+  `,
 ];

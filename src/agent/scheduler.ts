@@ -5,6 +5,7 @@ import type { TasksRepository } from "../memory/tasks.js";
 import { ActionWatchdog, actionFingerprint, type BlockView } from "./watchdog.js";
 import { TaskStatus, type NewTask, type Task } from "./task.js";
 import { WorldActionExecutor, type WorldActionLease, type WorldActionOptions } from "./world-actions.js";
+import type { Reason } from "../trace/reasons.js";
 
 export interface SchedulerOptions {
   bus: EventBus;
@@ -324,6 +325,7 @@ export class Scheduler {
     if (block !== null) {
       task.status = TaskStatus.BLOCKED;
       task.lastError = block.reason;
+      setReason(task, { code: "watchdog.blocked", detail: { action: block.action, underlying: task.reasonCode ?? null } });
       this.tasks.update(task);
       this.bus.emit("task.blocked", { task });
       logger.warn(
@@ -450,14 +452,19 @@ export class Scheduler {
     this.activeController = null;
     task.status = TaskStatus.COMPLETED;
     task.completedAt = new Date().toISOString();
+    setReason(task, null);
     this.tasks.update(task);
     this.bus.emit("task.completed", { task });
     logger.info({ taskId: task.id }, "task completed");
     return this.activateNext();
   }
 
-  /** Return active resumable work to the queue without discarding its checkpoint. */
-  requeueActive(lastError?: string): Task | null {
+  /**
+   * Return active resumable work to the queue without discarding its
+   * checkpoint. `reason` explains a failed slice; a slice that merely yielded
+   * (partial progress) passes none and clears the previous one.
+   */
+  requeueActive(lastError?: string, reason?: Reason): Task | null {
     const task = this.activeTask;
     if (!task) return null;
     // A slice that keeps coming back without any new progress is stuck, not
@@ -469,13 +476,17 @@ export class Scheduler {
     if (stalls >= MAX_STALLED_REQUEUES) {
       this.requeueStalls.delete(task.id);
       logger.warn({ taskId: task.id, lastError: lastError ?? null }, "requeued task made no progress repeatedly; blocking it");
-      return this.blockActive(`no progress after ${stalls + 1} attempts: ${lastError ?? "unknown"}`);
+      return this.blockActive(`no progress after ${stalls + 1} attempts: ${lastError ?? "unknown"}`, {
+        code: "scheduler.no_progress",
+        detail: { attempts: stalls + 1, underlying: reason?.code ?? null, ...(reason?.detail === undefined ? {} : { underlyingDetail: reason.detail }) },
+      });
     }
     this.activeTask = null;
     this.activeController?.abort(new Error("task requeued"));
     this.activeController = null;
     task.status = TaskStatus.QUEUED;
     task.lastError = lastError;
+    setReason(task, reason ?? null);
     task.pauseSequence = undefined;
     this.order.set(task.id, ++this.seq);
     this.queue.push(task);
@@ -498,7 +509,7 @@ export class Scheduler {
   }
 
   /** Stand active work down as blocked while retaining it as live persisted work. */
-  blockActive(lastError: string): Task | null {
+  blockActive(lastError: string, reason?: Reason): Task | null {
     const task = this.activeTask;
     if (!task) return null;
     this.activeTask = null;
@@ -506,6 +517,7 @@ export class Scheduler {
     this.activeController = null;
     task.status = TaskStatus.BLOCKED;
     task.lastError = lastError;
+    setReason(task, reason ?? { code: "unclassified" });
     this.queue.push(task);
     this.tasks.update(task);
     this.bus.emit("task.blocked", { task });
@@ -519,6 +531,7 @@ export class Scheduler {
     if (task === null || task.status !== TaskStatus.BLOCKED || this.activeTask === task) return null;
     task.status = TaskStatus.QUEUED;
     task.lastError = lastError;
+    setReason(task, null);
     this.order.set(task.id, ++this.seq);
     this.tasks.update(task);
     this.bus.emit("task.requeued", { task });
@@ -533,7 +546,7 @@ export class Scheduler {
   }
 
   /** Mark the active task failed with a reason, then claim the next task. */
-  failActive(lastError: string): Task | null {
+  failActive(lastError: string, reason?: Reason): Task | null {
     const task = this.activeTask;
     if (!task) return null;
     this.activeTask = null;
@@ -541,6 +554,7 @@ export class Scheduler {
     this.activeController = null;
     task.status = TaskStatus.FAILED;
     task.lastError = lastError;
+    setReason(task, reason ?? { code: "unclassified" });
     task.completedAt = new Date().toISOString();
     this.tasks.update(task);
     this.bus.emit("task.failed", { task });
@@ -694,4 +708,16 @@ export class Scheduler {
     const index = this.queue.indexOf(task);
     if (index >= 0) this.queue.splice(index, 1);
   }
+}
+
+/** Record (or with null, clear) a task's closed-list failure reason. */
+function setReason(task: Task, reason: Reason | null): void {
+  if (reason === null) {
+    delete task.reasonCode;
+    delete task.reasonDetail;
+    return;
+  }
+  task.reasonCode = reason.code;
+  if (reason.detail === undefined) delete task.reasonDetail;
+  else task.reasonDetail = reason.detail;
 }

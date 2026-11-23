@@ -44,6 +44,7 @@ import {
 } from "../minecraft/world.js";
 import { ChatThrottle, gameChatBudgetAllows, type SkillErrorCode, type SkillResult } from "./skill-library.js";
 import { freeChestSlotSpot } from "./base.js";
+import { withTravel } from "./reasons.js";
 
 /**
  * Discover home storage, reuse empty general chests for categories, balance
@@ -405,7 +406,7 @@ export class OrganizeStorageRunner {
     });
     if (this.stopRequested) return this.interrupted(data);
     if (travel.status !== "arrived" && travel.status !== "already_there") {
-      return this.fail(data, "PATH_UNREACHABLE", `could not reach home: ${travel.status}`);
+      return withTravel(this.fail(data, "PATH_UNREACHABLE", `could not reach home: ${travel.status}`), travel);
     }
 
     adoptHomeChests(bot, this.opts.state, this.opts.storage);
