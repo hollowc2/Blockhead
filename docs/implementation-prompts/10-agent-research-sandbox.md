@@ -36,10 +36,14 @@ depends on the previous one. P1 is the base for all of them.
 - **Nothing can be reproduced.** Verification today means watching the live
   world on Maia. A throwaway vanilla server on zeus already works for repros
   (see "Local repro server" below). Nothing turns it into a repeatable suite.
-- **The local `data/blockhead.db` is corrupt.** `pragma quick_check` reports
-  "Tree 31 page 31 cell 0: Child page depth differs". It is a stale copy.
-  Production numbers must come from Maia's runtime DB
-  (`~/.local/share/blockhead-runtime/data/blockhead.db`, read-only).
+- **`data/blockhead.db` in this checkout is the live production DB.** Maia's
+  `blockhead.service` runs the runtime copy's code with
+  `WorkingDirectory=/mnt/Repos/Games/Blockhead` (NFS), so `data/` and `logs/`
+  here are live. Reading the WAL DB from zeus over NFS gives false
+  "malformed" errors because NFS can't share the WAL index. Never open it
+  read-write from zeus, never migrate it by hand, and never point a test or
+  eval agent at it. Take production numbers on Maia, from an online-backup
+  snapshot.
 
 ## Shared rules for every phase (read first)
 
@@ -235,8 +239,8 @@ writes, with no scenarios yet.
   come from a small `scorecard/minecraft.ts` section.
 - Schedule: a user-level systemd timer on Maia (`deploy/blockhead-scorecard.
   {service,timer}`, modeled on `deploy/blockhead-logrotate.*`). It runs daily
-  at 00:15 local and writes to `~/.local/share/blockhead-runtime/data/
-  scorecards/`. It must be read-only against the DB and low priority
+  at 00:15 local and writes to `data/scorecards/` in the service working
+  directory (snapshot into Maia's local `/tmp`). It must be read-only against the DB and low priority
   (`Nice=19`, `IOSchedulingClass=idle`).
 - **Baseline document.** Run the scorecard on Maia's DB for the last 14 days
   and commit the result as `docs/research/baseline-2026-11.md`, giving the
@@ -497,7 +501,7 @@ suite.
   by the repo's tsx. Wrap primitive calls in `withWorldActionLease`.
 - **Server truth** comes from RCON `data get entity <bot> Inventory|Pos`.
   `~/mc-server/<level>/stats/<uuid>.json` has counters after `save-all`.
-- **Maia runtime:** `~/.local/share/blockhead-runtime` (see
+- **Maia runtime:** code in `~/.local/share/blockhead-runtime`, but `WorkingDirectory` (so `data/`, `logs/`) is this NFS checkout (see
   `scripts/deploy-maia`). The service is `systemctl --user blockhead.service`,
   and the Minecraft console is `tmux -L mc send-keys -t java-server '…'
   Enter`. Maia's login shell is fish; wrap remote commands in `bash -c`.
