@@ -20,6 +20,9 @@ import {
   simpleStructureDoorCells,
   type BaseLayout,
   BaseBuilderRunner,
+  bodyOverlapsCell,
+  ownFillUnderfoot,
+  placementStandSpots,
 } from "./base.js";
 import type { Blueprint } from "../building/compiler.js";
 
@@ -655,6 +658,85 @@ test("a base shell cell out of reach is walked to before it is placed", async ()
   internals.stopRequested = true;
   await internals.placeShellCell({ name: "oak_planks" }, new Vec3(0, 64, 8), new Set());
   assert.deepEqual(moves, ["0,64,8"]);
+});
+
+/**
+ * Production 2026-11-17..23, home (22,63,-40): two cobblestones the
+ * pathfinder pillared into the home column lifted the bot to feet y=64, its
+ * head filled the last roof cell (22,65,-40), and every way out was a
+ * four-block drop. Cells here are relative: home floor y=0, roof y=2.
+ */
+function roofOverHeadWorld(underfoot: string): { bot: Bot; roof: Vec3; support: { reference: Block; face: Vec3 } } {
+  const world: Record<string, string> = {};
+  for (let x = -3; x <= 3; x++) for (let z = -3; z <= 3; z++) {
+    world[`${x},-2,${z}`] = "stone";
+    world[`${x},-1,${z}`] = "stone";
+    world[`${x},0,${z}`] = "oak_planks";
+    world[`${x},1,${z}`] = "oak_planks";
+    world[`${x},2,${z}`] = "oak_planks";
+    world[`${x},3,${z}`] = "air";
+  }
+  world["0,-1,0"] = "cobblestone";
+  world["0,0,0"] = underfoot;
+  world["0,1,0"] = "air";
+  world["0,2,0"] = "air";
+  const bot = {
+    entity: { position: new Vec3(0.588, 1, 0.5) },
+    blockAt: (v: Vec3) => {
+      const name = world[`${Math.floor(v.x)},${Math.floor(v.y)},${Math.floor(v.z)}`];
+      return name === undefined ? null : { name, position: v.floored(), boundingBox: name === "air" ? "empty" : "block" } as Block;
+    },
+  } as unknown as Bot;
+  return { bot, roof: new Vec3(0, 2, 0), support: { reference: bot.blockAt(new Vec3(1, 2, 0))!, face: new Vec3(-1, 0, 0) } };
+}
+
+test("the bot's own head in a roof cell is detected as occupying it", () => {
+  assert.equal(bodyOverlapsCell(new Vec3(22.588, 64, -39.5), new Vec3(22, 65, -40)), true);
+  assert.equal(bodyOverlapsCell(new Vec3(22.588, 63, -39.5), new Vec3(22, 65, -40)), false, "one block lower the head clears the roof");
+  assert.equal(bodyOverlapsCell(new Vec3(24.5, 64, -39.5), new Vec3(22, 65, -40)), false);
+});
+
+test("stand spots never overlap the target and keep its reference in reach", () => {
+  const { bot, roof, support } = roofOverHeadWorld("cobblestone");
+  // Walled in by a solid shell: nowhere to walk to.
+  assert.deepEqual(placementStandSpots(bot, roof, support), []);
+  const open = roofOverHeadWorld("cobblestone");
+  const blockAt = open.bot.blockAt.bind(open.bot);
+  (open.bot as unknown as { blockAt: (v: Vec3) => Block | null }).blockAt = (v: Vec3) => {
+    const f = v.floored();
+    // An open interior cell two blocks east, standing on the floor.
+    if (f.x === 2 && f.z === 0 && (f.y === 0 || f.y === 1)) return { name: "air", position: f, boundingBox: "empty" } as Block;
+    return blockAt(v);
+  };
+  const spots = placementStandSpots(open.bot, roof, support);
+  assert.deepEqual(spots.map((s) => `${s.x},${s.y},${s.z}`), ["2.5,0,0.5"]);
+  for (const spot of spots) assert.equal(bodyOverlapsCell(spot, roof), false);
+});
+
+test("the bot drops off its own fill out of a roof cell, never off the base's planks", () => {
+  const own = roofOverHeadWorld("cobblestone");
+  assert.equal(ownFillUnderfoot(own.bot, own.roof, own.support)?.name, "cobblestone");
+  const planks = roofOverHeadWorld("oak_planks");
+  assert.equal(ownFillUnderfoot(planks.bot, planks.roof, planks.support), null, "a plank underfoot is the owner's build, not fill");
+  // Straddling two columns, digging one block would not drop the bot.
+  (own.bot.entity as { position: Vec3 }).position = new Vec3(0.9, 1, 0.5);
+  assert.equal(ownFillUnderfoot(own.bot, own.roof, own.support), null);
+});
+
+test("a base shell cell the bot stands in is stepped out of before it is placed", async () => {
+  const runner = designTestRunner({});
+  const steps: string[] = [];
+  const internals = runner as unknown as {
+    moveWithinSimpleBuildReach: () => Promise<{ ok: boolean; status: string; destination: null }>;
+    stepOutOfCell: (cell: Vec3) => Promise<void>;
+    placeShellCell: (item: object, cell: Vec3, placed: ReadonlySet<string>) => Promise<unknown>;
+    stopRequested: boolean;
+  };
+  internals.moveWithinSimpleBuildReach = async () => ({ ok: true, status: "already_there", destination: null });
+  internals.stepOutOfCell = async (cell) => { steps.push(`${cell.x},${cell.y},${cell.z}`); internals.stopRequested = true; };
+  internals.stopRequested = false;
+  assert.equal(await internals.placeShellCell({ name: "oak_planks" }, new Vec3(22, 65, -40), new Set()), null);
+  assert.deepEqual(steps, ["22,65,-40"]);
 });
 
 test("owner room blocker explains ambiguous log ownership and preserves the operation cursor", async () => {

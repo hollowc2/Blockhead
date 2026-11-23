@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { decodePackets, encodePacket, isErrorReply, parseItemCount, parsePosition, parseScore, parseTest } from "./rcon.js";
 import { evaluate, regionKey, type PredicateContext } from "./predicates.js";
 import { parseMinecraftParts } from "./spec.js";
-import { AGENT_ENTRY, buildEvalConfig } from "./agent.js";
+import { AGENT_ENTRY, FOREIGN_SEED, buildEvalConfig, rebaseSeedImports, seedScript } from "./agent.js";
 import { chatSettled } from "./settle.js";
 import { loadFixture, scriptedReply } from "./scripted-model.js";
 import { readdirSync, readFileSync } from "node:fs";
@@ -219,4 +219,29 @@ test("EVAL_PORT moves the game port, and junk is refused", async () => {
   assert.equal(evalPort("26599"), 26599);
   assert.throws(() => evalPort("80"));
   assert.throws(() => evalPort("abc"));
+});
+
+test("an older checkout is seeded with its own src/, from a copy at its root", async () => {
+  const { mkdtempSync, rmSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+  assert.equal(seedScript(root, root), join(root, "eval", "minecraft", "seed-agent-db.ts"), "the harness's own checkout uses the script in place");
+  const own = readFileSync(join(root, "eval", "minecraft", "seed-agent-db.ts"), "utf8");
+  const rebased = rebaseSeedImports(own);
+  assert.ok(!rebased.includes('"../../src/'), "no import still reaches out of the foreign root");
+  assert.ok(rebased.includes('from "./src/memory/migrations.js"'));
+  const foreign = mkdtempSync(join(tmpdir(), "blockhead-agent-root-"));
+  try {
+    const path = seedScript(root, foreign);
+    assert.equal(path, join(foreign, FOREIGN_SEED));
+    assert.equal(readFileSync(path, "utf8"), rebased);
+  } finally {
+    rmSync(foreign, { recursive: true, force: true });
+  }
+});
+
+test("goal x/y/z params are slot-relative like every other scenario coordinate", async () => {
+  const { slotParams } = await import("./domain.js");
+  assert.deepEqual(slotParams({ x: 0, y: 0, z: 20, dimension: "overworld" }, { x: 3000, y: -30, z: 0 }), { x: 3000, y: -30, z: 20, dimension: "overworld" });
+  assert.deepEqual(slotParams({ resource: "oak_log", quantity: 2 }, { x: 3000, y: -30, z: 0 }), { resource: "oak_log", quantity: 2 }, "other params untouched");
 });

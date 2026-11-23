@@ -11,6 +11,7 @@ npm run eval -- --tag homing --repeat 3       # a tag, fewer repeats
 npm run eval -- --baseline eval/baselines/main.json   # exit 1 on regression
 npm run eval -- --write-baseline              # also write eval/baselines/main.json
 npm run eval -- --keep-artifacts              # keep every attempt's agent log + DB
+npm run eval -- --agent-root ../parent        # judge another checkout's agent (see below)
 ```
 
 Exit codes: `0` ok, `1` regression against `--baseline`, `2` suite invalid (a
@@ -51,8 +52,11 @@ live world, or a checkout's `data/` and `logs/`.
    home, DB path, every listener off (dashboard, viewer, status, TUI),
    stockpile targets zero (the goal is the only work), and the LLM.
 7. Waits until the goal task settles (`completed`, `failed`, `cancelled` or
-   `blocked`) or a budget runs out (wall clock, deaths), judges every
-   predicate over RCON while the bot is still online, stops the agent
+   `blocked`) or a budget runs out (wall clock, deaths), **freezes the
+   agent process** (SIGSTOP) so idle work it would start next cannot move
+   the bot or the world, judges every predicate over RCON while the bot is
+   still online (a frozen client stays connected for the server's 30 s
+   keep-alive), stops the agent
    (SIGTERM, its own graceful shutdown), and reads the reason codes from
    its trace.
 
@@ -93,6 +97,10 @@ success:
 invariants:
   - deaths_at_most: 0
 ```
+
+Goal `params` are passed to the task as written, except a top-level numeric
+`x`, `y` or `z` (e.g. `travel_to`'s destination), which is relative to the
+origin like every other coordinate and moved to the slot.
 
 Goal `source`: `system` (default) is never pruned by the background planner
 and is still held by the anti-loop watchdog; `user` is an owner command (it
@@ -149,6 +157,31 @@ no model at all, and the scenarios' own scripted oracles. The first model also
 runs in rails mode. It writes `eval/reports/matrix-<stamp>.{json,md}` and
 applies the claim rule: "model-independent" needs at least three real models
 on one committed, valid run.
+
+## Every fix becomes a scenario
+
+A `fix:` commit to the bot's behavior names the scenario that reproduces
+its bug in a `Scenario: eval/scenarios/<id>.yaml` trailer, or says why it
+cannot in `Eval-Exempt: <reason>` (see [CONTRIBUTING.md](../CONTRIBUTING.md);
+`npm run check` warns about missing trailers). A scenario earns its place
+only if it **discriminates**: it fails on the fix's parent and passes with
+the fix. `--agent-root <dir>` runs the agent from another checkout (a
+worktree of the parent commit with `node_modules` linked) while this
+checkout's harness builds the world and judges it:
+
+```bash
+npm run eval -- --scenario <id> --repeat 3 --agent-root ../parent
+```
+
+That works back to agents older than the trace work: the eval config is
+also written where they read it (`config/minecraft.yaml` in the run
+directory), the DB is seeded by a copy of the seeding script that imports
+*that* checkout's `src/` (`.agent-db-seed.ts` at its root), and a missing
+`reason_code` column reads as no reason. The report's `gitSha` is the agent
+under test and `harnessGitSha` the harness; `--write-baseline` is refused.
+
+Scenarios tagged `backfill` were written after the fact for older fixes and
+kept because they discriminate; each `origin` names its fix.
 
 ## Self-checks
 

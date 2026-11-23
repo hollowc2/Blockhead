@@ -11,6 +11,8 @@ import type { CoreScenario } from "../harness/spec.js";
 const Vec = z.object({ x: z.number(), y: z.number(), z: z.number() }).strict();
 export type RelVec = z.infer<typeof Vec>;
 const Item = z.string().regex(/^[a-z0-9_]+$/, "bare item id, e.g. bread");
+/** A bare block id with optional states, e.g. `oak_door[half=lower,open=false]`. */
+const BlockState = z.string().regex(/^[a-z0-9_]+(\[[a-z0-9_]+=[a-z0-9_]+(,[a-z0-9_]+=[a-z0-9_]+)*\])?$/, "bare block id with optional [key=value,...] states");
 
 const ItemStack = z.object({ item: Item, count: z.number().int().positive().default(1) }).strict();
 
@@ -65,7 +67,7 @@ const LeafPredicate = z.union([
   z.object({ player_within: Vec.extend({ radius: z.number().positive(), horizontal: z.boolean().default(false) }) }).strict(),
   z.object({ inventory_has: z.object({ item: Item, min: z.number().int().positive().default(1) }) }).strict(),
   z.object({ inventory_lacks: z.object({ item: Item }) }).strict(),
-  z.object({ block_is: Vec.extend({ block: Item }) }).strict(),
+  z.object({ block_is: Vec.extend({ block: BlockState }) }).strict(),
   z.object({ blocks_count: Region.extend({ block: Item, min: z.number().int().nonnegative().optional(), max: z.number().int().nonnegative().optional() }) }).strict(),
   z.object({ deaths_at_most: z.number().int().nonnegative() }).strict(),
   z.object({ blocks_unchanged: Region }).strict(),

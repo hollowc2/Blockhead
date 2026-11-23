@@ -23,7 +23,15 @@ import { llmUsageFrom, type SpanRow } from "../harness/llm-usage.js";
 export const AGENT_ENTRY = "src/index.ts";
 
 export interface AgentLaunch {
+  /** The harness checkout (eval/ code, tsx). */
   root: string;
+  /**
+   * The checkout whose agent runs: `root` normally, or another commit's
+   * worktree for a backfill (`--agent-root`). Its own config, prompts,
+   * migrations and seeding code are used, so an older agent sees the DB and
+   * config shape it was written for.
+   */
+  agentRoot?: string;
   runDir: string;
   server: { host: string; port: number; username: string; worldKey: string };
   owner: string;
@@ -88,25 +96,36 @@ export class AgentProcess {
     this.configPath = join(launch.runDir, "config.yaml");
   }
 
+  private get agentRoot(): string {
+    return this.launch.agentRoot ?? this.launch.root;
+  }
+
   /** Write the config, link prompts/, and seed the DB with the goal task. */
   async prepare(task: Record<string, unknown> | null): Promise<void> {
     const { root, runDir } = this.launch;
+    const agentRoot = this.agentRoot;
     mkdirSync(runDir, { recursive: true });
     const prompts = join(runDir, "prompts");
-    if (!existsSync(prompts)) symlinkSync(join(root, "prompts"), prompts);
-    const base = parseYaml(readFileSync(join(root, "config", "minecraft.yaml"), "utf8")) as Record<string, unknown>;
-    writeFileSync(this.configPath, stringifyYaml(buildEvalConfig(this.launch, base)));
+    if (!existsSync(prompts)) symlinkSync(join(agentRoot, "prompts"), prompts);
+    const base = parseYaml(readFileSync(join(agentRoot, "config", "minecraft.yaml"), "utf8")) as Record<string, unknown>;
+    const config = stringifyYaml(buildEvalConfig(this.launch, base));
+    writeFileSync(this.configPath, config);
+    // Agents before the trace work read only `config/minecraft.yaml` from cwd
+    // (no BLOCKHEAD_CONFIG); the run directory is cwd, so this copy is theirs.
+    mkdirSync(join(runDir, "config"), { recursive: true });
+    writeFileSync(join(runDir, "config", "minecraft.yaml"), config);
     const seedPath = join(runDir, "seed.json");
     const outPath = join(runDir, "seed-out.json");
     writeFileSync(seedPath, JSON.stringify({ task }));
-    await runNode(root, runDir, [join(root, "eval", "minecraft", "seed-agent-db.ts"), this.configPath, seedPath, outPath]);
+    await runNode(agentRoot, runDir, [seedScript(root, agentRoot), this.configPath, seedPath, outPath]);
     this.taskId = (JSON.parse(readFileSync(outPath, "utf8")) as { taskId: string | null }).taskId;
   }
 
   start(): void {
-    const { root, runDir } = this.launch;
+    const { runDir } = this.launch;
+    const agentRoot = this.agentRoot;
     const out = createWriteStream(join(runDir, "agent.out"));
-    const child = spawn(process.execPath, ["--import", tsxLoader(root), join(root, AGENT_ENTRY)], {
+    const child = spawn(process.execPath, ["--import", tsxLoader(agentRoot), join(agentRoot, AGENT_ENTRY)], {
       cwd: runDir,
       env: agentEnv({ BLOCKHEAD_CONFIG: this.configPath, BLOCKHEAD_RUN_MODE: "eval", LOG_LEVEL: "info" }),
       stdio: ["ignore", "pipe", "pipe"],
@@ -121,11 +140,28 @@ export class AgentProcess {
     return this.child === null || this.child.exitCode !== null || this.child.signalCode !== null;
   }
 
+  /**
+   * Pause the agent (SIGSTOP) the moment its goal settles, so idle work it
+   * starts next (a home-storage repair, a stockpile run) cannot move the
+   * bot or open a door before the world is judged. The player stays online:
+   * the server only drops a silent client after its 30 s keep-alive.
+   */
+  freeze(): void {
+    if (this.child === null || this.exited || this.frozen) return;
+    this.frozen = this.child.kill("SIGSTOP");
+  }
+
+  private frozen = false;
+
   /** SIGTERM (the agent's own graceful shutdown), SIGKILL after `graceMs`. */
   async stop(graceMs = 12_000): Promise<void> {
     const child = this.child;
     if (child === null || this.exited) return;
     const done = new Promise<void>((resolve) => child.once("exit", () => resolve()));
+    if (this.frozen) {
+      child.kill("SIGCONT");
+      this.frozen = false;
+    }
     child.kill("SIGTERM");
     const timer = setTimeout(() => child.kill("SIGKILL"), graceMs);
     await done;
@@ -133,17 +169,15 @@ export class AgentProcess {
   }
 
   /** The seeded goal task's row as the agent last persisted it. */
-  goalTask(): { status: string; reasonCode: string | null; lastError: string | null } | null {
+  goalTask(): TaskRow | null {
     if (this.taskId === null) return null;
-    return this.query((db) => {
-      const row = db.prepare("SELECT status, reason_code AS reasonCode, last_error AS lastError FROM tasks WHERE id = ?").get(this.taskId) as { status: string; reasonCode: string | null; lastError: string | null } | undefined;
-      return row ?? null;
-    }) ?? null;
+    const id = this.taskId;
+    return this.query((db) => (db.prepare(`SELECT ${taskColumns(db)} FROM tasks WHERE id = ?`).get(id) as TaskRow | undefined) ?? null) ?? null;
   }
 
   /** The latest owner-sourced task created at or after `since` (chat goals). */
-  latestUserTask(since: string): { id: string; status: string; reasonCode: string | null; lastError: string | null } | null {
-    return this.query((db) => (db.prepare("SELECT id, status, reason_code AS reasonCode, last_error AS lastError FROM tasks WHERE source = 'user' AND created_at >= ? ORDER BY created_at DESC, rowid DESC LIMIT 1").get(since) as { id: string; status: string; reasonCode: string | null; lastError: string | null } | undefined) ?? null) ?? null;
+  latestUserTask(since: string): (TaskRow & { id: string }) | null {
+    return this.query((db) => (db.prepare(`SELECT id, ${taskColumns(db)} FROM tasks WHERE source = 'user' AND created_at >= ? ORDER BY created_at DESC, rowid DESC LIMIT 1`).get(since) as (TaskRow & { id: string }) | undefined) ?? null) ?? null;
   }
 
   /** The latest goal created at or after `since` (a chat goal the rails turned into `start_goal`). */
@@ -184,4 +218,35 @@ export class AgentProcess {
       db?.close();
     }
   }
+}
+
+type TaskRow = { status: string; reasonCode: string | null; lastError: string | null };
+
+/** Agents before the trace work have no `reason_code` column; it reads as null there. */
+function taskColumns(db: Database.Database): string {
+  const columns = db.prepare("PRAGMA table_info(tasks)").all() as Array<{ name: string }>;
+  const reason = columns.some((column) => column.name === "reason_code") ? "reason_code" : "NULL";
+  return `status, ${reason} AS reasonCode, last_error AS lastError`;
+}
+
+/** File name of the seeding script copied into a foreign agent checkout. */
+export const FOREIGN_SEED = ".agent-db-seed.ts";
+
+/**
+ * The DB seeding script for `agentRoot`. For the harness's own checkout it
+ * is `eval/minecraft/seed-agent-db.ts`. Another checkout (an older commit,
+ * usually with no eval/ of its own) gets a copy at its root whose imports
+ * point at *its* `src/`, so the seed runs that commit's migrations and
+ * repositories against the DB that commit's agent will open.
+ */
+export function seedScript(root: string, agentRoot: string): string {
+  const own = join(root, "eval", "minecraft", "seed-agent-db.ts");
+  if (agentRoot === root) return own;
+  const target = join(agentRoot, FOREIGN_SEED);
+  writeFileSync(target, rebaseSeedImports(readFileSync(own, "utf8")));
+  return target;
+}
+
+export function rebaseSeedImports(source: string): string {
+  return source.replaceAll('from "../../src/', 'from "./src/');
 }
