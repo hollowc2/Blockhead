@@ -80,5 +80,5 @@ judges the outcome by server truth.
 - Run planner mode on the live bot only after it beats rails on the full
   suite, not just these three scenarios. Then compare scorecards before and
   after.
-- Reproduce: `npx tsx eval/run.ts --models <gguf,...>` (see `eval/README.md`).
+- Reproduce: `npm run matrix -- --models <a.gguf,b.gguf,...>` (see `eval/README.md`).
   Raw reports land in `eval/reports/matrix-<stamp>*` (gitignored).
