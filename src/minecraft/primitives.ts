@@ -255,13 +255,23 @@ export type ContainerWindow = Chest | Dispenser;
 /** Farthest a container can be opened from (eye to block centre). */
 const CONTAINER_REACH = 5.5;
 
+/** Eye-to-centre distance to a container block; 0 before the bot has a position. */
+function containerReach(bot: Bot, block: Block): number {
+  const eye = bot.entity?.position.offset(0, 1.62, 0);
+  return eye === undefined ? 0 : eye.distanceTo(block.position.offset(0.5, 0.5, 0.5));
+}
+
+/** Whether `openContainer` would open `block` from where the bot stands now. */
+export function containerInReach(bot: Bot, block: Block): boolean {
+  return containerReach(bot, block) <= CONTAINER_REACH;
+}
+
 export async function openContainer(bot: Bot, block: Block, signal?: AbortSignal): Promise<ContainerWindow> {
   const lease = requireWorldActionLease(signal); signal ??= lease.signal;
   beforeMutation(lease, "container", blockPoint(block), block.name);
   // Out of reach, Mineflayer waits 20s for a window that never opens. Fail
   // fast so the caller can walk over (or report) instead.
-  const eye = bot.entity?.position.offset(0, 1.62, 0);
-  const reach = eye === undefined ? 0 : eye.distanceTo(block.position.offset(0.5, 0.5, 0.5));
+  const reach = containerReach(bot, block);
   const window = await traced("container", block, async () => {
     if (reach > CONTAINER_REACH) throw new Error(`${block.name} is out of reach (${reach.toFixed(1)} blocks away)`);
     return bot.openContainer(block);

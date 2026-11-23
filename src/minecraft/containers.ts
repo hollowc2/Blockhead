@@ -7,7 +7,7 @@ import type { StorageLocation, StorageRepository } from "../memory/storage.js";
 import { bareName, countItem } from "./inventory.js";
 import { findBlocksNear } from "./world.js";
 import { requireWorldActionLease, throwIfAborted } from "../agent/world-actions.js";
-import { closeWindow, deposit, openContainer, shedJunk, withdraw } from "./primitives.js";
+import { closeWindow, containerInReach, deposit, openContainer, shedJunk, withdraw } from "./primitives.js";
 import { observedTransfer } from "../status/deltas.js";
 import { canPerform } from "./protection.js";
 import { walkIntoReach } from "./movement.js";
@@ -215,6 +215,10 @@ export async function countStoredItems(
 async function readChest(bot: Bot, state: AgentState, at: Vec3, signal?: AbortSignal): Promise<Record<string, number> | null> {
   const block = bot.blockAt(at);
   if (block === null || !isChestBlock(block)) return null;
+  // The stockpile pass polls every registered chest each cycle; one out of
+  // reach would only throw inside openContainer and land here as null, so
+  // skip the attempt (and its failed-mutation trace span) up front.
+  if (!containerInReach(bot, block)) return null;
   try {
     assertContainerAllowed(state, block);
     const chest = await openContainer(bot, block, signal);

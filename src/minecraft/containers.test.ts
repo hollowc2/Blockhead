@@ -102,6 +102,21 @@ test("a chest out of range counts what it held when last read, not zero", async 
   assert.deepEqual(await leased(() => countStoredItems(away, state, storage)), {});
 });
 
+test("the stockpile pass does not try to open a loaded chest beyond reach", async () => {
+  const chest = { x: 10, y: 64, z: 0 };
+  const storage = { list: () => [chest] } as unknown as StorageRepository;
+  const state = { worldId: 992 } as unknown as AgentState;
+  let opens = 0;
+  const far = {
+    entity: { position: new Vec3(0.5, 64, 0.5) },
+    blockAt: () => ({ name: "chest", type: 1, position: new Vec3(chest.x, chest.y, chest.z) }),
+    openContainer: async () => { opens++; throw new Error("should not open"); },
+  } as unknown as Bot;
+  rememberChestContents(992, chest, { coal: 7 });
+  assert.deepEqual(await leased(() => countStoredItems(far, state, storage)), { coal: 7 }, "falls back to the last read");
+  assert.equal(opens, 0);
+});
+
 test("a home chest in an unloaded chunk is not reported missing", () => {
   const unloaded = { blockAt: () => null } as unknown as Bot;
   assert.equal(homeStorageUnloaded(unloaded, state, storage), true);
