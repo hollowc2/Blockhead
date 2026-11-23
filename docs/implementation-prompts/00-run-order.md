@@ -55,3 +55,14 @@ later are tracked in [`docs/stream-backlog.md`](../stream-backlog.md).
 Run this only when separately invoked. It does not require publishing prompt 07's
 landing page first. Writing the prompt does not implement it or authorize live
 changes, failure injection, off-host resources, or a visibility change.
+
+## Agent research sandbox (2026-11-22)
+
+10. [10-agent-research-sandbox.md](10-agent-research-sandbox.md): reason codes
+    and trace spans, a daily production scorecard, a scenario harness judged by
+    server truth, fix-to-scenario regressions, a gated triage → propose → gate
+    improvement loop, and finally a planner mode for comparing models.
+
+Run its phases P1 → P6 in order. P1 and P2 may deploy to Maia once checks pass.
+P3 onwards changes no live bot behavior, and an agent-authored patch reaches
+Maia only with the owner's explicit approval.
