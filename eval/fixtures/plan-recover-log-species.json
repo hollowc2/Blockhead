@@ -1,0 +1,18 @@
+{
+  "routes": [
+    {
+      "when": "CobbleBob's planner, a Minecraft companion",
+      "responses": [
+        "{\"steps\": [{\"type\": \"collect_resource\", \"resource\": \"birch_log\", \"quantity\": 3}], \"rationale\": \"Birch first, as asked.\"}"
+      ]
+    },
+    {
+      "when": "A step of the owner's plan just failed",
+      "responses": [
+        "{\"action\": {\"type\": \"replace\", \"steps\": [{\"type\": \"collect_resource\", \"resource\": \"oak_log\", \"quantity\": 3}]}, \"rationale\": \"No birch nearby; the owner accepts oak.\"}",
+        "{\"action\": {\"type\": \"give_up\", \"message\": \"I couldn't find logs.\"}, \"rationale\": \"Nothing left to try.\"}"
+      ]
+    }
+  ],
+  "fallback": "{\"task\": {\"type\": \"wait\"}, \"rationale\": \"The owner's request comes first.\"}"
+}

@@ -1,0 +1,15 @@
+{
+  "routes": [
+    {
+      "when": "CobbleBob's planner, a Minecraft companion",
+      "responses": [
+        "{\"steps\": [{\"type\": \"ensure_item\", \"item\": \"wooden_axe\", \"quantity\": 1}, {\"type\": \"go_home\"}], \"rationale\": \"Craft the axe, then return home.\"}"
+      ]
+    },
+    {
+      "when": "A step of the owner's plan just failed",
+      "responses": ["{\"action\": {\"type\": \"retry\"}, \"rationale\": \"Try once more.\"}", "{\"action\": {\"type\": \"skip\"}, \"rationale\": \"Move on.\"}"]
+    }
+  ],
+  "fallback": "{\"task\": {\"type\": \"wait\"}, \"rationale\": \"The owner's request comes first.\"}"
+}

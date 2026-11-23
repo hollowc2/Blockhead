@@ -76,6 +76,17 @@ export const MinecraftConfigSchema = z.object({
       request_timeout_ms: z.number().int().positive().default(30000),
       http_retries: z.number().int().min(0).default(1),
       schema_retries: z.number().int().min(0).default(1),
+      /**
+       * Research sandbox P6. `rails` (default, production): owner chat maps
+       * to one validated tool call and failures are left to the
+       * deterministic rails (watchdog, requeue). `planner`: the model breaks
+       * an owner instruction into ordered tool steps and chooses a recovery
+       * when a step fails; the rails remain the fallback whenever the model
+       * is unavailable or answers invalidly.
+       */
+      mode: z.enum(["rails", "planner"]).default("rails"),
+      /** Planner mode: model-chosen recoveries allowed per owner plan. */
+      planner_max_recoveries: z.number().int().min(0).max(10).default(3),
     })
     .optional(),
   home: z.object({

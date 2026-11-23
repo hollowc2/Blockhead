@@ -6,6 +6,8 @@ import { pathToFileURL } from "node:url";
 import Database from "better-sqlite3";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 import { trackChild } from "./server.js";
+import type { LlmUsage } from "../harness/domain.js";
+import { llmUsageFrom, type SpanRow } from "../harness/llm-usage.js";
 
 /**
  * The agent under test is the real program: `src/index.ts` in its own node
@@ -36,6 +38,8 @@ export interface AgentLaunch {
   home: { x: number; y: number; z: number; protectedSize: number };
   /** null: no model reachable (deterministic rails only). */
   llmBaseUrl: string | null;
+  /** `llm.mode` for the agent (research sandbox P6). Default rails. */
+  llmMode?: "rails" | "planner";
 }
 
 export function buildEvalConfig(launch: AgentLaunch, base: Record<string, unknown>): Record<string, unknown> {
@@ -47,7 +51,7 @@ export function buildEvalConfig(launch: AgentLaunch, base: Record<string, unknow
     home: { dimension: "overworld", x: launch.home.x, y: launch.home.y, z: launch.home.z, protected_size_x: launch.home.protectedSize, protected_size_z: launch.home.protectedSize },
     // A closed port when the scenario runs without a model: the client fails
     // fast and every caller takes its deterministic fallback.
-    llm: { ...(base.llm as object ?? {}), base_url: launch.llmBaseUrl ?? "http://127.0.0.1:9", request_timeout_ms: 30_000, http_retries: 0 },
+    llm: { ...(base.llm as object ?? {}), base_url: launch.llmBaseUrl ?? "http://127.0.0.1:9", request_timeout_ms: 30_000, http_retries: 0, mode: launch.llmMode ?? "rails" },
     background: {
       ...background,
       stockpiles: { wood: 0, food: 0, fuel: 0, torches: 0 },
@@ -172,13 +176,34 @@ export class AgentProcess {
   }
 
   /** The latest owner-sourced task created at or after `since` (chat goals). */
-  latestUserTask(since: string): TaskRow | null {
-    return this.query((db) => (db.prepare(`SELECT ${taskColumns(db)} FROM tasks WHERE source = 'user' AND created_at >= ? ORDER BY created_at DESC LIMIT 1`).get(since) as TaskRow | undefined) ?? null) ?? null;
+  latestUserTask(since: string): (TaskRow & { id: string }) | null {
+    return this.query((db) => (db.prepare(`SELECT id, ${taskColumns(db)} FROM tasks WHERE source = 'user' AND created_at >= ? ORDER BY created_at DESC, rowid DESC LIMIT 1`).get(since) as (TaskRow & { id: string }) | undefined) ?? null) ?? null;
+  }
+
+  /** The latest goal created at or after `since` (a chat goal the rails turned into `start_goal`). */
+  latestGoal(since: string): { status: string } | null {
+    return this.query((db) => (db.prepare("SELECT status FROM goals WHERE created_at >= ? ORDER BY created_at DESC LIMIT 1").get(since) as { status: string } | undefined) ?? null) ?? null;
+  }
+
+  /** Planner mode: whether a plan started at or after `since`, and whether one has finished since. */
+  planState(since: string): { started: boolean; finished: boolean } {
+    return this.query((db) => {
+      const rows = db.prepare("SELECT name FROM trace_spans WHERE kind = 'step' AND name LIKE 'plan:%' AND started_at >= ?").all(since) as Array<{ name: string }>;
+      return { started: rows.some((row) => row.name === "plan:started"), finished: rows.some((row) => row.name !== "plan:started") };
+    }) ?? { started: false, finished: false };
   }
 
   /** Reason codes on the run's trace spans, most frequent first. */
   traceReasons(limit = 5): Array<{ code: string; count: number }> {
     return this.query((db) => db.prepare("SELECT reason_code AS code, COUNT(*) AS count FROM trace_spans WHERE reason_code IS NOT NULL GROUP BY reason_code ORDER BY count DESC, code LIMIT ?").all(limit) as Array<{ code: string; count: number }>) ?? [];
+  }
+
+  /**
+   * What the attempt asked of the model, from the agent's `llm` and plan
+   * spans. Read after `stop()`: the tracer flushes its last spans on shutdown.
+   */
+  llmUsage(): LlmUsage | undefined {
+    return this.query((db) => llmUsageFrom(db.prepare("SELECT kind, name, status, reason_code AS reasonCode, started_at AS startedAt, ended_at AS endedAt, attrs_json AS attrs FROM trace_spans WHERE kind IN ('llm', 'step')").all() as SpanRow[])) ?? undefined;
   }
 
   private query<T>(read: (db: Database.Database) => T): T | null {

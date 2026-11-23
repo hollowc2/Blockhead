@@ -120,6 +120,68 @@ export const NextGoalActionSchema = z.object({
 export type NextGoalActionDecision = z.infer<typeof NextGoalActionSchema>;
 
 /**
+ * Planner mode (research sandbox P6): one owner-plan step. A closed subset
+ * of the owner tools that map 1:1 onto dispatcher task types, so a step is
+ * enqueued exactly like the owner tool would enqueue it. No coordinates, no
+ * player names (gifts go to whoever gave the instruction), no code.
+ */
+export const PlanStepSchema = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("collect_resource"), resource: z.string().min(1).max(64), quantity: z.number().int().min(1).max(256) }),
+  z.object({ type: z.literal("ensure_item"), item: z.string().min(1).max(64), quantity: z.number().int().min(1).max(64) }),
+  z.object({ type: z.literal("craft_item"), item: z.string().min(1).max(64), quantity: z.number().int().min(1).max(64) }),
+  z.object({ type: z.literal("smelt_item"), item: z.string().min(1).max(64), quantity: z.number().int().min(1).max(64) }),
+  z.object({ type: z.literal("gather_food"), quantity: z.number().int().min(1).max(64) }),
+  z.object({ type: z.literal("give_item"), item: z.string().min(1).max(64), quantity: z.number().int().min(1).max(256) }),
+  z.object({ type: z.literal("store_items"), filter: z.string().min(1).max(64).optional() }),
+  z.object({ type: z.literal("upgrade_equipment") }),
+  z.object({ type: z.literal("organize_storage") }),
+  z.object({ type: z.literal("build_base") }),
+  z.object({ type: z.literal("go_home") }),
+]);
+
+export type PlanStep = z.infer<typeof PlanStepSchema>;
+export type PlanStepType = PlanStep["type"];
+
+/** Most steps one owner instruction may expand into. */
+export const MAX_PLAN_STEPS = 6;
+
+/**
+ * Planner decision for an owner instruction: ordered steps, and/or a short
+ * chat reply (a question or a refusal needs no steps).
+ */
+export const PlanDecisionSchema = z.object({
+  steps: z.array(PlanStepSchema).max(MAX_PLAN_STEPS),
+  reply: z.string().min(1).max(200).optional(),
+  rationale: z.string().max(300).optional(),
+});
+
+export type PlanDecision = z.infer<typeof PlanDecisionSchema>;
+
+/**
+ * Planner recovery for a failed plan step. Which of these are allowed
+ * depends on the failure's reason code (agent/planner.ts `recoveryOptions`);
+ * an option outside that set is treated as an invalid answer.
+ *  - retry: run the failed step again as it was;
+ *  - prepend: run these steps first, then retry the failed step;
+ *  - replace: run these steps instead of the failed step;
+ *  - skip: drop the failed step and continue with the rest of the plan;
+ *  - give_up: stop the plan and tell the owner why.
+ */
+export const RecoveryDecisionSchema = z.object({
+  action: z.discriminatedUnion("type", [
+    z.object({ type: z.literal("retry") }),
+    z.object({ type: z.literal("prepend"), steps: z.array(PlanStepSchema).min(1).max(3) }),
+    z.object({ type: z.literal("replace"), steps: z.array(PlanStepSchema).min(1).max(3) }),
+    z.object({ type: z.literal("skip") }),
+    z.object({ type: z.literal("give_up"), message: z.string().min(1).max(200).optional() }),
+  ]),
+  rationale: z.string().max(300).optional(),
+});
+
+export type RecoveryDecision = z.infer<typeof RecoveryDecisionSchema>;
+export type RecoveryActionType = RecoveryDecision["action"]["type"];
+
+/**
  * Deterministic, evaluable success criteria a goal may carry. A closed shape
  * so the driver can measure them against stockpile levels and carried
  * equipment counts without any free-form evaluation.

@@ -48,7 +48,9 @@ test("every committed scenario parses, and self-checks load first", () => {
   const firstOrdinary = specs.findIndex((spec) => !isSelfCheck(spec));
   assert.ok(specs.slice(firstOrdinary).every((spec) => !isSelfCheck(spec)), "self-checks first");
   assert.deepEqual(specs.filter(isSelfCheck).map((spec) => spec.id).sort(), ["_sanity-fail", "_sanity-pass"]);
-  for (const spec of specs.filter((s) => !isSelfCheck(s))) assert.match(spec.origin, /production|regression|fix/, `${spec.id} names where it came from`);
+  // A failure-derived scenario names its production cluster, regression or
+  // fix; a capability benchmark (P6 planner scenarios) says it is one.
+  for (const spec of specs.filter((s) => !isSelfCheck(s))) assert.match(spec.origin, /production|regression|fix|benchmark/, `${spec.id} names where it came from`);
 });
 
 test("regression rule: any drop from a perfect record, or a drop of 2 in 5", () => {

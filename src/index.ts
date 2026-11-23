@@ -64,6 +64,7 @@ import { StockpileManager } from "./agent/maintenance.js";
 import { LlamaClient } from "./llm/client.js";
 import { createPublicModel } from "./llm/public-model.js";
 import { DecisionMaker } from "./llm/decider.js";
+import { Planner } from "./agent/planner.js";
 import { DebugLog } from "./llm/debug-log.js";
 import { ToolRegistry } from "./tools/registry.js";
 import { registerMovementTools } from "./tools/movement.js";
@@ -252,6 +253,12 @@ const skills = new SkillsRepository(db);
 // Phase 13 (spec 20.2 / 42): recent skill-library runs seed the decision
 // few-shots when available (static prompts/decision.md examples fill the rest).
 const decider = new DecisionMaker({ client, registry, debugLog, maxRetries: llm.schema_retries, skills });
+// Research sandbox P6: planner mode is opt-in (`llm.mode: planner`); rails
+// mode (the default) never constructs it, so production is unchanged.
+const planner = config.llm?.mode === "planner"
+  ? new Planner({ bus, scheduler, decider, maxRecoveries: config.llm.planner_max_recoveries })
+  : undefined;
+if (planner !== undefined) logger.info({ maxRecoveries: config.llm?.planner_max_recoveries }, "llm planner mode on");
 
 const storage = new StorageRepository(db);
 const sites = new ResourceSitesRepository(db);
@@ -944,6 +951,7 @@ const developLand = new DevelopLandRunner({ bot, state, logger, reservedCells: (
     goals,
     worldProjects: buildProjectManager,
     blockers,
+    planner,
   });
 
   // Bootstrap runs on first spawn; the runner is resumable and idempotent, so a

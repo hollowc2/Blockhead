@@ -31,9 +31,34 @@ export interface AttemptResult {
   agentMessage: string | null;
   /** Which budget ran out, if one did. */
   budget?: "wall" | "deaths";
+  /** Model use during the attempt, from the agent's own trace (absent when unreadable). */
+  llm?: LlmUsage;
   error?: string;
   /** Where the attempt's own files (agent log, DB) were kept. */
   artifacts?: string;
+}
+
+/**
+ * What one attempt asked of its model. Domain-neutral: any agent that
+ * traces its decisions the P1 way (`llm` spans named `decide:<type>`) can
+ * fill it in.
+ */
+export interface LlmUsage {
+  /** Decision calls (plan, recovery, owner, director, goal). */
+  decisions: number;
+  /** Decisions whose first answer was invalid but a repair retry fixed. */
+  repaired: number;
+  /** Decisions still invalid after every repair retry. */
+  invalid: number;
+  /** Decisions that failed for any other reason (unreachable model, timeout). */
+  failed: number;
+  /** Wall time of each settled decision, in milliseconds. */
+  latenciesMs: number[];
+  promptTokens: number;
+  completionTokens: number;
+  /** Plan outcomes (`completed`, `fallback`, ...) and model-chosen recoveries, planner mode only. */
+  plans: Record<string, number>;
+  recoveries: number;
 }
 
 export interface SuiteSession {

@@ -18,6 +18,7 @@ import type { AgentDecision } from "../llm/schemas.js";
 import type { TasksRepository } from "../memory/tasks.js";
 import type { StorageRepository } from "../memory/storage.js";
 import type { GoalManager } from "../agent/goals.js";
+import type { Planner } from "../agent/planner.js";
 import { parseBlockerAnswer, type BlockerDesk } from "../agent/blockers.js";
 import { stopWorldPrimitives } from "../agent/world-actions.js";
 import type { TerrainToolName } from "../tools/terrain.js";
@@ -44,6 +45,8 @@ export interface AgentContext {
   worldProjects?: import("../agent/world-projects.js").WorldProjectManager;
   /** Open "go ahead / change the plan" offers for stuck work. */
   blockers?: BlockerDesk;
+  /** Planner mode only (`llm.mode: planner`): owner instructions become model plans. */
+  planner?: Planner;
 }
 
 /** Answers to a blocker offer that never mean anything else. */
@@ -368,6 +371,10 @@ export function watchAutoEat(bot: Bot, logger: Logger, now: () => number = Date.
 }
 
 export function registerEvents(bot: Bot, config: MinecraftConfig, logger: Logger, ctx: AgentContext): void {
+  ctx.planner?.attach({
+    context: () => makeToolContext(bot, config, ctx),
+    say: (text) => { bot.chat(text); logger.info({ reply: text }, "chat sent"); },
+  });
   bot.once("login", () => {
     const runtime = bot as Bot & { version?: string; _client?: { version?: string; protocolVersion?: number } };
     logger.info({
@@ -655,6 +662,10 @@ export function registerEvents(bot: Bot, config: MinecraftConfig, logger: Logger
       else bot.chat("I couldn't start that build because its dimensions, anchor, or material are not allowed.");
       return;
     }
+
+    // Planner mode: the model plans the instruction as ordered steps; when it
+    // cannot, the single-tool rails decision below runs as usual.
+    if (ctx.planner !== undefined && await ctx.planner.handleInstruction(username, instruction)) return;
 
     try {
       const decision = await ctx.decider.decide(
