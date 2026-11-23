@@ -275,6 +275,16 @@ function newHarness(health: number, food: number): Harness {
   return state;
 }
 
+test("a tick before login (bot.entity still undefined) starts no work", async () => {
+  // Eval runs under load: the background tick claimed the queued go_home
+  // before login and it failed "could not reach home: not_ready".
+  const h = newHarness(20, 19);
+  (h.options.bot as unknown as { entity: unknown }).entity = undefined;
+  await h.manager.tick();
+  assert.deepEqual(h.issued, []);
+  assert.deepEqual(h.enqueued, []);
+});
+
 test("a stuck food crisis re-enqueues at most once per cooldown window and retries after expiry", async () => {
   const h = newHarness(20, 19); // health fine: hunting is not blocked by state
 
