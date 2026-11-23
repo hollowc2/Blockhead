@@ -1,0 +1,158 @@
+# Scenario harness (`npm run eval`)
+
+A repeatable suite: the real agent gets one goal in a controlled world and
+is judged by the **server's** state, not by what the bot reports. Each run
+writes a JSON report that can be diffed against a committed baseline.
+
+```bash
+npm run eval                                  # every scenario, each `repeat` times
+npm run eval -- --scenario home-from-pit      # one (repeatable / comma-separated)
+npm run eval -- --tag homing --repeat 3       # a tag, fewer repeats
+npm run eval -- --baseline eval/baselines/main.json   # exit 1 on regression
+npm run eval -- --write-baseline              # also write eval/baselines/main.json
+npm run eval -- --keep-artifacts              # keep every attempt's agent log + DB
+```
+
+Exit codes: `0` ok, `1` regression against `--baseline`, `2` suite invalid (a
+self-check misbehaved), `3` harness error. Reports land in `eval/reports/`
+(gitignored); failed attempts keep their run directory (agent log `agent.out`,
+agent DB `agent.db` with its `trace_spans`) under `$TMPDIR/blockhead-eval/`,
+and the report's `artifacts` field points at it.
+
+Requirements: Java 21 and the vanilla 1.21.4 jar Maia runs, cached at
+`eval/.cache/server-1.21.4.jar` (`scp maia:mc-server/server.jar
+eval/.cache/server-1.21.4.jar`). Ports 25599 (game) and 25598 (RCON) must be
+free; the harness checks and refuses otherwise. Nothing touches Maia, the
+live world, or a checkout's `data/` and `logs/`.
+
+## What one attempt does
+
+1. Claims a fresh slot of a deep superflat world (1,000 blocks from every
+   other attempt, 9x9 chunks force-loaded). The world's surface is
+   `y = -30`; scenario coordinates are relative to the slot origin, the air
+   cell on the grass at `(0, 0, 0)`.
+2. Sets time, difficulty and gamerules, then runs the setup commands
+   through `execute positioned <origin> run ...` (so `~` is the origin) and
+   fills any `containers`.
+3. Clones every region a `blocks_unchanged` predicate protects to 150
+   blocks above, for the final comparison.
+4. **Stages the bot's player**: a throwaway client logs in as CobbleBob, is
+   teleported to the spawn, given the inventory, healed and fed, and quits,
+   so the server saves that player. Teleporting the real agent after it
+   logs in would race the goal task, which starts on spawn.
+5. **Seeds a fresh agent DB** with the agent's own code
+   (`eval/minecraft/seed-agent-db.ts`): config validation,
+   `AgentState.boot()` (world, home, protected region), bootstrap marked
+   complete, and the goal as a QUEUED task the scheduler rehydrates.
+6. **Starts the real agent**: `src/index.ts` (what `npm start` runs) in its
+   own process, cwd = the attempt's run directory, with an eval config built
+   from `config/minecraft.yaml`. Only these differ from production: server,
+   home, DB path, every listener off (dashboard, viewer, status, TUI),
+   stockpile targets zero (the goal is the only work), and the LLM.
+7. Waits until the goal task settles (`completed`, `failed`, `cancelled` or
+   `blocked`) or a budget runs out (wall clock, deaths), judges every
+   predicate over RCON while the bot is still online, stops the agent
+   (SIGTERM, its own graceful shutdown), and reads the reason codes from
+   its trace.
+
+An attempt **passes** when every `success` and `invariants` predicate holds
+and deaths stayed within budget. The goal task's own status and reason are
+recorded (`agentStatus`, `finalReason`) but never decide pass/fail.
+
+## Writing a scenario
+
+One YAML file per scenario in `eval/scenarios/`, named after its `id`.
+Unknown keys are errors.
+
+```yaml
+id: home-across-river
+origin: "production cluster legacy:could not return home: failed (~1,559)"  # required: where it came from
+description: what is being tested and why
+tags: [homing, water]
+llm: off                  # off | live (EVAL_LLM_URL, default 127.0.0.1:8080) | scripted:<fixture>
+budgets: { wall_seconds: 300, deaths: 0 }
+repeat: 5
+setup:
+  time: 6000              # default; difficulty defaults to peaceful
+  gamerules: {}           # per scenario, on top of the suite's (no daylight/weather cycle, no mob spawns, randomTickSpeed 0)
+  commands:
+    - fill ~-48 ~-3 ~-3 ~48 ~-1 ~3 minecraft:water
+  containers:             # optional: fill a container placed by `commands`
+    - { at: { x: 1, y: 0, z: 1 }, items: [{ item: iron_ingot, count: 8 }] }
+  home: { x: 0, y: 0, z: -30, protected_size: 100 }
+  bot:
+    spawn: { x: 0, y: 0, z: 30 }
+    inventory: [{ item: bread, count: 16 }]
+    equipment: { chest: iron_chestplate }
+goal:
+  task: { type: go_home, params: {}, source: system }   # or: chat: "come home" (sent by the owner)
+success:
+  - player_within: { x: 0, y: 0, z: -30, radius: 3, horizontal: true }
+invariants:
+  - deaths_at_most: 0
+```
+
+Goal `source`: `system` (default) is never pruned by the background planner
+and is still held by the anti-loop watchdog; `user` is an owner command (it
+bypasses the watchdog and lifts some protected-home defaults, e.g. for
+`develop_land` without a planned plot).
+
+Predicates (all coordinates relative to the origin):
+
+| predicate | holds when |
+| --- | --- |
+| `player_within: {x,y,z, radius, horizontal?}` | the bot is within `radius` of the cell's centre |
+| `inventory_has: {item, min}` / `inventory_lacks: {item}` | counted with `clear <bot> <item> 0` |
+| `block_is: {x,y,z, block}` | `execute if block` |
+| `blocks_count: {from, to, block, min?, max?}` | cell-by-cell count, at most 8,192 cells |
+| `blocks_unchanged: {from, to}` | the region matches its setup snapshot |
+| `deaths_at_most: n` | the `deathCount` scoreboard |
+| `sheltered: {}` | no air or liquid beside the feet and head, or above the head |
+| `final_reason_in: [prefix, ...]` | the agent's final reason code starts with one; only allowed as an `any_of` alternative to a server-judged predicate |
+| `any_of: [p, p, ...]` | any alternative holds |
+
+`final_reason_in` is the one exception to server truth: some scenarios'
+acceptable outcome is "fails, and says why" (e.g. `home-entrance-blocked`).
+A success list made only of it is rejected.
+
+## Self-checks
+
+Scenarios whose id starts with `_` check the harness itself and run first.
+`_sanity-pass` (the bot is already home) must pass every attempt.
+`_sanity-fail` (the bot is sealed in bedrock) must fail every attempt, cleanly
+and with a `path.*` reason. If either misbehaves the report is marked
+`valid: false`, the run exits 2, and no diff will compare it.
+
+## The regression rule
+
+Single attempts are noisy (pathfinding, server timing), so pass **rates** are
+compared, in `classifyChange` (`eval/harness/regression.ts`), the only place
+the rule lives:
+
+- any drop from a perfect record (5/5 to 4/5) is a **regression**;
+- otherwise a drop of at least 40 points (2 of 5) is a **regression**;
+- reaching a perfect record, or a rise of 40 points, is an **improvement**;
+- anything smaller is noise.
+
+Self-checks are not compared; an invalid suite on either side fails the diff.
+
+## Layout
+
+| path | role |
+| --- | --- |
+| `eval/harness/` | generic core: spec schema, domain interface, runner, report, regression rule (imports no domain) |
+| `eval/minecraft/` | the Minecraft domain: server lifecycle, RCON, staging, DB seeding, agent launcher, predicates |
+| `eval/scenarios/` | one YAML per scenario |
+| `eval/fixtures/` | scripted model responses for `llm: scripted:<name>` |
+| `eval/baselines/main.json` | the committed baseline for `--baseline` |
+
+## Known limits
+
+- One server per suite run, slots 1,000 blocks apart, instead of a fresh
+  world per attempt: a new world costs about 8 s, a slot costs nothing, and
+  nothing carries over between slots except the bot's player file, which
+  staging resets. Chunks outside a slot are never loaded by a scenario.
+- Vanilla RCON handles one command per server tick or so; `blocks_count` over
+  thousands of cells takes seconds.
+- The agent's own idle work (it is a full agent) may start after the goal
+  settles; the harness stops the agent as soon as the goal is terminal.

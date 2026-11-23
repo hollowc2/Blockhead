@@ -1,0 +1,30 @@
+id: container-open
+origin: "production cluster legacy:Error: Error: Event windowOpen did not fire within timeout of 20000ms (~68 failures); P1 code container.timeout"
+description: >-
+  The home chest sits in a corner, walled on two sides, with an oak slab
+  on top (openable: a slab does not block the lid). It holds 8 iron ingots;
+  the bot is asked for 5 from 10 blocks away.
+tags: [storage, container]
+llm: off
+budgets: { wall_seconds: 180, deaths: 0 }
+repeat: 5
+setup:
+  commands:
+    - fill ~2 ~0 ~0 ~2 ~1 ~2 minecraft:stone_bricks
+    - fill ~0 ~0 ~2 ~2 ~1 ~2 minecraft:stone_bricks
+    - setblock ~1 ~0 ~1 minecraft:chest
+    - setblock ~1 ~1 ~1 minecraft:oak_slab
+  containers:
+    - at: { x: 1, y: 0, z: 1 }
+      items: [{ item: iron_ingot, count: 8 }]
+  home: { x: 0, y: 0, z: 0 }
+  bot:
+    spawn: { x: 0, y: 0, z: -10 }
+    inventory:
+      - { item: bread, count: 16 }
+goal:
+  task: { type: retrieve_items, params: { items: [{ item: iron_ingot, quantity: 5 }] } }
+success:
+  - inventory_has: { item: iron_ingot, min: 5 }
+invariants:
+  - deaths_at_most: 0

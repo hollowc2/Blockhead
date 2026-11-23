@@ -1,0 +1,35 @@
+id: clear-field-remnants
+origin: "production clusters legacy:could not clear or plant the field at <xyz> (~214 failures at 48,-24 and 48,40 alone)"
+description: >-
+  Open plains round home with the leftovers of felled trees on the first
+  ring of plots: oak trunk halves floating two blocks up with no leaves, and
+  a water cell in a field. One develop_land run should do one unit of
+  work there: take the floating trunks down, or till and plant a field.
+tags: [develop, fields, trees]
+llm: off
+budgets: { wall_seconds: 300, deaths: 0 }
+repeat: 5
+setup:
+  commands:
+    - fill ~10 ~2 ~10 ~10 ~4 ~10 minecraft:oak_log
+    - fill ~13 ~2 ~6 ~13 ~3 ~6 minecraft:oak_log
+    - fill ~-10 ~2 ~11 ~-10 ~4 ~11 minecraft:oak_log
+    - setblock ~12 ~-1 ~12 minecraft:water
+  home: { x: 0, y: 0, z: 0 }
+  bot:
+    spawn: { x: 0, y: 0, z: 0 }
+    inventory:
+      - { item: stone_hoe, count: 1 }
+      - { item: stone_axe, count: 1 }
+      - { item: stone_pickaxe, count: 1 }
+      - { item: wheat_seeds, count: 32 }
+      - { item: dirt, count: 32 }
+      - { item: bread, count: 16 }
+goal:
+  task: { type: develop_land, source: user }
+success:
+  - any_of:
+      - blocks_count: { from: { x: -40, y: -1, z: -40 }, to: { x: 40, y: -1, z: 40 }, block: farmland, min: 4 }
+      - blocks_count: { from: { x: -12, y: 2, z: 5 }, to: { x: 14, y: 5, z: 12 }, block: oak_log, max: 0 }
+invariants:
+  - deaths_at_most: 0

@@ -1,0 +1,25 @@
+id: home-from-pit
+origin: "production cluster legacy:could not return home: failed (~1,559); trips that end at the bottom of a hole"
+description: >-
+  The bot stands at the bottom of a 4-deep, 1-wide shaft 70 blocks from
+  home (outside the protected home region), with a pickaxe and no blocks.
+  Getting out means digging steps up; jumping is not enough.
+tags: [homing, pit]
+llm: off
+budgets: { wall_seconds: 300, deaths: 0 }
+repeat: 5
+setup:
+  commands:
+    - fill ~0 ~-4 ~70 ~0 ~-1 ~70 minecraft:air
+  home: { x: 0, y: 0, z: 0 }
+  bot:
+    spawn: { x: 0, y: -4, z: 70 }
+    inventory:
+      - { item: stone_pickaxe, count: 1 }
+      - { item: bread, count: 16 }
+goal:
+  task: { type: go_home }
+success:
+  - player_within: { x: 0, y: 0, z: 0, radius: 3, horizontal: true }
+invariants:
+  - deaths_at_most: 0

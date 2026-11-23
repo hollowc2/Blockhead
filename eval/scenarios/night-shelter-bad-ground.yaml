@@ -1,0 +1,33 @@
+id: night-shelter-bad-ground
+origin: "production cluster legacy:no safe ground to dig a night shelter in nearby (~234 failures)"
+description: >-
+  Night, far from home, on a 17x17 patch of sand six deep with gravel lanes
+  and two water pools: falling blocks and water everywhere a shelter would
+  be dug. Solid stone is under the sand. The bot carries cobblestone, as it
+  usually does; success is being enclosed on all sides and above.
+tags: [shelter, falling-blocks, water]
+llm: off
+budgets: { wall_seconds: 180, deaths: 0 }
+repeat: 5
+setup:
+  time: 14000
+  commands:
+    - fill ~-8 ~-6 ~-8 ~8 ~-1 ~8 minecraft:sand
+    - fill ~-8 ~-2 ~-1 ~8 ~-1 ~1 minecraft:gravel
+    - fill ~-1 ~-2 ~-8 ~1 ~-1 ~8 minecraft:gravel
+    - fill ~3 ~-2 ~3 ~6 ~-1 ~6 minecraft:water
+    - fill ~-6 ~-2 ~-6 ~-3 ~-1 ~-3 minecraft:water
+  home: { x: 0, y: 0, z: -90 }
+  bot:
+    spawn: { x: 0, y: 0, z: 0 }
+    inventory:
+      - { item: stone_pickaxe, count: 1 }
+      - { item: stone_shovel, count: 1 }
+      - { item: bread, count: 16 }
+      - { item: cobblestone, count: 24 }
+goal:
+  task: { type: night_shelter }
+success:
+  - sheltered: {}
+invariants:
+  - deaths_at_most: 0

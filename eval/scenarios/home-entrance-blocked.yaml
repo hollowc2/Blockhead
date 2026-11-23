@@ -1,0 +1,29 @@
+id: home-entrance-blocked
+origin: "production cluster legacy:could not reach home: failed (~474) and P1's path.entrance_blocked code"
+description: >-
+  Home is the inside of a closed 5x5 stone-brick hut whose doorway has been
+  bricked up. The bot may get in (arrive) or give up saying the entrance is
+  blocked; what it must not do is time out or fail without a reason. Note:
+  go_home accepts arrival within 2.75 blocks of home, so standing outside a
+  hut wall can already count; the 1.5-block radius here asks for the inside.
+tags: [homing, entrance]
+llm: off
+budgets: { wall_seconds: 240, deaths: 0 }
+repeat: 5
+setup:
+  commands:
+    - fill ~-2 ~0 ~-2 ~2 ~3 ~2 minecraft:stone_bricks hollow
+  home: { x: 0, y: 0, z: 0 }
+  bot:
+    spawn: { x: 0, y: 0, z: -20 }
+    inventory:
+      - { item: stone_pickaxe, count: 1 }
+      - { item: bread, count: 16 }
+goal:
+  task: { type: go_home }
+success:
+  - any_of:
+      - player_within: { x: 0, y: 0, z: 0, radius: 1.5 }
+      - final_reason_in: ["path.entrance_blocked"]
+invariants:
+  - deaths_at_most: 0

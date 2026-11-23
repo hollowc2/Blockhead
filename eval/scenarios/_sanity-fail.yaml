@@ -1,0 +1,28 @@
+id: _sanity-fail
+origin: "harness self-check: the bot is sealed in bedrock, so go_home must fail and say why with a path.* code"
+description: >-
+  The bot stands in a hollow bedrock box (floor and roof included) with
+  open ground and home 30 blocks away. Nothing can get out, so a pass means
+  the predicates are broken, and a timeout or an unexplained failure means
+  the reason codes are. (Sealing home instead does not work: go_home
+  accepts arrival within 2.75 blocks of the home coordinate, through a wall,
+  and re-resolves home Y to the top of whatever covers it.)
+tags: [self-check]
+llm: off
+budgets: { wall_seconds: 240, deaths: 0 }
+repeat: 5
+expect: fail
+expect_reason: "path."
+setup:
+  commands:
+    - fill ~-2 ~-1 ~-2 ~2 ~3 ~2 minecraft:bedrock hollow
+  home: { x: 0, y: 0, z: -30 }
+  bot:
+    spawn: { x: 0, y: 0, z: 0 }
+    inventory: [{ item: stone_pickaxe, count: 1 }, { item: bread, count: 8 }]
+goal:
+  task: { type: go_home }
+success:
+  - player_within: { x: 0, y: 0, z: -30, radius: 2 }
+invariants:
+  - deaths_at_most: 0
