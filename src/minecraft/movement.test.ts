@@ -6,7 +6,7 @@ import { Vec3 } from "vec3";
 import { WorldActionExecutor } from "../agent/world-actions.js";
 import { stopWorldPrimitives } from "../agent/world-actions.js";
 import { climbToward, creativeFlyToAndWait, digToolKind, thriftyPickaxe, hasRoof, nearestShore, stepOffPerch, swimToShore, followPlayer, dropAhead, raceTrip, stepOffPartialBlock, travelAndWait, unwedge, avoidStuckCell, stuckCellCost, travelHomeAndWait, walkToward, equipDigTool, setPickaxeFallback, SWIM_COST } from "./movement.js";
-import { openReachableDoor, configureMovements } from "./movement.js";
+import { openReachableDoor, configureMovements, walledOffFromHome } from "./movement.js";
 import prismarineBlock from "prismarine-block";
 import pathfinderPkg from "mineflayer-pathfinder";
 import { createRequire } from "node:module";
@@ -1170,4 +1170,96 @@ test("a trip walled in under cover retries once through the bot's own cobbleston
   assert.equal(fillDiggable.at(-1), true, "the retry may dig cobblestone");
   assert.equal(fillDiggable[0], false, "the first attempt may not");
   assert.equal(movements.blocksCantBreak.has(cobblestone), true, "cobblestone is protected again afterwards");
+});
+
+/**
+ * A sealed 5x5 stone-brick hut centred on 0,0: shell from `floorY` to
+ * `floorY + 4`, dirt under y=0 outside it. `loaded()` false reads as an
+ * unloaded column (null), like the first moments after a spawn.
+ */
+function sealedHutBot(floorY: number, start: Vec3, goto: (goal: any) => Promise<void>, loaded: () => boolean = () => true) {
+  const bot = {
+    registry: minecraftData("1.21.4"), game: { dimension: "overworld" }, collectBlock: {}, health: 20,
+    entity: { position: start, onGround: true },
+    blockAt: (at: Vec3) => {
+      if (!loaded()) return null;
+      const p = at.floored();
+      const inHut = Math.abs(p.x) <= 2 && Math.abs(p.z) <= 2 && p.y >= floorY && p.y <= floorY + 4;
+      const shell = inHut && (Math.abs(p.x) === 2 || Math.abs(p.z) === 2 || p.y === floorY || p.y === floorY + 4);
+      const name = shell ? "stone_bricks" : inHut ? "air" : p.y < 0 ? "dirt" : "air";
+      return { position: p, name, boundingBox: name === "air" ? "empty" : "block", hardness: name === "dirt" ? 0.5 : 1.5 };
+    },
+    inventory: { items: () => [] },
+    clearControlStates: () => {}, setControlState: () => {},
+    pathfinder: { setMovements: () => {}, stop: () => {}, setGoal: () => {}, goto },
+  } as any;
+  return bot;
+}
+
+test("the cell just outside a sealed hut's wall is not home, however close", async () => {
+  // Eval home-behind-wall: 2.55 blocks from the anchor, inside the 2.75
+  // radius and at floor height, go_home reported completed from outside.
+  const goals: any[] = [];
+  const bot = sealedHutBot(-1, new Vec3(0.5, 0, -2.5), async (goal) => {
+    goals.push(goal);
+    throw new Error("Timeout: Took to long to decide path to goal!");
+  });
+  const signal = new AbortController().signal;
+  const result = await new WorldActionExecutor().run("outside-hut-wall", signal, () =>
+    travelHomeAndWait(bot, { x: 0, y: 0, z: 0, dimension: "overworld" }, { signal, timeoutMs: 3000 }));
+  assert.equal(result.status, "failed");
+  assert.equal((result as { reason?: string }).reason, "path.entrance_blocked");
+  const targets = goals.flatMap((goal) => goal.goals ?? [goal]);
+  assert.ok(targets.length > 0 && targets.every((g: any) => Math.abs(g.x) <= 1 && Math.abs(g.z) <= 1),
+    `every approach demands an interior cell: ${JSON.stringify(targets.map((g: any) => [g.x, g.y, g.z]))}`);
+});
+
+test("a pocket dug under the hut floor is not home once the home column loads", async () => {
+  // Eval home-entrance-blocked: the column was unloaded when the trip began,
+  // the pathfinder tunnelled under the floor, and the stale 3-block height
+  // accepted the pocket. Here home Y is the floor block itself.
+  let loaded = false;
+  let trips = 0;
+  const bot = sealedHutBot(0, new Vec3(0.5, 0, -19.5), async () => {
+    trips += 1;
+    if (trips > 1) throw new Error("NoPath: No path to the goal!");
+    loaded = true;
+    bot.entity.position.set(0.5, -2, 0.5);
+  }, () => loaded);
+  const signal = new AbortController().signal;
+  const result = await new WorldActionExecutor().run("under-hut-floor", signal, () =>
+    travelHomeAndWait(bot, { x: 0, y: 0, z: 0, dimension: "overworld" }, { signal, timeoutMs: 3000 }));
+  assert.equal(result.status, "failed");
+  assert.equal((result as { reason?: string }).reason, "path.entrance_blocked");
+});
+
+test("a partial route that settles outside the hut wall reports the entrance, not no progress", async () => {
+  // The real pathfinder resolves an empty partial path as arrived: from
+  // beside the wall every leg "arrived" without moving.
+  let trips = 0;
+  const bot = sealedHutBot(-1, new Vec3(0.5, 0, -19.5), async () => {
+    trips += 1;
+    bot.entity.position.set(0.5, 0, -2.5);
+  });
+  const signal = new AbortController().signal;
+  const result = await new WorldActionExecutor().run("partial-outside-hut", signal, () =>
+    travelHomeAndWait(bot, { x: 0, y: 0, z: 0, dimension: "overworld" }, { signal, timeoutMs: 3000 }));
+  assert.equal(result.status, "failed");
+  assert.equal((result as { reason?: string }).reason, "path.entrance_blocked");
+  assert.equal(trips, 2, "one leg, then one no-dig try for an interior cell");
+});
+
+test("furniture or a door between the bot and the home column is not a wall", () => {
+  const blocks = new Map<string, string>([["0,64,1", "chest"], ["1,64,0", "oak_door"], ["1,65,0", "oak_door"]]);
+  const bot = {
+    blockAt: (at: Vec3) => {
+      const name = blocks.get(`${at.x},${at.y},${at.z}`) ?? "air";
+      return { position: at, name, boundingBox: name === "air" ? "empty" : "block" };
+    },
+  } as any;
+  const home = { x: 0, y: 64, z: 0 };
+  assert.equal(walledOffFromHome(bot, home, { x: 0.5, y: 64, z: 2.5 }), false, "a chest blocks only the feet ray");
+  assert.equal(walledOffFromHome(bot, home, { x: 2.5, y: 64, z: 0.5 }), false, "a closed door is the way in");
+  blocks.set("0,65,1", "chest");
+  assert.equal(walledOffFromHome(bot, home, { x: 0.5, y: 64, z: 2.5 }), true, "two high is a wall");
 });
