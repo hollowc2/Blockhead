@@ -1,0 +1,15 @@
+[Unit]
+Description=Write the Blockhead daily failure triage (previous UTC day)
+# Triage reads the scorecard's day; run after it when both fire together.
+After=blockhead-scorecard.service
+
+[Service]
+Type=oneshot
+Nice=19
+IOSchedulingClass=idle
+UMask=0077
+# Same layout as the scorecard: data/ and logs/ live in the shared checkout
+# (blockhead.service's working directory), the code in the runtime copy. The
+# live DB is read only through an online-backup snapshot in Maia's local /tmp.
+WorkingDirectory=/mnt/Repos/Games/Blockhead
+ExecStart=%h/.local/share/blockhead-runtime/node_modules/.bin/tsx %h/.local/share/blockhead-runtime/scripts/triage.ts --db data/blockhead.db --out data/triage --snapshot-dir /tmp --logs logs --scenarios %h/.local/share/blockhead-runtime/eval/scenarios

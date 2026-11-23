@@ -292,7 +292,7 @@ export function computeScorecard(sql: Database.Database, window: ScoreWindow, no
   const clusters = new Map<string, { cluster: ReasonCluster; types: Map<string, number> }>();
   for (const task of tasks) {
     if (task.status !== "failed" && task.status !== "blocked") continue;
-    const key = task.reason_code ?? `legacy:${legacyCluster(task.last_error)}`;
+    const key = failureKey(task);
     let entry = clusters.get(key);
     if (entry === undefined) {
       entry = { cluster: { key, count: 0, timeLostMs: 0, types: [], example: task.last_error }, types: new Map() };
@@ -425,6 +425,15 @@ function llmDecisions(sql: Database.Database, window: ScoreWindow): NonNullable<
     e.latencies.sort((a, b) => a - b);
     return { callType, calls: e.calls, failed: e.failed, reasons: e.reasons, p50Ms: quantile(e.latencies, 0.5), p90Ms: quantile(e.latencies, 0.9) };
   }).sort((a, b) => b.calls - a.calls);
+}
+
+/**
+ * The cluster a failed or blocked task belongs to: its closed-list reason
+ * code, or for rows written before reason codes its normalized `last_error`.
+ * Shared with triage so both reports name the same clusters.
+ */
+export function failureKey(task: { reason_code: string | null; last_error: string | null }): string {
+  return task.reason_code ?? `legacy:${legacyCluster(task.last_error)}`;
 }
 
 /** The previous UTC day relative to `at`: the default scorecard window. */
