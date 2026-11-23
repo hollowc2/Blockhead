@@ -1,0 +1,19 @@
+id: _sanity-pass
+origin: "harness self-check: the bot is already home, so go_home must succeed every time"
+description: If this fails, the harness (staging, seeding, predicates) is broken, not the bot.
+tags: [self-check]
+llm: off
+budgets: { wall_seconds: 90, deaths: 0 }
+repeat: 5
+expect: pass
+setup:
+  home: { x: 0, y: 0, z: 0 }
+  bot:
+    spawn: { x: 0, y: 0, z: 0 }
+    inventory: [{ item: bread, count: 8 }]
+goal:
+  task: { type: go_home }
+success:
+  - player_within: { x: 0, y: 0, z: 0, radius: 2 }
+invariants:
+  - deaths_at_most: 0

@@ -1,0 +1,25 @@
+id: home-from-perch
+origin: "regression for stepOffPerch (2554100 'step off a perch high above home'; known-issues 2026-10-06 'stranded on its own scaffold pillar')"
+description: >-
+  The bot stands on top of a 4-high dirt pillar 12 blocks from home, the
+  shape its own scaffolding leaves. It has to get down and walk home
+  without taking fall damage it cannot afford.
+tags: [homing, perch]
+llm: off
+budgets: { wall_seconds: 180, deaths: 0 }
+repeat: 5
+setup:
+  commands:
+    - fill ~0 ~0 ~12 ~0 ~3 ~12 minecraft:dirt
+  home: { x: 0, y: 0, z: 0 }
+  bot:
+    spawn: { x: 0, y: 4, z: 12 }
+    inventory:
+      - { item: stone_pickaxe, count: 1 }
+      - { item: bread, count: 16 }
+goal:
+  task: { type: go_home }
+success:
+  - player_within: { x: 0, y: 0, z: 0, radius: 3 }
+invariants:
+  - deaths_at_most: 0

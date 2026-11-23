@@ -8,3 +8,6 @@ node_modules
 node_modules.incomplete-*/
 node_modules.symlink-old-*
 backups/
+eval/.cache/
+eval/.scratch/
+eval/reports/

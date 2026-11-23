@@ -1,0 +1,34 @@
+id: reach-furnace
+origin: "production cluster legacy:could not reach the furnace (~86 failures)"
+description: >-
+  The furnace stands in the far corner of a walled 7x7 stone-brick base
+  whose only way in is a 1-wide doorway on the side facing the bot. The bot
+  carries raw iron and coal but no cobblestone, so it has to use this
+  furnace rather than craft one. Home is just outside the doorway: with
+  home under the base's roof, go_home resolves home Y to the roof top and
+  stalls at the door (path.no_progress) before the furnace is ever tried;
+  that homing case is its own problem, not this scenario's.
+tags: [smelting, reach, base]
+llm: off
+budgets: { wall_seconds: 240, deaths: 0 }
+repeat: 5
+setup:
+  commands:
+    - fill ~-3 ~0 ~-3 ~3 ~3 ~3 minecraft:stone_bricks hollow
+    - fill ~0 ~0 ~-3 ~0 ~1 ~-3 minecraft:air
+    - setblock ~2 ~0 ~2 minecraft:furnace
+  home: { x: 0, y: 0, z: -6 }
+  bot:
+    spawn: { x: 0, y: 0, z: -14 }
+    inventory:
+      - { item: raw_iron, count: 1 }
+      - { item: coal, count: 4 }
+      - { item: stone_pickaxe, count: 1 }
+      - { item: bread, count: 16 }
+goal:
+  task: { type: smelt_item, params: { item: iron_ingot, quantity: 1 } }
+success:
+  - inventory_has: { item: iron_ingot, min: 1 }
+invariants:
+  - deaths_at_most: 0
+  - block_is: { x: 2, y: 0, z: 2, block: furnace }
