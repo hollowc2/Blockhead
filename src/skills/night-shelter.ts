@@ -290,7 +290,7 @@ export class NightShelterRunner {
     const signal = this.signals?.signal;
     const hasPickaxe = TOOL_FAMILIES.pickaxe.some((name) => bot.inventory.items().some((item) => bareName(item.name) === name));
     const spot = findShelterSpot(cell, this.feet(), hasPickaxe);
-    if (spot === null) return this.fail(data, "RESOURCE_NOT_FOUND", "no safe ground to dig a night shelter in nearby");
+    if (spot === null) return { ...this.fail(data, "RESOURCE_NOT_FOUND", "no safe ground to dig a night shelter in nearby"), reason: "world.no_safe_ground" };
     data.spot = spot;
     this.opts.logger.info({ spot, hasPickaxe }, "night shelter: digging in");
 
