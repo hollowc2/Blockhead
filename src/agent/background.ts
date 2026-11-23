@@ -1467,7 +1467,6 @@ function goalStepLabel(type: string, args: Record<string, unknown>): string {
 /** Longest a failing background restore waits before trying again. */
 const MAX_RESTORE_COOLDOWN_MS = 30 * 60_000;
 
-/** Only the restore manager may expire these shared-repository records. */
 /**
  * Whether a settled task is news the director should hear about before its
  * interval is up. The manager's own background work (fallback ladder, night
@@ -1478,6 +1477,7 @@ function settleIsNews(task: Task): boolean {
   return task.source !== "background";
 }
 
+/** Only the restore manager may expire these shared-repository records. */
 function isRestoreFailureKey(action: string): boolean {
   return ["wood", "food", "fuel", "torches", "upgrade", "build", "light", "develop"].includes(action)
     || /^(resource|develop|rearm):/.test(action);
