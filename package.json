@@ -14,6 +14,7 @@
     "test": "tsx --test src/**/*.test.ts eval/*/*.test.ts tools/stream/*.test.mjs",
     "eval": "tsx eval/run.ts",
     "gate": "tsx scripts/gate.ts",
+    "matrix": "tsx eval/matrix.ts",
     "creative:smoke": "tsx scripts/creative-smoke.ts",
     "scorecard": "tsx scripts/scorecard.ts",
     "triage": "tsx scripts/triage.ts",

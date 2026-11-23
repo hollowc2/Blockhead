@@ -1,0 +1,26 @@
+id: plan-tool-then-home
+origin: "P6 planner benchmark (decomposition): one owner line asking for two things in order"
+description: >-
+  The bot stands 40 blocks from home carrying oak logs, with no crafting
+  table anywhere. The owner asks for a wooden axe and then to come home.
+  Passing needs both: an axe in the inventory and the bot back at home.
+  A single tool call does one of them.
+tags: [planner, decomposition, crafting, homing]
+llm: scripted:plan-tool-then-home
+llm_mode: planner
+budgets: { wall_seconds: 300, deaths: 0 }
+repeat: 5
+setup:
+  home: { x: 0, y: 0, z: 0 }
+  bot:
+    spawn: { x: 0, y: 0, z: 40 }
+    inventory:
+      - { item: oak_log, count: 4 }
+      - { item: bread, count: 16 }
+goal:
+  chat: "craft a wooden axe and then come back home"
+success:
+  - inventory_has: { item: wooden_axe, min: 1 }
+  - player_within: { x: 0, y: 0, z: 0, radius: 4, horizontal: true }
+invariants:
+  - deaths_at_most: 0

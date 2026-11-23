@@ -6,6 +6,7 @@ import type { AttemptResult, Domain, PredicateResult, SuiteSession } from "../ha
 import type { CoreScenario } from "../harness/spec.js";
 import { AgentProcess } from "./agent.js";
 import { startScriptedModel, type ScriptedModel } from "./scripted-model.js";
+import { chatSettled } from "./settle.js";
 import { evaluate, regionKey, unchangedRegions, type PredicateContext } from "./predicates.js";
 import { isErrorReply, parsePosition, parseScore, parseTest } from "./rcon.js";
 import { EvalServer, SERVER_PORT, SURFACE_Y } from "./server.js";
@@ -137,6 +138,7 @@ async function runAttempt(input: AttemptInput): Promise<AttemptResult> {
       owner: OWNER,
       home: { ...home, protectedSize: setup.home.protected_size },
       llmBaseUrl: core.llm === "off" ? null : core.llm === "live" ? (process.env.EVAL_LLM_URL ?? "http://127.0.0.1:8080") : model!.baseUrl,
+      llmMode: core.llm_mode,
     });
     const goal = scenario.goal;
     await agent.prepare("task" in goal ? {
@@ -164,9 +166,21 @@ async function runAttempt(input: AttemptInput): Promise<AttemptResult> {
     let budget: AttemptResult["budget"];
     let deaths = 0;
     let task: ReturnType<AgentProcess["goalTask"]> = null;
+    // Chat goals: the latest owner task alone does not say the attempt is
+    // over (a plan or a goal may still be working); see settle.ts.
+    let terminalKey: string | null = null;
+    let terminalAt = 0;
     for (;;) {
-      task = "task" in goal ? agent.goalTask() : agent.latestUserTask(chatSince);
-      if (task !== null && TERMINAL.has(task.status)) break;
+      if ("task" in goal) {
+        task = agent.goalTask();
+        if (task !== null && TERMINAL.has(task.status)) break;
+      } else {
+        const latest = agent.latestUserTask(chatSince);
+        task = latest;
+        const key = latest !== null && TERMINAL.has(latest.status) ? `${latest.id}:${latest.status}` : null;
+        if (key !== terminalKey) { terminalKey = key; terminalAt = Date.now(); }
+        if (chatSettled({ task: latest, goal: agent.latestGoal(chatSince), plan: agent.planState(chatSince), terminalForMs: key === null ? 0 : Date.now() - terminalAt })) break;
+      }
       deaths = parseScore(await command(`scoreboard players get ${PLAYER} ${DEATHS}`)) ?? 0;
       if (deaths > core.budgets.deaths) { budget = "deaths"; break; }
       if (Date.now() - goalStarted > budgetMs) { budget = "wall"; break; }
@@ -185,7 +199,9 @@ async function runAttempt(input: AttemptInput): Promise<AttemptResult> {
     for (const predicate of scenario.invariants) invariants.push(await evaluate(predicate, ctx));
     await agent.stop();
     const passed = success.every((p) => p.ok) && invariants.every((p) => p.ok) && deaths <= core.budgets.deaths;
+    const llm = core.llm === "off" ? undefined : agent.llmUsage();
     return {
+      ...(llm === undefined ? {} : { llm }),
       outcome: passed ? "pass" : budget !== undefined ? "budget_exhausted" : "fail",
       durationMs: Date.now() - goalStarted,
       deaths,

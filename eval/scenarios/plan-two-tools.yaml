@@ -1,0 +1,25 @@
+id: plan-two-tools
+origin: "P6 planner benchmark (decomposition): one owner line naming two items"
+description: >-
+  The bot carries enough oak logs for a crafting table, a wooden pickaxe
+  and a wooden sword. The owner asks for both tools in one line. Passing
+  needs both in the inventory; a single tool call crafts one.
+tags: [planner, decomposition, crafting]
+llm: scripted:plan-two-tools
+llm_mode: planner
+budgets: { wall_seconds: 240, deaths: 0 }
+repeat: 5
+setup:
+  home: { x: 0, y: 0, z: 0 }
+  bot:
+    spawn: { x: 0, y: 0, z: 0 }
+    inventory:
+      - { item: oak_log, count: 4 }
+      - { item: bread, count: 16 }
+goal:
+  chat: "craft me a wooden pickaxe and a wooden sword"
+success:
+  - inventory_has: { item: wooden_pickaxe, min: 1 }
+  - inventory_has: { item: wooden_sword, min: 1 }
+invariants:
+  - deaths_at_most: 0

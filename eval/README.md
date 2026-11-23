@@ -71,6 +71,7 @@ origin: "production cluster legacy:could not return home: failed (~1,559)"  # re
 description: what is being tested and why
 tags: [homing, water]
 llm: off                  # off | live (EVAL_LLM_URL, default 127.0.0.1:8080) | scripted:<fixture>
+llm_mode: rails           # rails (production) | planner (the model plans owner chat and recovers failed steps)
 budgets: { wall_seconds: 300, deaths: 0 }
 repeat: 5
 setup:
@@ -116,6 +117,39 @@ Predicates (all coordinates relative to the origin):
 acceptable outcome is "fails, and says why" (e.g. `home-entrance-blocked`).
 A success list made only of it is rejected.
 
+`origin` says where a scenario came from: a production cluster, a
+regression or a fix commit, or, for a capability test that no failure
+produced (the P6 planner scenarios), `benchmark`.
+
+## Chat goals, planner mode and the model matrix
+
+A `chat:` goal is said by an owner client once the agent is in. The attempt
+ends when what the line started is over (`eval/minecraft/settle.ts`): a plan
+the planner started has finished (`plan:<outcome>` span), or a goal the
+rails started (`start_goal`) has settled, or else the latest owner task has
+been terminal and unchanged for 3 s. With a model attached the agent runs as
+in production, director included; the attempt's `llm` usage counts only the
+decisions about the instruction (plan, recovery, owner, goal), never the
+director's.
+
+`llm_mode: planner` sets the agent's `llm.mode`: the model turns the line into
+ordered steps and picks a recovery when one fails (`src/agent/planner.ts`).
+Planner scenarios are tagged `planner` and default to a scripted oracle.
+
+Fixtures (`eval/fixtures/<name>.json`) are either `{responses: [...]}`, served
+in order to every call, or routed by the system prompt:
+`{routes: [{when: "<text in the system prompt>", responses: [...]}], fallback: "..."}`.
+Each route keeps its own position (the last reply repeats); unmatched calls,
+e.g. the director's, get `fallback`.
+
+`npm run matrix -- --models <a.gguf,b.gguf@20,...>` runs the planner-tagged
+scenarios once per model, each model in its own llama-server on
+`127.0.0.1:8090` (one at a time; `@n` sets GPU layers), plus two references:
+no model at all, and the scenarios' own scripted oracles. The first model also
+runs in rails mode. It writes `eval/reports/matrix-<stamp>.{json,md}` and
+applies the claim rule: "model-independent" needs at least three real models
+on one committed, valid run.
+
 ## Self-checks
 
 Scenarios whose id starts with `_` check the harness itself and run first.
@@ -144,7 +178,8 @@ Self-checks are not compared; an invalid suite on either side fails the diff.
 | `eval/harness/` | generic core: spec schema, domain interface, runner, report, regression rule (imports no domain) |
 | `eval/minecraft/` | the Minecraft domain: server lifecycle, RCON, staging, DB seeding, agent launcher, predicates |
 | `eval/scenarios/` | one YAML per scenario |
-| `eval/fixtures/` | scripted model responses for `llm: scripted:<name>` |
+| `eval/fixtures/` | scripted model responses for `llm: scripted:<name>` (planner oracles) |
+| `eval/matrix.ts` | the model matrix: one model server at a time, references, comparison and claim rule |
 | `eval/baselines/main.json` | the committed baseline for `--baseline` |
 
 ## Known limits

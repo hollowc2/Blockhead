@@ -28,6 +28,12 @@ export const CoreScenarioSchema = z.object({
   tags: z.array(z.string()).default([]),
   domain: z.string().default("minecraft"),
   llm: LlmModeSchema.default("off"),
+  /**
+   * How the agent uses its model (research sandbox P6): `rails` is the
+   * production single-decision path, `planner` lets the model plan owner
+   * instructions and recover failed steps.
+   */
+  llm_mode: z.enum(["rails", "planner"]).default("rails"),
   budgets: z.object({
     wall_seconds: z.number().positive().max(3600),
     deaths: z.number().int().nonnegative().default(0),

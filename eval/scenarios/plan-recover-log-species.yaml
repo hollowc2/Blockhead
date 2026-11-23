@@ -1,0 +1,31 @@
+id: plan-recover-log-species
+origin: "P6 planner benchmark (failure recovery): the owner names a preferred resource that is not there and an acceptable alternative"
+description: >-
+  Two oak trees and no birch anywhere. The owner asks for birch logs, oak
+  if there is no birch. The natural first plan (collect birch) fails with
+  target.not_found; passing needs a recovery that switches to oak, or a
+  first plan that reads the condition. Rails mode answers with one tool
+  call and no recovery.
+tags: [planner, recovery, wood]
+llm: scripted:plan-recover-log-species
+llm_mode: planner
+budgets: { wall_seconds: 300, deaths: 0 }
+repeat: 5
+setup:
+  commands:
+    - fill ~8 ~0 ~8 ~8 ~4 ~8 minecraft:oak_log
+    - fill ~6 ~3 ~6 ~10 ~5 ~10 minecraft:oak_leaves[persistent=true] keep
+    - fill ~-9 ~0 ~6 ~-9 ~4 ~6 minecraft:oak_log
+    - fill ~-11 ~3 ~4 ~-7 ~5 ~8 minecraft:oak_leaves[persistent=true] keep
+  home: { x: 0, y: 0, z: 0 }
+  bot:
+    spawn: { x: 0, y: 0, z: 0 }
+    inventory:
+      - { item: stone_axe, count: 1 }
+      - { item: bread, count: 16 }
+goal:
+  chat: "get me three birch logs, or oak logs if there is no birch around"
+success:
+  - inventory_has: { item: oak_log, min: 3 }
+invariants:
+  - deaths_at_most: 0

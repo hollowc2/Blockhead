@@ -4,7 +4,9 @@ import { decodePackets, encodePacket, isErrorReply, parseItemCount, parsePositio
 import { evaluate, regionKey, type PredicateContext } from "./predicates.js";
 import { parseMinecraftParts } from "./spec.js";
 import { AGENT_ENTRY, buildEvalConfig } from "./agent.js";
-import { readFileSync } from "node:fs";
+import { chatSettled } from "./settle.js";
+import { loadFixture, scriptedReply } from "./scripted-model.js";
+import { readdirSync, readFileSync } from "node:fs";
 import { loadScenarios, parseScenario } from "../harness/spec.js";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -158,6 +160,45 @@ test("the eval config validates and differs from production only where it must",
   assert.equal(parsed.watchdog?.max_failures, 3);
   assert.equal(parsed.server.world_key, "eval-1");
   assert.equal(parsed.llm?.base_url, "http://127.0.0.1:9");
+  assert.equal(parsed.llm?.mode, "rails", "rails unless a scenario asks for the planner");
+});
+
+test("planner scenarios set llm.mode; with a model the agent decides as in production", () => {
+  const launch = { root: "/repo", runDir: "/tmp/run", server: { host: "127.0.0.1", port: 25599, username: "CobbleBob", worldKey: "eval-1" }, owner: "EvalOwner", home: { x: 1000, y: -30, z: 0, protectedSize: 100 }, llmBaseUrl: "http://127.0.0.1:8090" };
+  const base = { server: { host: "maia", port: 25565, username: "CobbleBob", world_key: "live" }, home: { x: 22, y: 63, z: -40 } };
+  const planner = MinecraftConfigSchema.parse(buildEvalConfig({ ...launch, llmMode: "planner" }, base));
+  assert.equal(planner.llm?.mode, "planner");
+  assert.equal(planner.background?.llm_decisions, true, "goal steps and the director need it, as in production");
+});
+
+test("scripted oracles route replies by system prompt, keep their own position, and fall back for anything else", () => {
+  const fixture = { routes: [{ when: "planner", responses: ["plan-1"] }, { when: "plan just failed", responses: ["rec-1", "rec-2"] }], fallback: "wait" };
+  const served = new Map<string, number>();
+  assert.equal(scriptedReply(fixture, "You are CobbleBob's planner", served), "plan-1");
+  assert.equal(scriptedReply(fixture, "the director", served), "wait");
+  assert.equal(scriptedReply(fixture, "A step of the owner's plan just failed.", served), "rec-1");
+  assert.equal(scriptedReply(fixture, "A step of the owner's plan just failed.", served), "rec-2");
+  assert.equal(scriptedReply(fixture, "A step of the owner's plan just failed.", served), "rec-2", "the last reply repeats");
+  const legacy = new Map<string, number>();
+  assert.equal(scriptedReply({ responses: ["a", "b"] }, "anything", legacy), "a");
+  assert.equal(scriptedReply({ responses: ["a", "b"] }, "anything", legacy), "b");
+  assert.throws(() => scriptedReply({ routes: [{ when: "x", responses: ["y"] }] }, "z", new Map()), /no scripted response/);
+});
+
+test("every committed fixture loads", () => {
+  const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+  for (const name of readdirSync(join(root, "eval", "fixtures")).filter((file) => file.endsWith(".json"))) assert.doesNotThrow(() => loadFixture(root, name.replace(/\.json$/, "")), name);
+});
+
+test("a chat attempt waits for a started plan to finish, a goal to settle, or a quiet terminal owner task", () => {
+  const none = { started: false, finished: false };
+  assert.equal(chatSettled({ task: { status: "failed" }, goal: null, plan: { started: true, finished: false }, terminalForMs: 60_000 }), false, "mid-plan: the model is choosing a recovery");
+  assert.equal(chatSettled({ task: { status: "active" }, goal: null, plan: { started: true, finished: true }, terminalForMs: 0 }), true);
+  assert.equal(chatSettled({ task: null, goal: { status: "active" }, plan: none, terminalForMs: 0 }), false);
+  assert.equal(chatSettled({ task: null, goal: { status: "completed" }, plan: none, terminalForMs: 0 }), true);
+  assert.equal(chatSettled({ task: { status: "completed" }, goal: null, plan: none, terminalForMs: 1000 }), false, "a plan or follow-up may still appear");
+  assert.equal(chatSettled({ task: { status: "completed" }, goal: null, plan: none, terminalForMs: 3000 }), true);
+  assert.equal(chatSettled({ task: null, goal: null, plan: none, terminalForMs: 0 }), false);
 });
 
 test("every committed scenario passes the strict minecraft validation", () => {

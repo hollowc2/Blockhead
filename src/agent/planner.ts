@@ -150,6 +150,8 @@ export class Planner {
     };
     this.plan = plan;
     logger.info({ planId: plan.id, steps: plan.steps.map(stepLabel) }, "plan started");
+    // Marks a plan in flight for observers (evals wait for its `plan:<outcome>`).
+    try { activeTracer()?.start("step", "plan:started", null, { planId: plan.id, steps: plan.steps.length }).end("ok"); } catch { /* observation only */ }
     session.say(decision.reply ?? `Plan: ${plan.steps.map(stepLabel).join(", then ")}.`);
     this.dispatch(plan);
     return true;
