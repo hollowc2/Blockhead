@@ -1663,19 +1663,59 @@ function homeStandingY(bot: Bot, home: HomeLocation, skyY: number | null): numbe
   // or any height when it is built) plus server-observed standing space can
   // establish the interior floor. The base's roof is five blocks up.
   if (skyY !== null && skyY >= y && (skyY - y <= 4 || builtRoofOver(bot, home, y, skyY))) {
-    for (let dx = -2; dx <= 2; dx++) for (let dz = -2; dz <= 2; dz++) {
-      const feet = new Vec3(Math.floor(home.x) + dx, y, Math.floor(home.z) + dz);
-      const floor = bot.blockAt(feet.offset(0, -1, 0));
-      const lower = bot.blockAt(feet);
-      const upper = bot.blockAt(feet.offset(0, 1, 0));
-      if (floor?.boundingBox === "block" && lower?.boundingBox === "empty" && upper?.boundingBox === "empty"
-        && !/water|lava/.test(lower.name) && !/water|lava/.test(upper.name)) return y;
+    // The stored Y may be the floor block itself rather than the cell above
+    // it: then the interior is one up. Falling through to the sky surface
+    // put "home" on the roof and the bot climbed onto it (eval scenario
+    // home-entrance-blocked).
+    for (const level of [y, y + 1]) {
+      for (let dx = -2; dx <= 2; dx++) for (let dz = -2; dz <= 2; dz++) {
+        const feet = new Vec3(Math.floor(home.x) + dx, level, Math.floor(home.z) + dz);
+        const floor = bot.blockAt(feet.offset(0, -1, 0));
+        const lower = bot.blockAt(feet);
+        const upper = bot.blockAt(feet.offset(0, 1, 0));
+        if (floor?.boundingBox === "block" && lower?.boundingBox === "empty" && upper?.boundingBox === "empty"
+          && !/water|lava/.test(lower.name) && !/water|lava/.test(upper.name)) return level;
+      }
     }
   }
   return skyY ?? surfaceStandingY(bot, home.x, home.z, y);
 }
 
-/** Real standing cells at home, excluding containers, walls, caves and liquids. */
+/** Closed doors and gates are the way in, not a wall. */
+const HOME_PASSAGE = /_door$|_fence_gate$/;
+
+/**
+ * True when solid blocks stand between `from` and the home column at both
+ * feet and head height: the bot is on the other side of a wall. Distance and
+ * height alone accepted the cell just outside a sealed hut as home (2.55
+ * blocks from the anchor, inside the 2.75 arrival radius), and go_home
+ * reported completed from outside its own wall. Unloaded cells do not count
+ * as walls, so an unknown column never blocks an arrival.
+ */
+export function walledOffFromHome(bot: Bot, home: Location, from: Location): boolean {
+  if (typeof bot.blockAt !== "function") return false;
+  const hx = Math.floor(home.x), hz = Math.floor(home.z);
+  const fx = Math.floor(from.x), fz = Math.floor(from.z);
+  if (fx === hx && fz === hz) return false;
+  const tx = hx + 0.5, tz = hz + 0.5;
+  const steps = Math.max(1, Math.ceil(Math.hypot(tx - from.x, tz - from.z) / 0.1));
+  const blockedAt = (y: number): boolean => {
+    for (let i = 1; i < steps; i++) {
+      const x = Math.floor(from.x + (tx - from.x) * i / steps), z = Math.floor(from.z + (tz - from.z) * i / steps);
+      if ((x === fx && z === fz) || (x === hx && z === hz)) continue;
+      const block = bot.blockAt(new Vec3(x, y, z));
+      if (block !== null && block.boundingBox === "block" && !HOME_PASSAGE.test(block.name)) return true;
+    }
+    return false;
+  };
+  const feetY = Math.floor(from.y);
+  return blockedAt(feetY) && blockedAt(feetY + 1);
+}
+
+/**
+ * Real standing cells at home, excluding containers, walls, caves and
+ * liquids, and cells walled off from the home column (outside the house).
+ */
 export function homeApproachCells(bot: Bot, home: HomeLocation, standingY: number, range: number): Vec3[] {
   if (typeof bot.blockAt !== "function") return [];
   const open = (block: ReturnType<Bot["blockAt"]>): boolean => block !== null && block.boundingBox === "empty" && !/water|lava|fire/.test(block.name);
@@ -1688,7 +1728,8 @@ export function homeApproachCells(bot: Bot, home: HomeLocation, standingY: numbe
       const feet = new Vec3(x,y,z);
       const floor = bot.blockAt(feet.offset(0,-1,0));
       if (floor?.boundingBox !== "block" || /water|lava|magma|campfire|_leaves$|_log$/.test(floor.name)) continue;
-      if (open(bot.blockAt(feet)) && open(bot.blockAt(feet.offset(0,1,0)))) cells.push(feet);
+      if (open(bot.blockAt(feet)) && open(bot.blockAt(feet.offset(0,1,0)))
+        && !walledOffFromHome(bot, home, { x: x + 0.5, y, z: z + 0.5 })) cells.push(feet);
     }
   }
   return cells;
@@ -1904,8 +1945,20 @@ async function travelHomeAndWaitImpl(bot: Bot, home: HomeLocation, options: Trav
   // can mean standing in the cellar, unable to reach the chests or bed.
   const atHomeHeight = (y: number): boolean => Math.abs(y - homeSurfaceY)
     <= (skyHomeY !== null && skyHomeY - homeSurfaceY >= 2 ? 1.25 : 3);
-  const verticallyAtHome = atHomeHeight(p.y);
-  if (initialDistance <= arrivalRange && verticallyAtHome) {
+  // Resolved only at leg starts, a column still unloaded when the trip began
+  // kept the stored Y and the loose 3-block height for the whole trip: a
+  // pocket the pathfinder dug two blocks under the hut floor counted as home.
+  const refreshHomeColumn = (): void => {
+    if (skyHomeY !== null) return;
+    skyHomeY = skySurfaceY(bot, home.x, home.z);
+    if (skyHomeY !== null) homeSurfaceY = homeStandingY(bot, home, skyHomeY);
+  };
+  // The one arrival test for every exit: near the column, at the floor's
+  // height, and on the home side of its walls.
+  const atHome = (at: Vec3 | undefined, slack = 0): boolean => at !== undefined
+    && Math.hypot(at.x - home.x, at.z - home.z) <= arrivalRange + slack
+    && atHomeHeight(at.y) && !walledOffFromHome(bot, home, at);
+  if (atHome(p)) {
     logger.info({
       position: p,
       configuredHome: home,
@@ -1930,7 +1983,7 @@ async function travelHomeAndWaitImpl(bot: Bot, home: HomeLocation, options: Trav
   let noProgressLegs = 0;
   let perchRescues = 0;
   let doorsOpened = 0;
-  while (distance > arrivalRange || !atHomeHeight(bot.entity?.position.y ?? homeSurfaceY)) {
+  while (!atHome(bot.entity?.position)) {
     if (signal.aborted || options.shouldAbort?.() === true) return { status: "aborted" };
     const current = bot.entity;
     if (!current) return { status: "not_ready" };
@@ -1972,8 +2025,10 @@ async function travelHomeAndWaitImpl(bot: Bot, home: HomeLocation, options: Trav
     // from a pocket two blocks under the home cell: the pathfinder answers
     // "arrived" without moving, the height check fails, and the no-progress
     // exit repeats forever (2026-11-08: starving at y=48 under a y=50 home).
-    // From the wrong height the final leg must demand the cell itself.
-    const interiorCells = finalLeg && skyHomeY !== null && skyHomeY - homeSurfaceY >= 2
+    // From the wrong height the final leg must demand the cell itself, and
+    // from the wrong side of a wall a cell on the home side of it.
+    const interiorCells = finalLeg && skyHomeY !== null
+      && (skyHomeY - homeSurfaceY >= 2 || (verticalOnly && walledOffFromHome(bot, home, current.position)))
       ? homeApproachCells(bot, home, homeSurfaceY, arrivalRange).filter(cell => atHomeHeight(cell.y)) : [];
     const routeGoal = interiorCells.length > 0
       ? new goals.GoalCompositeAny(interiorCells.map(cell => new goals.GoalNear(cell.x, cell.y, cell.z, 0)))
@@ -1981,7 +2036,17 @@ async function travelHomeAndWaitImpl(bot: Bot, home: HomeLocation, options: Trav
     const trip = bot.pathfinder
       .goto(routeGoal)
       .then(() => ({ status: "arrived" } as const), (err: unknown) => pathfinderFailure(err));
-    const result = await raceTrip(bot, trip, { ...options, timeoutMs: legTimeout, signal });
+    let result = await raceTrip(bot, trip, { ...options, timeoutMs: legTimeout, signal });
+    refreshHomeColumn();
+    // A partial route settles as arrived at the closest cell it can reach.
+    // Beside home on the wrong side of its wall that is a failed approach,
+    // not progress: it looped through no-progress legs and perch rescues and
+    // failed path.no_progress instead of trying the entrance.
+    const settledAt = bot.entity?.position;
+    if (result.status === "arrived" && settledAt !== undefined && !atHome(settledAt)
+      && Math.hypot(settledAt.x - home.x, settledAt.z - home.z) <= arrivalRange && atHomeHeight(settledAt.y)) {
+      result = { status: "failed", error: "route ended beside home on the outside of its wall", reason: "path.entrance_blocked" };
+    }
     if (result.status === "timed_out" && Date.now() < deadline && (!finalLeg || movedSince(bot, legStart, 2)) && !trappedBelow(bot, home, legStart)) {
       // Slow is not stuck: digging a staircase with a wooden pickaxe easily
       // outlasts one leg budget. Keep going while the bot is still moving.
@@ -2015,9 +2080,7 @@ async function travelHomeAndWaitImpl(bot: Bot, home: HomeLocation, options: Trav
             return raceTrip(bot, trip, { ...options, timeoutMs: Math.max(1, Math.min(10_000, deadline - Date.now())), signal });
           }));
           if (signal.aborted || options.shouldAbort?.() === true) return { status: "aborted" };
-          const arrived = bot.entity?.position;
-          if (approach.status === "arrived" && arrived !== undefined
-            && Math.hypot(arrived.x-home.x, arrived.z-home.z) <= arrivalRange && atHomeHeight(arrived.y)) return approach;
+          if (approach.status === "arrived" && atHome(bot.entity?.position)) return approach;
         }
         // A blind walker here tunnels under the house or tries to dig its
         // walls. Preserve the structure and report the actual access blocker.
@@ -2050,7 +2113,13 @@ async function travelHomeAndWaitImpl(bot: Bot, home: HomeLocation, options: Trav
         signal,
         allowDig: options.allowDig,
       });
-      if (fallback.arrived) return { status: "arrived" };
+      // Its range is wider than home's and blind to walls: near is not home,
+      // so take another leg from here (inside the entrance window now).
+      if (fallback.arrived) {
+        if (atHome(bot.entity?.position)) return { status: "arrived" };
+        distance = Math.hypot((bot.entity?.position.x ?? home.x) - home.x, (bot.entity?.position.z ?? home.z) - home.z);
+        continue;
+      }
       return result;
     }
     const after = bot.entity;
@@ -2059,7 +2128,7 @@ async function travelHomeAndWaitImpl(bot: Bot, home: HomeLocation, options: Trav
     const previousY = current.position.y;
     distance = Math.hypot(after.position.x - home.x, after.position.z - home.z);
     const verticalDistance = Math.abs(after.position.y - homeSurfaceY);
-    if (distance <= arrivalRange && atHomeHeight(after.position.y)) return { status: "arrived" };
+    if (atHome(after.position)) return { status: "arrived" };
     // GoalNear may resolve successfully at its own geometric boundary while
     // floating-point position leaves us a hair outside that same boundary.
     // Never turn that into a hot loop of immediately-successful route legs.
@@ -2084,7 +2153,7 @@ async function travelHomeAndWaitImpl(bot: Bot, home: HomeLocation, options: Trav
         verticalDistance: Number(verticalDistance.toFixed(3)),
         arrivalRange,
       }, "home route made no progress");
-      return distance <= arrivalRange + 0.01 && atHomeHeight(after.position.y)
+      return atHome(after.position, 0.01)
         ? { status: "arrived" }
         : { status: "failed", error: `home route made no progress at horizontal distance ${distance.toFixed(2)}`, reason: noProgressReason(bot) };
     }

@@ -300,7 +300,9 @@ export class BackgroundManager {
     maintainExpiredBlocks?.call(scheduler);
 
     // --- deterministic gates: only act from spawned, post-bootstrap idle. ---
-    if (bot.entity === null) return;
+    // Before login mineflayer's `bot.entity` is undefined, not null: a tick
+    // there claimed the queued task, which failed `not_ready` before spawn.
+    if (bot.entity == null) return;
     if (isCreativeMode(bot)) {
       // A survival task may have been rehydrated before the mode update was
       // observed. Creative mode makes those tasks both unnecessary and
