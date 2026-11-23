@@ -176,6 +176,14 @@ async function main(): Promise<number> {
   } else {
     const suite = await run("npx", evalArgs([], values.repeat), candidate.dir, env, "[suite]");
     const report = readReport(suite.output);
+    if (report !== null) {
+      // The candidate worktree is removed afterwards; keep its suite report,
+      // which is the new baseline if the owner merges the branch.
+      const kept = join(ROOT, "eval", "reports", `suite-${branch.replace(/[^A-Za-z0-9._-]/g, "-")}-${branchSha.slice(0, 8)}.json`);
+      mkdirSync(dirname(kept), { recursive: true });
+      writeFileSync(kept, `${JSON.stringify(report, null, 2)}\n`);
+      console.log(`gate: candidate suite report kept at ${kept}`);
+    }
     const baselinePath = join(candidate.dir, "eval", "baselines", "main.json");
     if (report === null || !existsSync(baselinePath)) {
       steps.push({ name: "suite", status: "fail", detail: report === null ? `no report (exit ${suite.code}): ${suite.output.trim().split("\n").at(-1) ?? ""}` : "no committed baseline" });

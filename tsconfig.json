@@ -13,5 +13,5 @@
     "noEmit": true,
     "types": ["node"]
   },
-  "include": ["src", "eval"]
+  "include": ["src", "eval", "scripts/scorecard.ts", "scripts/triage.ts", "scripts/gate.ts"]
 }
