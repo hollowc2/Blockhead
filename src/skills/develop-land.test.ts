@@ -384,3 +384,26 @@ test("a field that cannot be levelled names the blocker's reason, not scheduler.
   assert.deepEqual(levelFailureReason("planned ground cuts not verified"), {});
   assert.deepEqual(levelFailureReason(undefined), {});
 });
+
+test("a plot with a protected block in its footprint is no building site", async () => {
+  // 2026-11-24 (Maia): windmill sites 16,8 ("protected torch") and -24,-8
+  // ("protected cobblestone") were picked again and again; each run cut 0,
+  // filled 0 and failed "building pad not verified level" (13 and 28 times).
+  const { nextDevelopment, siteLevelPlan } = await import("./develop-land.js");
+  const outer = developmentPlots().slice(3);
+  for (const fixture of ["cobblestone", "torch"]) {
+    const land = developed(0);
+    const x = outer[0]!.dx + 2; const z = outer[0]!.dz - 3;
+    land[`${x},64,${z}`] = { name: fixture };
+    assert.deepEqual(siteLevelPlan(HOME, outer[0]!, 63, world(land)).blockers, [`protected ${fixture} at ${x},64,${z}`]);
+    const next = nextDevelopment(HOME, world(land), new Set(), { buildBusy: false, buildings: 0 });
+    assert.ok(next?.kind === "building", fixture);
+    assert.deepEqual(next.survey.offset, outer[1], `${fixture}: the next flat plot is the site`);
+  }
+  // The footprint is what counts: the same block just outside it is no bar.
+  const beside = developed(0);
+  beside[`${outer[0]!.dx + 4},64,${outer[0]!.dz}`] = { name: "cobblestone" };
+  const next = nextDevelopment(HOME, world(beside), new Set(), { buildBusy: false, buildings: 0 });
+  assert.ok(next?.kind === "building");
+  assert.deepEqual(next.survey.offset, outer[0]);
+});
