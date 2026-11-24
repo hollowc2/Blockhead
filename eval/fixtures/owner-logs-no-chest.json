@@ -1,0 +1,11 @@
+{
+  "routes": [
+    {
+      "when": "a calm, minimal Minecraft companion",
+      "responses": [
+        "{\"decision\": {\"type\": \"tool\", \"tool\": \"collect_resource\", \"arguments\": {\"resource\": \"oak_log\", \"quantity\": 3}}, \"rationale\": \"Gather the logs the owner asked for.\"}"
+      ]
+    }
+  ],
+  "fallback": "{\"task\": {\"type\": \"wait\"}, \"rationale\": \"The owner's request comes first.\"}"
+}
