@@ -1,0 +1,37 @@
+id: field-level-protected-column
+origin: "production cluster scheduler.not_ready on develop_land (2026-11-23, Maia): 'could not fully level the field at 0,24: protected cobblestone at 20,64,-16', also 48,24 (coal_ore, attempt 9) and 24,-24; every run cut 0 and filled 0, failed, and the plot came back"
+description: >-
+  A planted field next to home is level except for one corner column, which
+  stands two blocks proud with cobblestone (the bot's own old fill) under
+  its grass. Levelling may not cut cobblestone, so the only uneven column
+  is one the bot must leave alone. One develop_land run should not spend
+  itself failing on that field; it should do real work elsewhere, here
+  the next home field.
+tags: [develop, fields, levelling]
+llm: off
+budgets: { wall_seconds: 300, deaths: 0 }
+repeat: 5
+setup:
+  commands:
+    - fill ~6 ~-1 ~-2 ~10 ~-1 ~2 minecraft:farmland
+    - setblock ~10 ~0 ~2 minecraft:cobblestone
+    - setblock ~10 ~1 ~2 minecraft:grass_block
+  home: { x: 0, y: 0, z: 0 }
+  bot:
+    spawn: { x: 0, y: 0, z: 0 }
+    inventory:
+      - { item: stone_hoe, count: 1 }
+      - { item: stone_axe, count: 1 }
+      - { item: stone_pickaxe, count: 1 }
+      - { item: wheat_seeds, count: 32 }
+      - { item: dirt, count: 32 }
+      - { item: bread, count: 16 }
+goal:
+  task: { type: develop_land, source: user }
+success:
+  - any_of:
+      - blocks_count: { from: { x: -10, y: -1, z: -2 }, to: { x: -6, y: -1, z: 2 }, block: farmland, min: 4 }
+      - blocks_count: { from: { x: -2, y: -1, z: -10 }, to: { x: 2, y: -1, z: -6 }, block: farmland, min: 4 }
+invariants:
+  - deaths_at_most: 0
+  - block_is: { x: 10, y: 0, z: 2, block: cobblestone }
