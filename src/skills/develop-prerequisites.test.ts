@@ -248,6 +248,32 @@ test("cleanup backoff ignores incidental leaf and crop churn but releases on tru
   } finally { h.db.close(); }
 });
 
+test("a sapling hunt that finds none defers the tree farm without failing the task", async () => {
+  // 2026-11-23 (Maia): "tree farm at 0,16 deferred: no_saplings" was a
+  // failed develop_land task (scheduler.not_ready) twice in an hour.
+  const { WorldActionExecutor } = await import("../agent/world-actions.js");
+  const h = harness();
+  try {
+    h.opts.actions!.home = async () => ({ status: "already_there" });
+    const runner = new DevelopLandRunner(h.opts);
+    (runner as any).next = () => ({ kind: "plant_trees", survey: { offset: { dx: 8, dz: 0 } }, farm });
+    const result = await new WorldActionExecutor().run("tree-farm-no-saplings", new AbortController().signal, () => runner.run());
+    assert.equal(result.ok, true);
+    assert.equal(result.status, "completed");
+    assert.match(result.message ?? "", /No saplings/);
+    assert.equal(result.data?.trees, 0);
+    assert.ok(h.runner().deferredPlots().has("8,0"), "the plot still waits for saplings");
+    // Other planting blockers stay failures.
+    h.items.push({ name: "birch_sapling", count: 1 });
+    h.opts.actions!.travel = async () => ({ status: "timed_out" });
+    const unreachable = new DevelopLandRunner(h.opts);
+    (unreachable as any).next = () => ({ kind: "plant_trees", survey: { offset: { dx: 16, dz: 0 } }, farm });
+    const failed = await new WorldActionExecutor().run("tree-farm-unreachable", new AbortController().signal, () => unreachable.run());
+    assert.equal(failed.ok, false);
+    assert.equal(failed.errorCode, "PATH_UNREACHABLE");
+  } finally { h.db.close(); }
+});
+
 test("planned plot disappearing after the home approach cannot mutate another plot under its identity", async () => {
   const { WorldActionExecutor } = await import("../agent/world-actions.js");
   const h = harness();

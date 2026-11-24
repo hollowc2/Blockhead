@@ -353,3 +353,34 @@ test("recorded October18 failing plots have fill-only modal plans, not a fractio
     assert.equal(plan.blockers.length, index === 0 ? 2 : 0, "the two cobblestone columns are preserved");
   });
 });
+
+test("a field uneven only in a column it may not cut is not levelling work", async () => {
+  // 2026-11-23 (Maia): 0,24, 48,24 and 24,-24 were picked as level_field
+  // again and again; each run cut 0, filled 0 and failed on "protected
+  // cobblestone"/"protected coal_ore" under the one proud column.
+  const { nextDevelopment, fieldLevelPlan, hasLevelWork } = await import("./develop-land.js");
+  const land = developed(0);
+  land["-10,64,-2"] = { name: "cobblestone" };
+  land["-10,65,-2"] = { name: "grass_block" };
+  const survey = surveyPlot(HOME, { dx: -8, dz: 0 }, world(land));
+  assert.equal(survey.maxGround - survey.minGround, 2, "the proud column still reads as uneven ground");
+  const plan = fieldLevelPlan(HOME, { dx: -8, dz: 0 }, 63, world(land));
+  assert.deepEqual(plan.blockers, ["protected cobblestone at -10,64,-2"]);
+  assert.equal(hasLevelWork(plan), false);
+  assert.notEqual(nextDevelopment(HOME, world(land))?.kind, "level_field");
+  // A column it can cut makes the same field levelling work again.
+  land["-9,64,0"] = { name: "dirt" };
+  assert.equal(hasLevelWork(fieldLevelPlan(HOME, { dx: -8, dz: 0 }, 63, world(land))), true);
+  const next = nextDevelopment(HOME, world(land));
+  assert.equal(next?.kind, "level_field");
+  assert.deepEqual(next?.survey.offset, { dx: -8, dz: 0 });
+});
+
+test("a field that cannot be levelled names the blocker's reason, not scheduler.not_ready", async () => {
+  const { levelFailureReason } = await import("./develop-land.js");
+  assert.deepEqual(levelFailureReason("protected coal_ore at 72,71,-15"), { reason: "target.protected" });
+  assert.deepEqual(levelFailureReason("missing fill material: dirt required at 1,63,0"), { reason: "resource.insufficient" });
+  assert.deepEqual(levelFailureReason("fill refused at 1,63,0: Error: x"), { reason: "world.placement_failed" });
+  assert.deepEqual(levelFailureReason("planned ground cuts not verified"), {});
+  assert.deepEqual(levelFailureReason(undefined), {});
+});
