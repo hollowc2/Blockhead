@@ -15,6 +15,7 @@ import type { BuildingDesign } from "../building/schema.js";
 import type { BackgroundFailuresRepository } from "../memory/background-failures.js";
 import { VILLAGE_ORDER, VILLAGE_SITE, villageDesign, type VillageBuilding } from "../building/village.js";
 import { withTravel } from "./reasons.js";
+import type { ReasonCode } from "../trace/reasons.js";
 
 /**
  * Land development for idle time: the owner asked for a bot that keeps
@@ -289,7 +290,8 @@ export function nextDevelopment(
       const leftovers = surveyPlot(home, offset, lookup, 4).leftoverLogs.filter((log) =>
         !touchesReserved(log.x, log.z, 0, blocked) && !touchesCraftedBlock({ blockAt: (at: Vec3) => lookup(at.x, at.y, at.z) }, new Vec3(log.x, log.y, log.z)));
       if (leftovers.some(log => state.canTidyLog?.(log) ?? true) && !state.tidySkip?.has(`${offset.dx},${offset.dz}`)) tidy.push({ ...field, leftoverLogs: leftovers });
-      if (!touchesReserved(cx, cz, PLOT_HALF, blocked) && field.maxGround > field.minGround && field.maxGround - field.minGround <= FIELD_MAX_STEP && !state.levelSkip?.has(`${offset.dx},${offset.dz}`)) uneven.push(field);
+      if (!touchesReserved(cx, cz, PLOT_HALF, blocked) && field.maxGround > field.minGround && field.maxGround - field.minGround <= FIELD_MAX_STEP && !state.levelSkip?.has(`${offset.dx},${offset.dz}`)
+        && hasLevelWork(fieldLevelPlan(home, offset, modalGround(field), lookup))) uneven.push(field);
       return;
     }
     if (touchesReserved(cx, cz, PLOT_HALF, blocked)) return;
@@ -385,6 +387,25 @@ export function levelPlan(origin: { x: number; z: number }, padY: number, size: 
   cut.sort((a, b) => b.y - a.y);
   fill.sort((a, b) => a.y - b.y);
   return { cut, fill, blockers };
+}
+
+/**
+ * The levelling a field plot still needs at `padY`: `levelPlan` over the
+ * plot's 5x5. Columns it may not touch (protected blocks, unloaded) are left
+ * out of `cut`/`fill` and named in `blockers`.
+ */
+export function fieldLevelPlan(home: { x: number; z: number }, offset: PlotOffset, padY: number, lookup: FarmLookup): ReturnType<typeof levelPlan> {
+  return levelPlan({ x: Math.floor(home.x) + offset.dx - PLOT_HALF, z: Math.floor(home.z) + offset.dz - PLOT_HALF }, padY, PLOT_HALF * 2 + 1, lookup);
+}
+
+/**
+ * True when levelling would change something: some column to cut or fill.
+ * A plot uneven only in columns it may not touch is as level as it gets;
+ * picking it again cut 0, filled 0 and failed every run (0,24, 48,24 and
+ * 24,-24, 2026-11-23).
+ */
+export function hasLevelWork(plan: { cut: readonly unknown[]; fill: readonly unknown[] }): boolean {
+  return plan.cut.length > 0 || plan.fill.length > 0;
 }
 
 /** Natural ground the levelling may cut away. */
@@ -794,6 +815,7 @@ export class DevelopLandRunner {
       this.opts.logger.info({ plot: survey.offset, planted: data.trees }, "develop: tree farm planted");
       if (data.trees === 0) {
         this.defer(survey.offset, result.blocker ?? "no planting progress");
+        if (result.blocker === "no_saplings") return saplingWait(survey.offset, data);
         return { ok: false, status: "failed", errorCode: result.blocker === "path_unreachable" ? "PATH_UNREACHABLE" : "NOT_READY", message: `tree farm at ${survey.offset.dx},${survey.offset.dz} deferred: ${result.blocker}`, retryable: true, data };
       }
       return { ok: true, status: "completed", message: `Planted ${data.trees} saplings in the tree farm at ${survey.offset.dx},${survey.offset.dz}.`, data };
@@ -845,6 +867,7 @@ export class DevelopLandRunner {
       this.opts.logger.info({ plot: survey.offset, planted: data.trees }, "develop: tree farm planted");
       if (data.trees === 0) {
         this.defer(survey.offset, result.blocker ?? "no planting progress");
+        if (result.blocker === "no_saplings") return saplingWait(survey.offset, data);
         return { ok: false, status: "failed", errorCode: "NOT_READY", message: `tree farm reserved but planting deferred: ${result.blocker}`, retryable: true, data };
       }
       return { ok: true, status: "completed", message: `Set the plot at ${survey.offset.dx},${survey.offset.dz} aside for trees and planted ${data.trees} saplings.`, data };
@@ -859,10 +882,13 @@ export class DevelopLandRunner {
     data.filled = level.filled;
     data.blocker = level.blocker;
     const after = surveyPlot(home, survey.offset, botLookup(bot));
-    const complete = after.groundColumns >= survey.groundColumns && after.minGround === padY && after.maxGround === padY;
+    // Level means nothing left to cut or fill: columns it may not touch
+    // (protected blocks) stay as they are and do not fail the field.
+    const remaining = fieldLevelPlan(home, survey.offset, padY, botLookup(bot));
+    const complete = after.groundColumns >= survey.groundColumns && (after.minGround === padY && after.maxGround === padY || !hasLevelWork(remaining));
     if (!complete) this.defer(survey.offset, level.blocker ?? "field not verified level", level.cut === 0 && level.filled === 0 && data.cleared === 0);
     this.opts.logger.info({ plot: survey.offset, padY, ...level, complete, ground: after.groundColumns, minGround: after.minGround, maxGround: after.maxGround }, "develop: field levelled");
-    if (!complete) return { ok: false, status: "failed", errorCode: "NOT_READY", message: `could not fully level the field at ${survey.offset.dx},${survey.offset.dz}: ${level.blocker ?? "ground heights still differ"}`, retryable: true, data };
+    if (!complete) return { ok: false, status: "failed", errorCode: "NOT_READY", message: `could not fully level the field at ${survey.offset.dx},${survey.offset.dz}: ${level.blocker ?? "ground heights still differ"}`, retryable: true, data, ...levelFailureReason(level.blocker) };
 
     // A hoe is made from carried wood; fetch some first when there is none.
     if (this.opts.fetchWood !== undefined && hoeWoodShort({ hoe: holdsHoe(bot), planks: countPlanks(bot), logs: countLogs(bot), sticks: countSticks(bot) })) {
@@ -884,4 +910,23 @@ export class DevelopLandRunner {
     // A plot short of seeds is finished on the next run.
     return { ok: true, status: "completed", message: `Developed a field at ${survey.offset.dx},${survey.offset.dz}: cleared ${data.cleared}, planted ${farm.planted}.`, data };
   }
+}
+
+/**
+ * The tree farm waits for saplings: the hunt (chest, drops, leaves) found
+ * none. That is a deferral, not a failed task: the plot and the hunt are
+ * both on cooldown and come back when saplings turn up (2026-11-23,
+ * "tree farm at 0,16 deferred: no_saplings" counted as scheduler.not_ready).
+ */
+function saplingWait(plot: PlotOffset, data: DevelopLandData): SkillResult<DevelopLandData> {
+  return { ok: true, status: "completed", message: `No saplings to plant at ${plot.dx},${plot.dz}; the tree farm waits until some turn up.`, data };
+}
+
+/** A closed-list reason for a field that could not be levelled, when the blocker names one. */
+export function levelFailureReason(blocker: string | undefined): { reason?: ReasonCode } {
+  if (blocker === undefined) return {};
+  if (/^protected /.test(blocker)) return { reason: "target.protected" };
+  if (/^missing fill material/.test(blocker)) return { reason: "resource.insufficient" };
+  if (/^(fill refused|fill not verified)/.test(blocker)) return { reason: "world.placement_failed" };
+  return {};
 }
