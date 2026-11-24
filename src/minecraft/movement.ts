@@ -242,6 +242,12 @@ export function configureMovements(bot: Bot, movements: Pathfinder.Movements): v
     return block;
   };
   restrictDoorwayMoves(movements);
+  // A door pops off when the block under it goes. A route tunnelling under a
+  // hut dug out the grass beneath its door and left the house without one
+  // (door-closed-behind: the door and the block under it gone, 9/10 on main).
+  const safeToBreak = movements.safeToBreak.bind(movements);
+  movements.safeToBreak = (block) =>
+    safeToBreak(block) && movements.getBlock(block.position, 0, 1, 0).name?.endsWith("_door") !== true;
   (movements as unknown as { exclusionAreasStep: Array<(block: { position: Vec3 }) => number> }).exclusionAreasStep.push((block) => stuckCellCost(block.position));
   for (const block of registry.blocksArray) {
     if (!isNaturalBlock(block.name) || !block.diggable) movements.blocksCantBreak.add(block.id);
@@ -912,6 +918,8 @@ async function rescueStranded(bot: Bot, toward: { x: number; z: number }, signal
  */
 function closeDoorBehind(bot: Bot, at: Vec3, lease: WorldActionLease): void {
   if (typeof bot.on !== "function" || typeof bot.removeListener !== "function") return;
+  const centre = at.offset(0.5, 0.5, 0.5);
+  const crossing = doorCrossing(bot, at);
   let done = false;
   const stop = (): void => { done = true; bot.removeListener("physicsTick", tick); };
   const tick = (): void => {
@@ -922,8 +930,11 @@ function closeDoorBehind(bot: Bot, at: Vec3, lease: WorldActionLease): void {
       || !lower?.name.endsWith("_door") || lower.getProperties().open !== true) { stop(); return; }
     const feet = self.position;
     const eye = feet.offset(0, 1.62, 0);
-    const centre = at.offset(0.5, 0.5, 0.5);
     if (eye.distanceTo(centre) > 4.5) { logger.info({ at }, "left door open: walked out of reach"); stop(); return; }
+    // Only once through: a door opened from across the room was shut in
+    // the bot's face before it took a step, and the route failed at the
+    // closed door (door-closed-behind-level, 0/3 on main).
+    if (crossing !== null && Math.sign(feet[crossing.axis] - centre[crossing.axis]) === crossing.side) return;
     // Wait until clear of the doorway so the panel cannot swing into the bot.
     if (Math.max(Math.abs(feet.x - centre.x), Math.abs(feet.z - centre.z)) < 1.8 && Math.abs(feet.y - at.y) < 2) return;
     // No line-of-sight check: an open panel hugs the cell edge, so a ray at
@@ -939,6 +950,24 @@ function closeDoorBehind(bot: Bot, at: Vec3, lease: WorldActionLease): void {
   };
   bot.on("physicsTick", tick);
   void lease.acknowledged.then(stop, stop);
+}
+
+/**
+ * The axis a door is walked through and the side of it the bot opened it
+ * from (null: opened from inside the doorway, where neither side is known).
+ * A door's facing names its passage axis; without it, the axis the bot is
+ * farther off along.
+ */
+function doorCrossing(bot: Bot, at: Vec3): { axis: "x" | "z"; side: number } | null {
+  const feet = bot.entity?.position;
+  if (feet === undefined || feet === null) return null;
+  const dx = feet.x - (at.x + 0.5), dz = feet.z - (at.z + 0.5);
+  const facing = bot.blockAt(at)?.getProperties().facing;
+  const axis = facing === "north" || facing === "south" ? "z"
+    : facing === "east" || facing === "west" ? "x"
+      : Math.abs(dx) >= Math.abs(dz) ? "x" : "z";
+  const offset = axis === "x" ? dx : dz;
+  return Math.abs(offset) < 0.5 ? null : { axis, side: Math.sign(offset) };
 }
 
 /** Closed doors farther than this are not walked to; the room's own door is well inside it. */

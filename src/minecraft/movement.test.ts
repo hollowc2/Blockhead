@@ -102,6 +102,29 @@ test("a door opened for a route is closed behind the bot once it is through", as
   assert.equal(ticks.listenerCount("physicsTick"), 0);
 });
 
+test("a door opened from across the room stays open until the bot has walked through it", async () => {
+  const h = closedDoorBot();
+  h.bot.entity.position.set(-1.5, 64, 0.5);
+  const ticks = new EventEmitter();
+  let clicks = 0;
+  Object.assign(h.bot, { on: ticks.on.bind(ticks), removeListener: ticks.removeListener.bind(ticks) });
+  h.bot.activateBlock = async () => { clicks++; const open = !h.opened[0]; h.opened[0] = open; h.opened[1] = open; };
+  const signal = new AbortController().signal;
+  await new WorldActionExecutor().run("door-across-room", signal, async () => {
+    assert.equal(await openReachableDoor(h.bot as never, signal), true);
+    ticks.emit("physicsTick");
+    assert.equal(clicks, 1, "not shut in the bot's face before it moves");
+    h.bot.entity.position.set(0.5, 64, 0.5);
+    ticks.emit("physicsTick");
+    assert.equal(clicks, 1, "still on the side it opened from");
+    h.bot.entity.position.set(4.5, 64, 0.5);
+    ticks.emit("physicsTick");
+    await new Promise<void>(resolve => setImmediate(resolve));
+  });
+  assert.equal(clicks, 2);
+  assert.deepEqual(h.opened, [false, false]);
+});
+
 test("a door click without both server-observed open halves does not release the route", async () => {
   const h = closedDoorBot();
   h.bot.activateBlock = async () => { h.opened[0] = true; };
@@ -997,6 +1020,27 @@ test("a route out of the house walks straight through the open doorway before tu
   const doorway = path.findIndex(node => node.x === 0 && node.z === 1);
   assert.ok(doorway > 0, "the route uses the doorway");
   assert.deepEqual([path[doorway - 1], path[doorway + 1]].map(node => node!.x), [0, 0], `straight in and out: ${JSON.stringify(path)}`);
+});
+
+test("a route never digs out the block a door stands on", () => {
+  // door-closed-behind: a route tunnelling under the hut took the grass from
+  // under its door, and the door dropped as an item.
+  const registry = minecraftData("1.21.4");
+  const Block = (prismarineBlock as unknown as (r: unknown) => { fromProperties: (n: string, p: object, b: number) => any })(registry);
+  const at = (p: Vec3): any => {
+    if (p.x === 0 && p.z === 3 && (p.y === 1 || p.y === 2)) return Block.fromProperties("oak_door", { facing: "south", half: p.y === 1 ? "lower" : "upper", open: "false", hinge: "left", powered: "false" }, 0);
+    return Block.fromProperties(p.y <= 0 ? "grass_block" : "air", {}, 0);
+  };
+  const bot: any = {
+    registry, version: "1.21.4", game: { dimension: "overworld" }, entity: { position: new Vec3(0.5, 1, 0.5), height: 1.8 }, entities: {},
+    inventory: { items: () => [], slots: [] }, pathfinder: { setMovements() {}, bestHarvestTool: () => null },
+    blockAt: (pos: Vec3) => { const p = pos.floored(); const b = Object.create(at(p)); b.position = p; return b; },
+  };
+  const movements = new pathfinderPkg.Movements(bot);
+  configureMovements(bot, movements);
+  const under = (x: number, z: number) => { const b = movements.getBlock(new Vec3(x, 0, z) as never, 0, 0, 0); return movements.safeToBreak(b); };
+  assert.equal(under(0, 3), false, "the grass under the door stays");
+  assert.equal(under(1, 3), true, "grass beside it is still fair game");
 });
 
 test("home arrival keeps the interior floor under a tall built roof", async () => {
