@@ -159,6 +159,13 @@ export class BackgroundManager {
 
   /** Wall-clock of the last home-chest restore attempt (repair cooldown). */
   private lastHomeChestRepairAt: number | null = null;
+  /**
+   * Logs the owner last had the bot gather (a completed user
+   * `collect_resource`). With no chest to deposit into, the bot keeps them
+   * on itself for the owner; the home-chest repair must not craft them into
+   * a table and a chest (owner-logs-kept-no-chest, 2026-11-23).
+   */
+  private ownerLogs = 0;
 
   /** Wall-clock of the last background goal establishment (re-arm cooldown). */
   private lastBackgroundGoalAt: number | null = null;
@@ -210,6 +217,7 @@ export class BackgroundManager {
 
     const onSettled = (): void => this.scheduleKick();
     const onCompleted = ({ task }: { task: Task }): void => {
+      if (task.source === "user") this.ownerLogs = ownerLogsDelivered(task);
       // The failed prerequisite has now changed: a confirmed recovery home
       // invalidates a bread *route* failure, but not a storage/food shortage.
       const recoveredBreadRoute = task.type === "go_home" && task.parameters.recoverSupplies === true
@@ -369,15 +377,14 @@ export class BackgroundManager {
     // the STORAGE stage once and persists NORMAL_OPERATION, so it never
     // re-runs; normal operation re-establishes the chest here instead.
     // Runs before the measurement so a crisis never acts on a chestless
-    // home. Only user-bound work blocks it (an active user task or a
-    // pending interrupt owns the bot); background restores are exactly what
-    // the repair exists to unblock, and a failed repair still falls through
-    // to the regular check below — the cooldown paces retries instead of
-    // starving crises.
-    const userBound =
-      (scheduler.active !== null && scheduler.active.source === "user") ||
-      scheduler.queued.some((task) => task.source === "user" && isRunnable(task)) ||
-      scheduler.interruptPending;
+    // home. It runs only from idle: any active task (owner, goal, system or
+    // a background restore) or runnable foreground work blocks it. The probe
+    // takes the world lease, so behind an active task it used to wait for
+    // the task to end and then walk the bot home ahead of the goal's next
+    // step. Idle comes back between tasks, so the repair is deferred, not
+    // starved; a failed repair still falls through to the regular check
+    // below — the cooldown paces retries instead of starving crises.
+    const userBound = homeChestRepairDeferred(scheduler);
     const repairCooldownMs = (this.opts.config.background?.restore_cooldown_seconds ?? 60) * 1000;
     const tickNow = this.now();
     if (
@@ -388,7 +395,7 @@ export class BackgroundManager {
       if (homeChest === null && !homeStorageUnloaded(bot, this.opts.state, this.opts.storage)) {
         this.lastHomeChestRepairAt = tickNow;
         logger.warn("home chest missing; restoring home storage");
-        const restored = await this.worldProbe(() => this.opts.bootstrap.restoreHomeChest());
+        const restored = await this.worldProbe(() => this.opts.bootstrap.restoreHomeChest({ keepLogs: this.ownerLogs }));
         if (!restored.ok) {
           logger.warn({ reason: restored.reason }, "home chest restore failed; retrying after cooldown");
         }
@@ -1475,6 +1482,24 @@ const MAX_RESTORE_COOLDOWN_MS = 30 * 60_000;
  */
 function settleIsNews(task: Task): boolean {
   return task.source !== "background";
+}
+
+/**
+ * The home-chest repair waits for idle: an active task of any source, a
+ * runnable owner or foreground task, or a pending interrupt defers it.
+ */
+export function homeChestRepairDeferred(scheduler: Pick<Scheduler, "active" | "queued" | "interruptPending">): boolean {
+  return scheduler.active !== null
+    || scheduler.queued.some((task) => (task.source === "user" || task.priority >= TaskPriority.FOREGROUND) && isRunnable(task))
+    || scheduler.interruptPending;
+}
+
+/** Logs a completed owner task gathered for the owner (0 for any other task). */
+export function ownerLogsDelivered(task: Task): number {
+  if (task.type !== "collect_resource") return 0;
+  const resource = String(task.parameters.resource ?? "");
+  const quantity = Number(task.parameters.quantity ?? 0);
+  return /_(log|wood|stem|hyphae)$/.test(resource) && Number.isFinite(quantity) && quantity > 0 ? Math.floor(quantity) : 0;
 }
 
 /** Only the restore manager may expire these shared-repository records. */

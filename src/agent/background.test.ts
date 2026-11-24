@@ -23,7 +23,7 @@ import { Scheduler } from "./scheduler.js";
 import { WorkSafetyCoordinator } from "./work-safety.js";
 import { TaskPriority, TaskStatus, type NewTask, type Task } from "./task.js";
 import { BootstrapStage } from "./bootstrap.js";
-import { BackgroundManager, type BackgroundManagerOptions } from "./background.js";
+import { BackgroundManager, homeChestRepairDeferred, ownerLogsDelivered, type BackgroundManagerOptions } from "./background.js";
 
 /**
  * Phase 7.1 regression: a stockpile restore that cannot succeed used to
@@ -1379,5 +1379,63 @@ test("the situation digest names the stockpile kinds a restore could act on", as
   await h.manager.tick();
   // The harness snapshot is short on food only.
   assert.match(h.lastSituation ?? "", /Stockpile restores that can act now: food\./);
+  h.manager.stop();
+});
+
+/** A task of `source` in `status`, for the home-chest repair gate. */
+function repairGateTask(source: Task["source"], status: TaskStatus, priority = TaskPriority.FOREGROUND): Task {
+  return {
+    id: `gate-${source}-${status}`,
+    type: "collect_resource",
+    priority,
+    source,
+    objective: "gather",
+    parameters: { resource: "oak_log", quantity: 3 },
+    status,
+    createdAt: new Date().toISOString(),
+  };
+}
+
+test("the home-chest repair waits for idle: any active task, runnable foreground work or an interrupt defers it", () => {
+  const idle = { active: null, queued: [] as Task[], interruptPending: false };
+  assert.equal(homeChestRepairDeferred(idle), false);
+  // A system goal step holds the world lease: the repair used to queue
+  // behind it and walk the bot home the moment it released.
+  for (const source of ["user", "system", "goal", "director", "background"] as const) {
+    assert.equal(homeChestRepairDeferred({ ...idle, active: repairGateTask(source, TaskStatus.ACTIVE) }), true, source);
+  }
+  assert.equal(homeChestRepairDeferred({ ...idle, queued: [repairGateTask("system", TaskStatus.QUEUED)] }), true, "queued foreground work");
+  assert.equal(homeChestRepairDeferred({ ...idle, queued: [repairGateTask("user", TaskStatus.QUEUED, TaskPriority.BACKGROUND)] }), true, "queued owner work");
+  assert.equal(homeChestRepairDeferred({ ...idle, queued: [repairGateTask("background", TaskStatus.QUEUED, TaskPriority.BACKGROUND)] }), false, "queued background restore");
+  assert.equal(homeChestRepairDeferred({ ...idle, queued: [repairGateTask("user", TaskStatus.COMPLETED)] }), false, "settled owner work");
+  assert.equal(homeChestRepairDeferred({ ...idle, interruptPending: true }), true);
+});
+
+test("logs an owner collect gathered are counted as the owner's; anything else is not", () => {
+  assert.equal(ownerLogsDelivered(repairGateTask("user", TaskStatus.COMPLETED)), 3);
+  assert.equal(ownerLogsDelivered({ ...repairGateTask("user", TaskStatus.COMPLETED), parameters: { resource: "crimson_stem", quantity: 5 } }), 5);
+  assert.equal(ownerLogsDelivered({ ...repairGateTask("user", TaskStatus.COMPLETED), parameters: { resource: "cobblestone", quantity: 64 } }), 0);
+  assert.equal(ownerLogsDelivered({ ...repairGateTask("user", TaskStatus.COMPLETED), type: "go_home", parameters: {} }), 0);
+});
+
+test("the home-chest repair keeps the logs the owner just had gathered (owner-logs-kept-no-chest)", async () => {
+  const h = newHarness(20, 19);
+  h.crisis = null;
+  const repairs: Array<{ keepLogs?: number }> = [];
+  (h.options.bootstrap as unknown as { restoreHomeChest: (o?: { keepLogs?: number }) => Promise<unknown> }).restoreHomeChest = async (o = {}) => {
+    repairs.push(o);
+    return { ok: true, message: "test chest" };
+  };
+  // While the owner's collect runs, the repair stands by.
+  const scheduler = h.options.scheduler as unknown as { active: Task | null };
+  scheduler.active = repairGateTask("user", TaskStatus.ACTIVE);
+  await h.manager.tick();
+  assert.equal(repairs.length, 0, "no repair while the owner's task is active");
+  // The collect completes with the logs kept on the bot (no chest to
+  // deposit into); the next idle pass repairs, keeping those three logs.
+  scheduler.active = null;
+  h.bus.emit("task.completed", { task: repairGateTask("user", TaskStatus.COMPLETED) });
+  await h.manager.tick();
+  assert.deepEqual(repairs, [{ keepLogs: 3 }]);
   h.manager.stop();
 });

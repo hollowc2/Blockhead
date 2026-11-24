@@ -1,0 +1,30 @@
+id: owner-logs-kept-no-chest
+origin: "regression: plan-recover-log-species attempt 3 in the night-shelter gate (2026-11-23): the bot said 'Done. 3 oak logs gathered, but no chest at home to deposit into. Keeping the rest on me.', then the background home-chest repair crafted a table and chest from those logs a second later and the server counted 2"
+description: >-
+  No chest and no crafting table at home, two oak trees nearby. The owner
+  asks for three oak logs. With no chest to deposit into, the bot keeps
+  them; the background home-chest repair must not then turn the owner's
+  logs into a table and a chest. Rails mode, scripted owner decision.
+tags: [storage, background, wood, regression]
+llm: scripted:owner-logs-no-chest
+llm_mode: rails
+budgets: { wall_seconds: 240, deaths: 0 }
+repeat: 5
+setup:
+  commands:
+    - fill ~8 ~0 ~8 ~8 ~4 ~8 minecraft:oak_log
+    - fill ~6 ~3 ~6 ~10 ~5 ~10 minecraft:oak_leaves[persistent=true] keep
+    - fill ~-9 ~0 ~6 ~-9 ~4 ~6 minecraft:oak_log
+    - fill ~-11 ~3 ~4 ~-7 ~5 ~8 minecraft:oak_leaves[persistent=true] keep
+  home: { x: 0, y: 0, z: 0 }
+  bot:
+    spawn: { x: 0, y: 0, z: 0 }
+    inventory:
+      - { item: stone_axe, count: 1 }
+      - { item: bread, count: 16 }
+goal:
+  chat: "get me three oak logs"
+success:
+  - inventory_has: { item: oak_log, min: 3 }
+invariants:
+  - deaths_at_most: 0
