@@ -11,3 +11,6 @@ backups/
 eval/.cache/
 eval/.scratch/
 eval/reports/
+
+# Eval: DB seed the harness copies into an --agent-root checkout
+.agent-db-seed.ts
