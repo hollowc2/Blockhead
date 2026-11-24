@@ -1484,7 +1484,6 @@ function settleIsNews(task: Task): boolean {
   return task.source !== "background";
 }
 
-/** Only the restore manager may expire these shared-repository records. */
 /**
  * The home-chest repair waits for idle: an active task of any source, a
  * runnable owner or foreground task, or a pending interrupt defers it.
@@ -1503,6 +1502,7 @@ export function ownerLogsDelivered(task: Task): number {
   return /_(log|wood|stem|hyphae)$/.test(resource) && Number.isFinite(quantity) && quantity > 0 ? Math.floor(quantity) : 0;
 }
 
+/** Only the restore manager may expire these shared-repository records. */
 function isRestoreFailureKey(action: string): boolean {
   return ["wood", "food", "fuel", "torches", "upgrade", "build", "light", "develop"].includes(action)
     || /^(resource|develop|rearm):/.test(action);
