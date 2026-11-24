@@ -165,6 +165,8 @@ const TABLE_SCAN_RADIUS = 10;
 const TABLE_PLANK_COST = 4;
 /** Planks the chest recipe consumes (spec 22 / STORAGE stage). */
 const CHEST_PLANK_COST = 8;
+/** Logs a fresh table (one) and chest (two) cost, gathered on top of the owner's. */
+const CHEST_REPAIR_LOGS = 3;
 /** Wool blocks the WOOL stage aims to carry; three make one bed (spec 7.1 items 8-10). */
 const WOOL_TARGET = 3;
 /** Scan radius when looking for an already-placed bed at home. */
@@ -1385,8 +1387,12 @@ export class BootstrapRunner {
    * measurement layer reports the home chest missing — a destroyed or
    * rolled-back chest self-heals instead of making every stockpile restore
    * fail forever. Idempotent: a healthy chest is returned as-is.
+   *
+   * `keepLogs` logs are the owner's (gathered on request and kept on the bot
+   * for want of a chest): a fresh chest is made from wood gathered on top
+   * of them, never from them.
    */
-  async restoreHomeChest(): Promise<StageOutcome> {
+  async restoreHomeChest(options: { keepLogs?: number } = {}): Promise<StageOutcome> {
     const bot = this.opts.bot;
     let home = this.opts.state.home;
     if (home === null) return { ok: false, reason: "no home coordinate configured" };
@@ -1415,6 +1421,12 @@ export class BootstrapRunner {
     }
 
     if (!hasItem(bot, "chest")) {
+      const keepLogs = Math.max(0, Math.floor(options.keepLogs ?? 0));
+      if (keepLogs > 0) {
+        // A table (one log) and a chest (two) on top of the owner's logs.
+        const ownWood = await this.ensureLogs(keepLogs + CHEST_REPAIR_LOGS);
+        if (!ownWood.ok) return { ok: false, reason: `kept the owner's ${keepLogs} logs; ${ownWood.reason}` };
+      }
       const table = await this.ensureTableAtHome();
       if (table === null) return { ok: false, reason: "could not find a crafting table at home" };
 
