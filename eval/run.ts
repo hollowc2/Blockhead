@@ -66,7 +66,10 @@ async function main(): Promise<number> {
 
   const git = gitState(agentRoot);
   const harnessGitSha = foreignAgent ? gitState(ROOT).sha : undefined;
-  const suiteId = new Date().toISOString().replace(/[-:]/g, "").replace(/\..+$/, "");
+  // Suites on different ports may start in the same second: the port keeps
+  // their run directories (and the server's world lock) apart.
+  const portSuffix = process.env.EVAL_PORT === undefined || process.env.EVAL_PORT === "" ? "" : `-p${process.env.EVAL_PORT}`;
+  const suiteId = `${new Date().toISOString().replace(/[-:]/g, "").replace(/\..+$/, "")}${portSuffix}`;
   const llmModes = [...new Set(scenarios.map((spec) => spec.llm))].join(",");
   const report = await runSuite({ domain, scenarios, repeat, suiteId, keepArtifacts: values["keep-artifacts"]!, git, ...(harnessGitSha === undefined ? {} : { harnessGitSha }), llm: llmModes, log: (line) => console.log(line) });
 
