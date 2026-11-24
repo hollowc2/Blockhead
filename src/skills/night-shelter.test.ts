@@ -5,7 +5,7 @@ import { Vec3 } from "vec3";
 import pino from "pino";
 import { NightShelterRunner } from "./night-shelter.js";
 import { ownerWorkPending, shelterDecision, type ShelterDecisionInput } from "../agent/night-shelter.js";
-import { findShelterSpot, isSealedPocket, isShelterNight, isThundering, shelterDigCells, shelterPocketFeet, validShelterSpot, shelterCanLeave, type CellLookup } from "./night-shelter.js";
+import { findHutSite, findShelterSpot, hutPlacements, inSurfaceHut, isSealedPocket, isShelterNight, isThundering, shelterDigCells, shelterPocketFeet, validShelterSpot, shelterCanLeave, type CellLookup } from "./night-shelter.js";
 
 /** Flat world: grass at y=63 over dirt (60-62) over stone; air above. */
 function flatWorld(overrides: Record<string, string> = {}): CellLookup {
@@ -160,4 +160,71 @@ test("a leftover thunder level without rain is not a storm", () => {
   assert.equal(isThundering({ thunderState: 0.4, isRaining: false }), false);
   assert.equal(isThundering({ thunderState: 0.4, isRaining: true }), true);
   assert.equal(isThundering({ thunderState: 0, isRaining: true }), false);
+});
+
+/** Sand six deep over stone, air from y=64: nowhere to dig a shelter safely. */
+function sandWorld(overrides: Record<string, string> = {}): CellLookup {
+  return (x, y, z) => {
+    const key = `${x},${y},${z}`;
+    if (key in overrides) return overrides[key]!;
+    if (y >= 64) return "air";
+    if (y >= 58) return "sand";
+    return "stone";
+  };
+}
+
+test("on sand with no diggable spot, the bot walls itself in on the surface with carried blocks", () => {
+  const world = sandWorld();
+  const origin = { x: 0, y: 64, z: 0 };
+  assert.equal(findShelterSpot(world, origin, true), null);
+  const hut = findHutSite(world, origin, 24);
+  assert.ok(hut !== null);
+  assert.deepEqual(hut.feet, origin);
+  // 4 feet walls, 4 head walls, a cap on one head wall, then the roof.
+  assert.equal(hut.placements.length, 10);
+  const placed = new Set<string>();
+  const key = (c: { x: number; y: number; z: number }): string => `${c.x},${c.y},${c.z}`;
+  for (const { cell, reference } of hut.placements) {
+    // Every reference is solid ground or an earlier placement, one face away.
+    assert.ok(placed.has(key(reference)) || world(reference.x, reference.y, reference.z) === "sand", `unsupported ${key(cell)}`);
+    assert.equal(Math.abs(cell.x - reference.x) + Math.abs(cell.y - reference.y) + Math.abs(cell.z - reference.z), 1);
+    placed.add(key(cell));
+  }
+  // The finished hut is exactly what isSealedPocket (and the eval) checks.
+  const built: CellLookup = (x, y, z) => (placed.has(`${x},${y},${z}`) ? "cobblestone" : world(x, y, z));
+  assert.equal(isSealedPocket(built, origin), true);
+  assert.equal(inSurfaceHut(built, origin), true);
+});
+
+test("the hut needs enough blocks, and never stands next to water", () => {
+  assert.equal(findHutSite(sandWorld(), { x: 0, y: 64, z: 0 }, 9), null);
+  // Water at the feet-level wall cell: the next site over is used instead.
+  const wet = sandWorld({ "1,64,0": "water" });
+  const hut = findHutSite(wet, { x: 0, y: 64, z: 0 }, 24);
+  assert.ok(hut !== null);
+  assert.notDeepEqual(hut.feet, { x: 0, y: 64, z: 0 });
+  assert.ok(hut.placements.every(({ cell }) => wet(cell.x, cell.y, cell.z) !== "water"));
+  // A wall cell over a water pool has nothing to stand a block on.
+  assert.equal(hutPlacements(sandWorld({ "1,63,0": "water" }), { x: 0, y: 64, z: 0 }), null);
+});
+
+test("walls already standing are reused, and the roof hangs on a block beside it", () => {
+  const world = sandWorld({ "1,64,0": "stone", "1,65,0": "stone", "1,66,0": "stone" });
+  const placements = hutPlacements(world, { x: 0, y: 64, z: 0 });
+  assert.ok(placements !== null);
+  assert.equal(placements.length, 7);
+  assert.deepEqual(placements.at(-1), { cell: { x: 0, y: 66, z: 0 }, reference: { x: 1, y: 66, z: 0 } });
+});
+
+test("a dug pocket is not mistaken for a surface hut", () => {
+  const world = flatWorld({ "0,60,0": "air", "0,61,0": "air" });
+  assert.equal(inSurfaceHut(world, { x: 0, y: 60, z: 0 }), false);
+});
+
+test("a shelter claimed before login waits for the bot to spawn instead of failing", async () => {
+  const bot = { entity: null, health: 20, time: { timeOfDay: 6_000 }, entities: {}, blockAt: () => ({ name: "air" }) } as unknown as Bot;
+  const fake = bot as unknown as { entity: unknown };
+  setTimeout(() => { fake.entity = { position: new Vec3(0, 64, 0) }; }, 300);
+  const result = await new NightShelterRunner({ bot, logger: pino({ level: "silent" }) }).run();
+  assert.equal(result.status, "completed");
 });
