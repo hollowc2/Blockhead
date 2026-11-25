@@ -70,6 +70,8 @@ export interface PlotSurvey {
   offset: PlotOffset;
   /** Field ground columns in the plot. */
   groundColumns: number;
+  /** Unknown columns are missing evidence, not exhausted terrain. */
+  unloadedColumns: number;
   farmland: number;
   /** Cells to clear above the ground (trees, brush), lowest first. */
   clear: { x: number; y: number; z: number; name: string }[];
@@ -90,7 +92,7 @@ export function surveyPlot(home: { x: number; y: number; z: number }, offset: Pl
   const cx = Math.floor(home.x) + offset.dx;
   const cz = Math.floor(home.z) + offset.dz;
   const baseY = Math.floor(home.y);
-  const survey: PlotSurvey = { offset, groundColumns: 0, farmland: 0, clear: [], minGround: Infinity, maxGround: -Infinity, highLogs: 0, groundYs: [], leftoverLogs: [] };
+  const survey: PlotSurvey = { offset, groundColumns: 0, unloadedColumns: 0, farmland: 0, clear: [], minGround: Infinity, maxGround: -Infinity, highLogs: 0, groundYs: [], leftoverLogs: [] };
   for (let dx = -half; dx <= half; dx++) {
     for (let dz = -half; dz <= half; dz++) {
       const x = cx + dx;
@@ -108,7 +110,7 @@ export function surveyPlot(home: { x: number; y: number; z: number }, offset: Pl
       let open = false;
       for (let y = baseY + GROUND_SEARCH_DY; y >= baseY - GROUND_SEARCH_DY; y--) {
         const block = lookup(x, y, z);
-        if (block === null) break;
+        if (block === null) { survey.unloadedColumns++; break; }
         // A crop stands on farmland: the column is already a field.
         if (CROP.test(block.name)) { open = true; continue; }
         if (TREE_LOG.test(block.name)) logsAbove.push({ x, y, z, name: block.name });
@@ -170,7 +172,32 @@ export type Development =
 
 export interface DevelopmentWork { plot: string; kind: Development["kind"] }
 
+/** Planner evidence from the same pass that chose work; never surveys or retries by itself. */
+export interface DevelopmentDiagnostics {
+  plots: Record<string, { reasons: string[]; ground?: number; farmland?: number; step?: number; siteGround?: number; siteStep?: number; blockers?: string[] }>;
+  rejected: DevelopmentWork[];
+  unavailable?: "no_home" | "no_position";
+  buildBusy?: boolean;
+  buildingDue?: boolean;
+}
+
+/** Group overlapping exclusions: a steep plot can also lack enough soil. */
+export function developmentExclusions(diagnostics: DevelopmentDiagnostics): Record<string, { count: number; plots: string[] }> {
+  const groups: Record<string, { count: number; plots: string[] }> = {};
+  for (const [plot, entry] of Object.entries(diagnostics.plots)) for (const reason of entry.reasons) {
+    const group = groups[reason] ??= { count: 0, plots: [] };
+    group.count++; group.plots.push(plot);
+  }
+  for (const work of diagnostics.rejected) {
+    const group = groups.accepts_rejected ??= { count: 0, plots: [] };
+    if (!group.plots.includes(work.plot)) { group.count++; group.plots.push(work.plot); }
+  }
+  return groups;
+}
+
 export interface DevelopmentState {
+  /** Optional observation sink; it must not influence eligibility or ordering. */
+  diagnostics?: DevelopmentDiagnostics;
   /** A development building is unfinished: only fields until it is done. */
   buildBusy: boolean;
   /** Plots ("dx,dz") whose leftover logs could not be reached: not tidied again. */
@@ -264,7 +291,14 @@ export function nextDevelopment(
   reserved: ReadonlySet<string> = new Set(),
   state: DevelopmentState = { buildBusy: true, buildings: 0 },
 ): Development | null {
-  const accepts = (kind: Development["kind"], survey: PlotSurvey): boolean => state.accepts?.({ kind, plot: `${survey.offset.dx},${survey.offset.dz}` }) ?? true;
+  const diagnostics = state.diagnostics;
+  if (diagnostics !== undefined) { diagnostics.plots = {}; diagnostics.rejected = []; diagnostics.buildBusy = state.buildBusy; }
+  const accepts = (kind: Development["kind"], survey: PlotSurvey): boolean => {
+    const work = { kind, plot: `${survey.offset.dx},${survey.offset.dz}` };
+    const accepted = state.accepts?.(work) ?? true;
+    if (!accepted) diagnostics?.rejected.push(work);
+    return accepted;
+  };
   const plots = developmentPlots();
   const farmPlots = state.treeFarm?.plots ?? [];
   // The tree farm is kept off like an unfinished build: no field, no site.
@@ -278,32 +312,63 @@ export function nextDevelopment(
   const openFields: PlotSurvey[] = [];
   const openSites: PlotSurvey[] = [];
   plots.forEach((offset, index) => {
-    if (state.deferredPlots?.has(`${offset.dx},${offset.dz}`)) return;
+    const evidence: DevelopmentDiagnostics["plots"][string] = { reasons: [] };
+    if (diagnostics !== undefined) diagnostics.plots[`${offset.dx},${offset.dz}`] = evidence;
+    if (state.deferredPlots?.has(`${offset.dx},${offset.dz}`)) { evidence.reasons.push("deferred"); return; }
     const cx = Math.floor(home.x) + offset.dx;
     const cz = Math.floor(home.z) + offset.dz;
-    if (farmPlots.some((farm) => sameOffset(farm, offset))) return;
+    if (farmPlots.some((farm) => sameOffset(farm, offset))) {
+      evidence.reasons.push("tree_farm");
+      if (!state.treeFarm?.canPlant) evidence.reasons.push("sapling_cooldown");
+      return;
+    }
     const field = surveyPlot(home, offset, lookup);
+    if (field.unloadedColumns > 0) evidence.reasons.push("unloaded");
+    evidence.ground = field.groundColumns; evidence.farmland = field.farmland;
+    evidence.step = field.groundColumns > 0 ? field.maxGround - field.minGround : undefined;
     if (field.farmland > 0) {
+      evidence.reasons.push("developed_field");
       if (index >= 3) outerFields += 1;
       // Tidy before expanding: the owner asked for the half-cleared trees
       // over the fields to be taken down too (2026-10-05).
       const leftovers = surveyPlot(home, offset, lookup, 4).leftoverLogs.filter((log) =>
         !touchesReserved(log.x, log.z, 0, blocked) && !touchesCraftedBlock({ blockAt: (at: Vec3) => lookup(at.x, at.y, at.z) }, new Vec3(log.x, log.y, log.z)));
-      if (leftovers.some(log => state.canTidyLog?.(log) ?? true) && !state.tidySkip?.has(`${offset.dx},${offset.dz}`)) tidy.push({ ...field, leftoverLogs: leftovers });
-      if (!touchesReserved(cx, cz, PLOT_HALF, blocked) && field.maxGround > field.minGround && field.maxGround - field.minGround <= FIELD_MAX_STEP && !state.levelSkip?.has(`${offset.dx},${offset.dz}`)
-        && hasLevelWork(fieldLevelPlan(home, offset, modalGround(field), lookup))) uneven.push(field);
+      const reachable = leftovers.some(log => state.canTidyLog?.(log) ?? true);
+      if (reachable && !state.tidySkip?.has(`${offset.dx},${offset.dz}`)) tidy.push({ ...field, leftoverLogs: leftovers });
+      if (leftovers.length > 0 && !reachable) evidence.reasons.push("tidy_unreachable");
+      if (state.tidySkip?.has(`${offset.dx},${offset.dz}`)) evidence.reasons.push("tidy_skip");
+      if (!touchesReserved(cx, cz, PLOT_HALF, blocked) && field.maxGround > field.minGround && field.maxGround - field.minGround <= FIELD_MAX_STEP && !state.levelSkip?.has(`${offset.dx},${offset.dz}`)) {
+        const plan = fieldLevelPlan(home, offset, modalGround(field), lookup);
+        if (hasLevelWork(plan)) uneven.push(field);
+        else if (plan.blockers.length > 0) { evidence.reasons.push("field_protected_only"); evidence.blockers = plan.blockers; }
+      }
+      if (state.levelSkip?.has(`${offset.dx},${offset.dz}`)) evidence.reasons.push("level_skip");
+      if (state.deferMaintenance) evidence.reasons.push("maintenance_cooldown");
       return;
     }
-    if (touchesReserved(cx, cz, PLOT_HALF, blocked)) return;
+    if (touchesReserved(cx, cz, PLOT_HALF, blocked)) { evidence.reasons.push("reserved"); return; }
+    if (state.levelSkip?.has(`${offset.dx},${offset.dz}`)) evidence.reasons.push("level_skip");
+    if (field.groundColumns < MIN_GROUND_COLUMNS) evidence.reasons.push("field_ground");
+    if (field.groundColumns > 0 && field.maxGround - field.minGround > FIELD_MAX_STEP) evidence.reasons.push("field_steep");
     if (!state.levelSkip?.has(`${offset.dx},${offset.dz}`) && field.groundColumns >= MIN_GROUND_COLUMNS && field.maxGround - field.minGround <= FIELD_MAX_STEP) openFields.push(field);
-    if (index < 3 || touchesReserved(cx, cz, SITE_HALF, blocked)) return;
+    if (index < 3) { evidence.reasons.push("home_field_only"); return; }
+    if (touchesReserved(cx, cz, SITE_HALF, blocked)) { evidence.reasons.push("site_reserved"); return; }
     const site = surveyPlot(home, offset, lookup, SITE_HALF, SITE_LOG_CHECK);
+    if (site.unloadedColumns > 0) evidence.reasons.push("site_unloaded");
+    evidence.siteGround = site.groundColumns;
+    evidence.siteStep = site.groundColumns > 0 ? site.maxGround - site.minGround : undefined;
+    if (site.farmland > 0) evidence.reasons.push("site_farmland");
+    if (site.groundColumns < SITE_MIN_GROUND) evidence.reasons.push("site_ground");
+    if (site.groundColumns > 0 && site.maxGround - site.minGround > SITE_MAX_STEP) evidence.reasons.push("site_steep");
     // A built site reads as mostly not ground and drops out here.
     // A protected block in the footprint (a torch, the bot's own fill) is
     // never levelled away, and the run will not build over it: such a plot
     // is no site (2026-11-24: 16,8 and -24,-8 failed 13 and 28 times).
-    if (site.farmland === 0 && site.groundColumns >= SITE_MIN_GROUND && site.maxGround - site.minGround <= SITE_MAX_STEP
-      && siteLevelPlan(home, offset, modalGround(site), lookup).blockers.length === 0) openSites.push(site);
+    if (site.farmland === 0 && site.groundColumns >= SITE_MIN_GROUND && site.maxGround - site.minGround <= SITE_MAX_STEP) {
+      const blockers = siteLevelPlan(home, offset, modalGround(site), lookup).blockers;
+      if (blockers.length === 0) openSites.push(site);
+      else { evidence.reasons.push("site_protected"); evidence.blockers = blockers; }
+    }
   });
   const tidyField = !state.deferMaintenance ? tidy.find(survey => accepts("tidy", survey)) : undefined;
   if (tidyField !== undefined) return { kind: "tidy", survey: tidyField };
@@ -315,6 +380,7 @@ export function nextDevelopment(
       const farm = surveyTreeFarm(home, offset, lookup);
       const survey = surveyPlot(home, offset, lookup);
       if (farm.empty.length > 0 && accepts("plant_trees", survey)) return { kind: "plant_trees", survey, farm };
+      if (farm.empty.length === 0) diagnostics?.plots[`${offset.dx},${offset.dz}`]?.reasons.push("tree_farm_full");
     }
   }
   const isHomePlot = (offset: PlotOffset): boolean => plots.findIndex((p) => sameOffset(p, offset)) < 3;
@@ -327,6 +393,10 @@ export function nextDevelopment(
   }
 
   const buildingDue = !state.buildBusy && outerFields >= FIELDS_PER_BUILDING * (state.buildings + 1) - FIELDS_PER_BUILDING;
+  if (diagnostics !== undefined) {
+    diagnostics.buildingDue = buildingDue;
+    if (!buildingDue) for (const site of openSites) diagnostics.plots[`${site.offset.dx},${site.offset.dz}`]!.reasons.push(state.buildBusy ? "build_busy" : "building_balance");
+  }
   const eligibleSites = buildingDue ? openSites.filter(survey => accepts("building", survey)) : [];
   if (eligibleSites.length > 0) {
     const nearest = eligibleSites.slice(0, SITE_CHOICES);
@@ -589,6 +659,7 @@ export class DevelopLandRunner {
     // A distant chunk view is only a reason to return home and survey. It
     // must not become an unidentified development task that mutates any plot.
     if (home !== null && self != null && Math.hypot(self.x - home.x, self.z - home.z) > 32) return { plot: "home", kind: "survey_home" };
+    if (home === null) this.diagnostics = { plots: {}, rejected: [], unavailable: "no_home" };
     const next = home === null ? null : this.next(home, accepts);
     return next === null ? null : { plot: `${next.survey.offset.dx},${next.survey.offset.dz}`, kind: next.kind };
   }
@@ -647,6 +718,10 @@ export class DevelopLandRunner {
     return { cut, filled, blocker };
   }
 
+  private diagnostics: DevelopmentDiagnostics = { plots: {}, rejected: [] };
+  /** Last planner pass (including a memoized no-work answer), without re-probing the world. */
+  workDiagnostics(): DevelopmentDiagnostics { return this.diagnostics; }
+
   private readonly levelSkip = new Set<string>();
   /** The last idle-check answer, reused for a minute (surveying every ring is slow). */
   private workMemo: { at: number; work: boolean } | null = null;
@@ -662,7 +737,10 @@ export class DevelopLandRunner {
   private computeHasWork(): boolean {
     const home = this.opts.state.home;
     const self = this.opts.bot.entity?.position;
-    if (home === null || self === undefined || self === null) return false;
+    if (home === null || self === undefined || self === null) {
+      this.diagnostics = { plots: {}, rejected: [], unavailable: home === null ? "no_home" : "no_position" };
+      return false;
+    }
     // Unloaded chunks read as unknown, so the land is only judged from home.
     // Away from it there may be work: the run walks home first. Saying "no
     // work" left the bot standing 46 blocks out after a restart (16:31).
@@ -672,7 +750,8 @@ export class DevelopLandRunner {
 
   private next(home: { x: number; y: number; z: number }, accepts?: (work: DevelopmentWork) => boolean): Development | null {
     const builds = this.opts.builds;
-    return nextDevelopment(home, cachedLookup(botLookup(this.opts.bot)), this.opts.reservedCells?.() ?? new Set(), { buildBusy: builds === undefined || builds.busy(), buildings: builds?.count() ?? 0, levelSkip: this.levelSkip, treeFarm: this.treeFarmState(), deferredPlots: this.deferredPlots(), deferMaintenance: this.maintenanceBudget.retryAt > this.now(), canTidyLog: log => isReachableFromGround(this.opts.bot, new Vec3(log.x, log.y, log.z)), accepts });
+    this.diagnostics = { plots: {}, rejected: [] };
+    return nextDevelopment(home, cachedLookup(botLookup(this.opts.bot)), this.opts.reservedCells?.() ?? new Set(), { diagnostics: this.diagnostics, buildBusy: builds === undefined || builds.busy(), buildings: builds?.count() ?? 0, levelSkip: this.levelSkip, treeFarm: this.treeFarmState(), deferredPlots: this.deferredPlots(), deferMaintenance: this.maintenanceBudget.retryAt > this.now(), canTidyLog: log => isReachableFromGround(this.opts.bot, new Vec3(log.x, log.y, log.z)), accepts });
   }
 
   /** When a sapling hunt may run again (it found none last time). */
