@@ -117,3 +117,64 @@ describe how they could be reopened once the fix is deployed (which status,
 which phase cursor, whether the bot then finishes each one), plus the risk.
 Anything that changes production state is the owner's call. Don't write to
 it.
+
+## Addendum (2026-11-25): harness support first, as its own branch
+
+The first run stopped correctly. The harness can't seed a build project at
+a phase. The owner authorizes the harness change below. It's an exception to
+the "don't edit `eval/`" rule, for this feature only.
+
+### Step A: branch `agent/eval-seed-project`, off main
+
+Do this as its own branch. The gate fails any branch that edits `eval/`
+internals, so this one doesn't go through the gate. The reviewer checks it
+with the full suite and merges it to main before step B.
+
+- **Make it additive only.** Add an optional `setup.project` to the
+  scenario spec (`eval/minecraft/spec.ts`, plus the docs in
+  `eval/README.md`). Every existing scenario must parse and run exactly as
+  before. Don't touch baselines, predicates, the regression rule, budgets
+  or `scripts/gate.ts`.
+- **What `setup.project` holds:**
+  - `structure`, e.g. `village:storage_shed`, so the agent's own
+    development design for it is used;
+  - `origin`, slot-relative;
+  - `resume_phase`, e.g. `doors_windows`;
+  - `source`, defaulting to `goal`.
+- **What the seeder does** (`eval/minecraft/seed-agent-db.ts`, using the
+  agent's own code just as it does for state and tasks):
+  - create the project via `BuildProjectManager` / the repository, so the
+    blueprint is frozen exactly as production freezes it;
+  - mark every phase before `resume_phase` completed, with
+    `verified_operations = total_operations`;
+  - set the project's verification state and resume cursor to the start of
+    `resume_phase`;
+  - make the goal task the `build_project_slice` for that phase, filling in
+    `projectId` / `phaseId`;
+  - return the frozen blueprint's absolute operations in its out-json.
+- **The world:** the harness then places every completed-phase operation
+  in the slot (`setblock` per op, after `setup.commands`). The world
+  matches the seeded state, and the scenario's own `commands` can then
+  perturb it, e.g. `setblock` the doorway cells to `air`, or put an
+  `oak_door` there.
+- **Tests:** add harness unit tests next to the changed files:
+  - a spec with `setup.project` parses;
+  - the seeder output has completed phases, the right cursor and the
+    linked slice task;
+  - a spec without `setup.project` produces exactly the same seed as
+    before.
+- **Measure:** `npm run check` green, and one full suite run against
+  `eval/baselines/main.json` with exit 0 and no regressions.
+- **Propose:** write `eval/proposals/agent-eval-seed-project.md`.
+
+### Step B: the fix, on `agent/fix-door-phase-resume` rebased onto step A
+
+Now follow the main prompt above. The scenario seeds a `storage_shed` at
+`resume_phase: doors_windows`. It runs twice, once with the doorway
+perturbed to air and once with an `oak_door` installed, using two scenario
+files if one can't be parameterized. Also run one attempt **without**
+perturbation, and say whether the first door attempt itself fails. That's
+the open question about why the door phase failed in the first place.
+
+If step A merges while you're still on step B, rebase. Don't merge either
+branch yourself, and never run `npm run gate`.
