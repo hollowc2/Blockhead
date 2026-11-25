@@ -299,7 +299,11 @@ export function nextDevelopment(
     if (index < 3 || touchesReserved(cx, cz, SITE_HALF, blocked)) return;
     const site = surveyPlot(home, offset, lookup, SITE_HALF, SITE_LOG_CHECK);
     // A built site reads as mostly not ground and drops out here.
-    if (site.farmland === 0 && site.groundColumns >= SITE_MIN_GROUND && site.maxGround - site.minGround <= SITE_MAX_STEP) openSites.push(site);
+    // A protected block in the footprint (a torch, the bot's own fill) is
+    // never levelled away, and the run will not build over it: such a plot
+    // is no site (2026-11-24: 16,8 and -24,-8 failed 13 and 28 times).
+    if (site.farmland === 0 && site.groundColumns >= SITE_MIN_GROUND && site.maxGround - site.minGround <= SITE_MAX_STEP
+      && siteLevelPlan(home, offset, modalGround(site), lookup).blockers.length === 0) openSites.push(site);
   });
   const tidyField = !state.deferMaintenance ? tidy.find(survey => accepts("tidy", survey)) : undefined;
   if (tidyField !== undefined) return { kind: "tidy", survey: tidyField };
@@ -406,6 +410,15 @@ export function fieldLevelPlan(home: { x: number; z: number }, offset: PlotOffse
  */
 export function hasLevelWork(plan: { cut: readonly unknown[]; fill: readonly unknown[] }): boolean {
   return plan.cut.length > 0 || plan.fill.length > 0;
+}
+
+/**
+ * The levelling a building site needs for a pad at `padY`: `levelPlan` over
+ * the VILLAGE_SITE footprint, from the origin the building would get.
+ * Protected or unloaded columns are named in `blockers`.
+ */
+export function siteLevelPlan(home: { x: number; z: number }, offset: PlotOffset, padY: number, lookup: FarmLookup): ReturnType<typeof levelPlan> {
+  return levelPlan({ x: Math.floor(home.x) + offset.dx - SITE_HALF, z: Math.floor(home.z) + offset.dz - SITE_HALF }, padY, VILLAGE_SITE, lookup);
 }
 
 /** Natural ground the levelling may cut away. */
@@ -843,8 +856,9 @@ export class DevelopLandRunner {
       this.opts.logger.info({ building: next.building, cut: level.cut, filled: level.filled }, "develop: site levelled");
       const remaining = levelPlan(next.origin, next.origin.y - 1, VILLAGE_SITE, botLookup(bot));
       if (remaining.cut.length > 0 || remaining.fill.length > 0 || remaining.blockers.length > 0) {
-        this.defer(survey.offset, level.blocker ?? "building pad not verified level", level.cut === 0 && level.filled === 0 && data.cleared === 0);
-        return { ok: false, status: "failed", errorCode: "NOT_READY", message: "building pad not verified level; site deferred", retryable: true, data };
+        const blocker = level.blocker ?? remaining.blockers[0];
+        this.defer(survey.offset, blocker ?? "building pad not verified level", level.cut === 0 && level.filled === 0 && data.cleared === 0);
+        return { ok: false, status: "failed", errorCode: "NOT_READY", message: `building pad not verified level${blocker === undefined ? "" : `: ${blocker}`}; site deferred`, retryable: true, data, ...levelFailureReason(blocker) };
       }
       try {
         this.opts.builds!.start(next.building, villageDesign(next.building), { ...next.origin, dimension: home.dimension });

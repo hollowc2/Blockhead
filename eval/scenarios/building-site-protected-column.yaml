@@ -1,0 +1,91 @@
+id: building-site-protected-column
+origin: "production develop_land failures (2026-11-24 13:21, Maia @ 682f904): windmill sites 16,8 ('protected torch at 39,68,-35') and -24,-8 ('protected cobblestone at -4,65,-48') were picked again and again; each run cut 0, filled 0 and failed 'building pad not verified level' (anti-loop failures 13 and 28)"
+description: >-
+  The home fields are planted and there are plenty of trees, so the next
+  development is the first village building. The flattest nearby site
+  (plot 16,0) is flat except for one cobblestone block in its footprint,
+  which levelling may not remove; every other site in its ring carries a
+  one-block grass bump. One develop_land run should start the building on a site it
+  can level (cutting a bump), not spend itself on the blocked one.
+tags: [develop, buildings, levelling]
+llm: off
+budgets: { wall_seconds: 300, deaths: 0 }
+repeat: 5
+setup:
+  commands:
+    # Home plots: planted fields, so no home field is the next step.
+    - fill ~-10 ~-1 ~-2 ~-6 ~-1 ~2 minecraft:farmland
+    - fill ~-10 ~0 ~-2 ~-6 ~0 ~2 minecraft:wheat
+    - fill ~6 ~-1 ~-2 ~10 ~-1 ~2 minecraft:farmland
+    - fill ~6 ~0 ~-2 ~10 ~0 ~2 minecraft:wheat
+    - fill ~-2 ~-1 ~-10 ~2 ~-1 ~-6 minecraft:farmland
+    - fill ~-2 ~0 ~-10 ~2 ~0 ~-6 minecraft:wheat
+    # Sixteen grown oaks in the gaps between plots (offsets of 4 mod 8, which
+    # no field or site footprint covers), all in chunks loaded at spawn
+    # whichever way the slot meets chunk borders: no tree farm wanted.
+    - place feature minecraft:oak ~12 ~ ~12
+    - place feature minecraft:oak ~12 ~ ~-12
+    - place feature minecraft:oak ~-12 ~ ~12
+    - place feature minecraft:oak ~-12 ~ ~-12
+    - place feature minecraft:oak ~20 ~ ~12
+    - place feature minecraft:oak ~20 ~ ~-12
+    - place feature minecraft:oak ~20 ~ ~4
+    - place feature minecraft:oak ~20 ~ ~-4
+    - place feature minecraft:oak ~20 ~ ~20
+    - place feature minecraft:oak ~-12 ~ ~20
+    - place feature minecraft:oak ~12 ~ ~20
+    - place feature minecraft:oak ~4 ~ ~20
+    - place feature minecraft:oak ~-4 ~ ~20
+    - place feature minecraft:oak ~12 ~ ~28
+    - place feature minecraft:oak ~-12 ~ ~28
+    - place feature minecraft:oak ~4 ~ ~28
+    # Site 16,0 (loaded at spawn whichever way the slot meets chunk
+    # borders), flat but for a block it may not cut: the flattest site.
+    - setblock ~18 ~0 ~1 minecraft:cobblestone
+    # Every other site in that ring: a one-block bump each (levelling cuts it).
+    - setblock ~-15 ~0 ~-15 minecraft:grass_block
+    - setblock ~-15 ~0 ~-7 minecraft:grass_block
+    - setblock ~-15 ~0 ~1 minecraft:grass_block
+    - setblock ~-15 ~0 ~9 minecraft:grass_block
+    - setblock ~-15 ~0 ~17 minecraft:grass_block
+    - setblock ~-7 ~0 ~-15 minecraft:grass_block
+    - setblock ~-7 ~0 ~17 minecraft:grass_block
+    - setblock ~1 ~0 ~-15 minecraft:grass_block
+    - setblock ~1 ~0 ~17 minecraft:grass_block
+    - setblock ~9 ~0 ~-15 minecraft:grass_block
+    - setblock ~9 ~0 ~17 minecraft:grass_block
+    - setblock ~17 ~0 ~-15 minecraft:grass_block
+    - setblock ~17 ~0 ~-7 minecraft:grass_block
+    - setblock ~17 ~0 ~9 minecraft:grass_block
+    - setblock ~17 ~0 ~17 minecraft:grass_block
+  home: { x: 0, y: 0, z: 0 }
+  bot:
+    spawn: { x: 0, y: 0, z: 0 }
+    inventory:
+      - { item: stone_shovel, count: 1 }
+      - { item: stone_pickaxe, count: 1 }
+      - { item: stone_axe, count: 1 }
+      - { item: dirt, count: 32 }
+      - { item: bread, count: 16 }
+goal:
+  task: { type: develop_land, source: user }
+success:
+  - any_of:
+      - block_is: { x: -15, y: 0, z: -15, block: air }
+      - block_is: { x: -15, y: 0, z: -7, block: air }
+      - block_is: { x: -15, y: 0, z: 1, block: air }
+      - block_is: { x: -15, y: 0, z: 9, block: air }
+      - block_is: { x: -15, y: 0, z: 17, block: air }
+      - block_is: { x: -7, y: 0, z: -15, block: air }
+      - block_is: { x: -7, y: 0, z: 17, block: air }
+      - block_is: { x: 1, y: 0, z: -15, block: air }
+      - block_is: { x: 1, y: 0, z: 17, block: air }
+      - block_is: { x: 9, y: 0, z: -15, block: air }
+      - block_is: { x: 9, y: 0, z: 17, block: air }
+      - block_is: { x: 17, y: 0, z: -15, block: air }
+      - block_is: { x: 17, y: 0, z: -7, block: air }
+      - block_is: { x: 17, y: 0, z: 9, block: air }
+      - block_is: { x: 17, y: 0, z: 17, block: air }
+invariants:
+  - deaths_at_most: 0
+  - block_is: { x: 18, y: 0, z: 1, block: cobblestone }
