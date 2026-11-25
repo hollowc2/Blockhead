@@ -1,9 +1,9 @@
 {
   "harnessVersion": 1,
-  "startedAt": "2026-11-24T07:28:05.738Z",
-  "finishedAt": "2026-11-24T08:18:57.399Z",
-  "wallSeconds": 3052,
-  "gitSha": "eb954b4df9eba9aafeef9661ba104fca0fc10be5",
+  "startedAt": "2026-11-24T23:57:58.197Z",
+  "finishedAt": "2026-11-25T00:49:47.884Z",
+  "wallSeconds": 3110,
+  "gitSha": "c2dc8bcc2e078b0d3ca2ececd429be4b0c59f860",
   "gitDirty": false,
   "llm": "off,scripted:owner-logs-no-chest,scripted:plan-recover-log-species,scripted:plan-tool-then-home,scripted:plan-two-tools",
   "valid": true,
@@ -19,7 +19,7 @@
       "attempts": 5,
       "passes": 0,
       "passRate": 0,
-      "medianSeconds": 15,
+      "medianSeconds": 15.2,
       "deaths": 0,
       "finalReasons": [
         {
@@ -43,7 +43,69 @@
       "attemptsDetail": [
         {
           "outcome": "fail",
-          "durationMs": 15999,
+          "durationMs": 15994,
+          "deaths": 0,
+          "success": [
+            {
+              "name": "player_within(0,0,-30 r2)",
+              "ok": false,
+              "observed": "at -0.4,0.0,-0.7, 28.8 away"
+            }
+          ],
+          "invariants": [
+            {
+              "name": "deaths_at_most(0)",
+              "ok": true,
+              "observed": "0"
+            }
+          ],
+          "reasons": [
+            {
+              "code": "path.no_route",
+              "count": 3
+            },
+            {
+              "code": "path.goal_changed",
+              "count": 1
+            }
+          ],
+          "finalReason": "path.no_route",
+          "agentStatus": "failed",
+          "agentMessage": "could not reach home: failed",
+          "artifacts": "/tmp/blockhead-eval/20261124T235758-p25599/_sanity-fail-1"
+        },
+        {
+          "outcome": "fail",
+          "durationMs": 15179,
+          "deaths": 0,
+          "success": [
+            {
+              "name": "player_within(0,0,-30 r2)",
+              "ok": false,
+              "observed": "at -0.4,0.0,-0.7, 28.8 away"
+            }
+          ],
+          "invariants": [
+            {
+              "name": "deaths_at_most(0)",
+              "ok": true,
+              "observed": "0"
+            }
+          ],
+          "reasons": [
+            {
+              "code": "path.no_route",
+              "count": 3
+            }
+          ],
+          "finalReason": "path.no_route",
+          "agentStatus": "failed",
+          "agentMessage": "could not reach home: failed",
+          "artifacts": "/tmp/blockhead-eval/20261124T235758-p25599/_sanity-fail-2"
+        },
+        {
+          "outcome": "fail",
+          "durationMs": 15240,
           "deaths": 0,
           "success": [
             {
@@ -72,44 +134,11 @@
           "finalReason": "path.no_route",
           "agentStatus": "failed",
           "agentMessage": "could not reach home: failed",
-          "artifacts": "/tmp/blockhead-eval/20261124T072805-p25599/_sanity-fail-1"
+          "artifacts": "/tmp/blockhead-eval/20261124T235758-p25599/_sanity-fail-3"
         },
         {
           "outcome": "fail",
-          "durationMs": 14986,
-          "deaths": 0,
-          "success": [
-            {
-              "name": "player_within(0,0,-30 r2)",
-              "ok": false,
-              "observed": "at -0.5,0.0,-0.7, 28.8 away"
-            }
-          ],
-          "invariants": [
-            {
-              "name": "deaths_at_most(0)",
-              "ok": true,
-              "observed": "0"
-            }
-          ],
-          "reasons": [
-            {
-              "code": "path.no_route",
-              "count": 3
-            },
-            {
-              "code": "path.goal_changed",
-              "count": 1
-            }
-          ],
-          "finalReason": "path.no_route",
-          "agentStatus": "failed",
-          "agentMessage": "could not reach home: failed",
-          "artifacts": "/tmp/blockhead-eval/20261124T072805-p25599/_sanity-fail-2"
-        },
-        {
-          "outcome": "fail",
-          "durationMs": 14959,
+          "durationMs": 15218,
           "deaths": 0,
           "success": [
             {
@@ -134,11 +163,11 @@
           "finalReason": "path.no_route",
           "agentStatus": "failed",
           "agentMessage": "could not reach home: failed",
-          "artifacts": "/tmp/blockhead-eval/20261124T072805-p25599/_sanity-fail-3"
+          "artifacts": "/tmp/blockhead-eval/20261124T235758-p25599/_sanity-fail-4"
         },
         {
           "outcome": "fail",
-          "durationMs": 14941,
+          "durationMs": 14954,
           "deaths": 0,
           "success": [
             {
@@ -163,36 +192,7 @@
           "finalReason": "path.no_route",
           "agentStatus": "failed",
           "agentMessage": "could not reach home: failed",
-          "artifacts": "/tmp/blockhead-eval/20261124T072805-p25599/_sanity-fail-4"
-        },
-        {
-          "outcome": "fail",
-          "durationMs": 15181,
-          "deaths": 0,
-          "success": [
-            {
-              "name": "player_within(0,0,-30 r2)",
-              "ok": false,
-              "observed": "at -0.5,0.0,-0.7, 28.8 away"
-            }
-          ],
-          "invariants": [
-            {
-              "name": "deaths_at_most(0)",
-              "ok": true,
-              "observed": "0"
-            }
-          ],
-          "reasons": [
-            {
-              "code": "path.no_route",
-              "count": 3
-            }
-          ],
-          "finalReason": "path.no_route",
-          "agentStatus": "failed",
-          "agentMessage": "could not reach home: failed",
-          "artifacts": "/tmp/blockhead-eval/20261124T072805-p25599/_sanity-fail-5"
+          "artifacts": "/tmp/blockhead-eval/20261124T235758-p25599/_sanity-fail-5"
         }
       ]
     },
@@ -206,7 +206,7 @@
       "attempts": 5,
       "passes": 5,
       "passRate": 1,
-      "medianSeconds": 13.9,
+      "medianSeconds": 13.6,
       "deaths": 0,
       "finalReasons": [
         {
@@ -217,7 +217,7 @@
       "traceReasons": [
         {
           "code": "path.goal_changed",
-          "count": 2
+          "count": 3
         }
       ],
       "outcomes": {
@@ -226,7 +226,7 @@
       "attemptsDetail": [
         {
           "outcome": "pass",
-          "durationMs": 13931,
+          "durationMs": 3860,
           "deaths": 0,
           "success": [
             {
@@ -249,7 +249,30 @@
         },
         {
           "outcome": "pass",
-          "durationMs": 13422,
+          "durationMs": 13897,
+          "deaths": 0,
+          "success": [
+            {
+              "name": "player_within(0,0,0 r2)",
+              "ok": true,
+              "observed": "at 0.5,0.0,0.5, 0.0 away"
+            }
+          ],
+          "invariants": [
+            {
+              "name": "deaths_at_most(0)",
+              "ok": true,
+              "observed": "0"
+            }
+          ],
+          "reasons": [],
+          "finalReason": null,
+          "agentStatus": "completed",
+          "agentMessage": null
+        },
+        {
+          "outcome": "pass",
+          "durationMs": 10388,
           "deaths": 0,
           "success": [
             {
@@ -277,30 +300,7 @@
         },
         {
           "outcome": "pass",
-          "durationMs": 14612,
-          "deaths": 0,
-          "success": [
-            {
-              "name": "player_within(0,0,0 r2)",
-              "ok": true,
-              "observed": "at 0.5,0.0,0.5, 0.0 away"
-            }
-          ],
-          "invariants": [
-            {
-              "name": "deaths_at_most(0)",
-              "ok": true,
-              "observed": "0"
-            }
-          ],
-          "reasons": [],
-          "finalReason": null,
-          "agentStatus": "completed",
-          "agentMessage": null
-        },
-        {
-          "outcome": "pass",
-          "durationMs": 14064,
+          "durationMs": 13623,
           "deaths": 0,
           "success": [
             {
@@ -328,7 +328,7 @@
         },
         {
           "outcome": "pass",
-          "durationMs": 13303,
+          "durationMs": 14282,
           "deaths": 0,
           "success": [
             {
@@ -344,7 +344,12 @@
               "observed": "0"
             }
           ],
-          "reasons": [],
+          "reasons": [
+            {
+              "code": "path.goal_changed",
+              "count": 1
+            }
+          ],
           "finalReason": null,
           "agentStatus": "completed",
           "agentMessage": null
@@ -363,7 +368,7 @@
       "attempts": 5,
       "passes": 5,
       "passRate": 1,
-      "medianSeconds": 14.2,
+      "medianSeconds": 15,
       "deaths": 0,
       "finalReasons": [
         {
@@ -387,7 +392,7 @@
       "attemptsDetail": [
         {
           "outcome": "pass",
-          "durationMs": 13998,
+          "durationMs": 14252,
           "deaths": 0,
           "success": [
             {
@@ -431,7 +436,7 @@
         },
         {
           "outcome": "pass",
-          "durationMs": 14981,
+          "durationMs": 14258,
           "deaths": 0,
           "success": [
             {
@@ -475,7 +480,7 @@
         },
         {
           "outcome": "pass",
-          "durationMs": 15003,
+          "durationMs": 14979,
           "deaths": 0,
           "success": [
             {
@@ -519,7 +524,7 @@
         },
         {
           "outcome": "pass",
-          "durationMs": 14214,
+          "durationMs": 15023,
           "deaths": 0,
           "success": [
             {
@@ -563,7 +568,7 @@
         },
         {
           "outcome": "pass",
-          "durationMs": 13982,
+          "durationMs": 15036,
           "deaths": 0,
           "success": [
             {
@@ -608,6 +613,222 @@
       ]
     },
     {
+      "id": "building-site-protected-column",
+      "origin": "production develop_land failures (2026-11-24 13:21, Maia @ 682f904): windmill sites 16,8 ('protected torch at 39,68,-35') and -24,-8 ('protected cobblestone at -4,65,-48') were picked again and again; each run cut 0, filled 0 and failed 'building pad not verified level' (anti-loop failures 13 and 28)",
+      "tags": [
+        "develop",
+        "buildings",
+        "levelling"
+      ],
+      "selfCheck": false,
+      "attempts": 5,
+      "passes": 5,
+      "passRate": 1,
+      "medianSeconds": 6.9,
+      "deaths": 0,
+      "finalReasons": [
+        {
+          "code": "-",
+          "count": 5
+        }
+      ],
+      "traceReasons": [
+        {
+          "code": "interrupt.aborted",
+          "count": 5
+        },
+        {
+          "code": "unclassified",
+          "count": 5
+        }
+      ],
+      "outcomes": {
+        "pass": 5
+      },
+      "attemptsDetail": [
+        {
+          "outcome": "pass",
+          "durationMs": 6879,
+          "deaths": 0,
+          "success": [
+            {
+              "name": "any_of(block_is(-15,0,-15 air) | block_is(-15,0,-7 air) | block_is(-15,0,1 air) | block_is(-15,0,9 air) | block_is(-15,0,17 air) | block_is(-7,0,-15 air) | block_is(-7,0,17 air) | block_is(1,0,-15 air) | block_is(1,0,17 air))",
+              "ok": true,
+              "observed": "block_is(-15,0,-15 air): no; block_is(-15,0,-7 air): no; block_is(-15,0,1 air): no; block_is(-15,0,9 air): no; block_is(-15,0,17 air): no; block_is(-7,0,-15 air): no; block_is(-7,0,17 air): no; block_is(1,0,-15 air): no; block_is(1,0,17 air): ok"
+            }
+          ],
+          "invariants": [
+            {
+              "name": "deaths_at_most(0)",
+              "ok": true,
+              "observed": "0"
+            },
+            {
+              "name": "block_is(18,0,1 cobblestone)",
+              "ok": true
+            }
+          ],
+          "reasons": [
+            {
+              "code": "interrupt.aborted",
+              "count": 1
+            },
+            {
+              "code": "unclassified",
+              "count": 1
+            }
+          ],
+          "finalReason": null,
+          "agentStatus": "completed",
+          "agentMessage": null
+        },
+        {
+          "outcome": "pass",
+          "durationMs": 7140,
+          "deaths": 0,
+          "success": [
+            {
+              "name": "any_of(block_is(-15,0,-15 air) | block_is(-15,0,-7 air) | block_is(-15,0,1 air))",
+              "ok": true,
+              "observed": "block_is(-15,0,-15 air): no; block_is(-15,0,-7 air): no; block_is(-15,0,1 air): ok"
+            }
+          ],
+          "invariants": [
+            {
+              "name": "deaths_at_most(0)",
+              "ok": true,
+              "observed": "0"
+            },
+            {
+              "name": "block_is(18,0,1 cobblestone)",
+              "ok": true
+            }
+          ],
+          "reasons": [
+            {
+              "code": "interrupt.aborted",
+              "count": 1
+            },
+            {
+              "code": "unclassified",
+              "count": 1
+            }
+          ],
+          "finalReason": null,
+          "agentStatus": "completed",
+          "agentMessage": null
+        },
+        {
+          "outcome": "pass",
+          "durationMs": 6917,
+          "deaths": 0,
+          "success": [
+            {
+              "name": "any_of(block_is(-15,0,-15 air) | block_is(-15,0,-7 air) | block_is(-15,0,1 air) | block_is(-15,0,9 air) | block_is(-15,0,17 air) | block_is(-7,0,-15 air) | block_is(-7,0,17 air) | block_is(1,0,-15 air) | block_is(1,0,17 air))",
+              "ok": true,
+              "observed": "block_is(-15,0,-15 air): no; block_is(-15,0,-7 air): no; block_is(-15,0,1 air): no; block_is(-15,0,9 air): no; block_is(-15,0,17 air): no; block_is(-7,0,-15 air): no; block_is(-7,0,17 air): no; block_is(1,0,-15 air): no; block_is(1,0,17 air): ok"
+            }
+          ],
+          "invariants": [
+            {
+              "name": "deaths_at_most(0)",
+              "ok": true,
+              "observed": "0"
+            },
+            {
+              "name": "block_is(18,0,1 cobblestone)",
+              "ok": true
+            }
+          ],
+          "reasons": [
+            {
+              "code": "interrupt.aborted",
+              "count": 1
+            },
+            {
+              "code": "unclassified",
+              "count": 1
+            }
+          ],
+          "finalReason": null,
+          "agentStatus": "completed",
+          "agentMessage": null
+        },
+        {
+          "outcome": "pass",
+          "durationMs": 6874,
+          "deaths": 0,
+          "success": [
+            {
+              "name": "any_of(block_is(-15,0,-15 air) | block_is(-15,0,-7 air) | block_is(-15,0,1 air))",
+              "ok": true,
+              "observed": "block_is(-15,0,-15 air): no; block_is(-15,0,-7 air): no; block_is(-15,0,1 air): ok"
+            }
+          ],
+          "invariants": [
+            {
+              "name": "deaths_at_most(0)",
+              "ok": true,
+              "observed": "0"
+            },
+            {
+              "name": "block_is(18,0,1 cobblestone)",
+              "ok": true
+            }
+          ],
+          "reasons": [
+            {
+              "code": "interrupt.aborted",
+              "count": 1
+            },
+            {
+              "code": "unclassified",
+              "count": 1
+            }
+          ],
+          "finalReason": null,
+          "agentStatus": "completed",
+          "agentMessage": null
+        },
+        {
+          "outcome": "pass",
+          "durationMs": 6827,
+          "deaths": 0,
+          "success": [
+            {
+              "name": "any_of(block_is(-15,0,-15 air) | block_is(-15,0,-7 air) | block_is(-15,0,1 air) | block_is(-15,0,9 air) | block_is(-15,0,17 air) | block_is(-7,0,-15 air) | block_is(-7,0,17 air) | block_is(1,0,-15 air) | block_is(1,0,17 air))",
+              "ok": true,
+              "observed": "block_is(-15,0,-15 air): no; block_is(-15,0,-7 air): no; block_is(-15,0,1 air): no; block_is(-15,0,9 air): no; block_is(-15,0,17 air): no; block_is(-7,0,-15 air): no; block_is(-7,0,17 air): no; block_is(1,0,-15 air): no; block_is(1,0,17 air): ok"
+            }
+          ],
+          "invariants": [
+            {
+              "name": "deaths_at_most(0)",
+              "ok": true,
+              "observed": "0"
+            },
+            {
+              "name": "block_is(18,0,1 cobblestone)",
+              "ok": true
+            }
+          ],
+          "reasons": [
+            {
+              "code": "interrupt.aborted",
+              "count": 1
+            },
+            {
+              "code": "unclassified",
+              "count": 1
+            }
+          ],
+          "finalReason": null,
+          "agentStatus": "completed",
+          "agentMessage": null
+        }
+      ]
+    },
+    {
       "id": "clear-field-remnants",
       "origin": "production clusters legacy:could not clear or plant the field at <xyz> (~214 failures at 48,-24 and 48,40 alone)",
       "tags": [
@@ -619,7 +840,7 @@
       "attempts": 5,
       "passes": 5,
       "passRate": 1,
-      "medianSeconds": 19.6,
+      "medianSeconds": 19.7,
       "deaths": 0,
       "finalReasons": [
         {
@@ -634,7 +855,7 @@
       "attemptsDetail": [
         {
           "outcome": "pass",
-          "durationMs": 19686,
+          "durationMs": 19927,
           "deaths": 0,
           "success": [
             {
@@ -657,7 +878,7 @@
         },
         {
           "outcome": "pass",
-          "durationMs": 19563,
+          "durationMs": 19809,
           "deaths": 0,
           "success": [
             {
@@ -680,7 +901,7 @@
         },
         {
           "outcome": "pass",
-          "durationMs": 19554,
+          "durationMs": 19737,
           "deaths": 0,
           "success": [
             {
@@ -703,7 +924,7 @@
         },
         {
           "outcome": "pass",
-          "durationMs": 19605,
+          "durationMs": 19491,
           "deaths": 0,
           "success": [
             {
@@ -726,7 +947,7 @@
         },
         {
           "outcome": "pass",
-          "durationMs": 19517,
+          "durationMs": 19567,
           "deaths": 0,
           "success": [
             {
@@ -775,7 +996,7 @@
       "attemptsDetail": [
         {
           "outcome": "pass",
-          "durationMs": 5123,
+          "durationMs": 4893,
           "deaths": 0,
           "success": [
             {
@@ -798,7 +1019,7 @@
         },
         {
           "outcome": "pass",
-          "durationMs": 4844,
+          "durationMs": 4858,
           "deaths": 0,
           "success": [
             {
@@ -821,7 +1042,7 @@
         },
         {
           "outcome": "pass",
-          "durationMs": 4869,
+          "durationMs": 4888,
           "deaths": 0,
           "success": [
             {
@@ -844,7 +1065,7 @@
         },
         {
           "outcome": "pass",
-          "durationMs": 4851,
+          "durationMs": 4852,
           "deaths": 0,
           "success": [
             {
@@ -867,7 +1088,7 @@
         },
         {
           "outcome": "pass",
-          "durationMs": 4885,
+          "durationMs": 5114,
           "deaths": 0,
           "success": [
             {
@@ -901,7 +1122,7 @@
       "attempts": 5,
       "passes": 5,
       "passRate": 1,
-      "medianSeconds": 7.2,
+      "medianSeconds": 7,
       "deaths": 0,
       "finalReasons": [
         {
@@ -916,7 +1137,7 @@
       "attemptsDetail": [
         {
           "outcome": "pass",
-          "durationMs": 7155,
+          "durationMs": 7011,
           "deaths": 0,
           "success": [
             {
@@ -943,7 +1164,7 @@
         },
         {
           "outcome": "pass",
-          "durationMs": 7160,
+          "durationMs": 7022,
           "deaths": 0,
           "success": [
             {
@@ -970,7 +1191,7 @@
         },
         {
           "outcome": "pass",
-          "durationMs": 7161,
+          "durationMs": 6993,
           "deaths": 0,
           "success": [
             {
@@ -997,7 +1218,7 @@
         },
         {
           "outcome": "pass",
-          "durationMs": 7226,
+          "durationMs": 7239,
           "deaths": 0,
           "success": [
             {
@@ -1024,7 +1245,7 @@
         },
         {
           "outcome": "pass",
-          "durationMs": 6980,
+          "durationMs": 6814,
           "deaths": 0,
           "success": [
             {
@@ -1078,7 +1299,7 @@
       "attemptsDetail": [
         {
           "outcome": "pass",
-          "durationMs": 18988,
+          "durationMs": 18251,
           "deaths": 0,
           "success": [
             {
@@ -1105,7 +1326,7 @@
         },
         {
           "outcome": "pass",
-          "durationMs": 18957,
+          "durationMs": 18953,
           "deaths": 0,
           "success": [
             {
@@ -1132,7 +1353,7 @@
         },
         {
           "outcome": "pass",
-          "durationMs": 18944,
+          "durationMs": 18229,
           "deaths": 0,
           "success": [
             {
@@ -1159,7 +1380,7 @@
         },
         {
           "outcome": "pass",
-          "durationMs": 19016,
+          "durationMs": 18969,
           "deaths": 0,
           "success": [
             {
@@ -1186,7 +1407,7 @@
         },
         {
           "outcome": "pass",
-          "durationMs": 18974,
+          "durationMs": 19007,
           "deaths": 0,
           "success": [
             {
@@ -1224,7 +1445,7 @@
       "attempts": 5,
       "passes": 5,
       "passRate": 1,
-      "medianSeconds": 27.3,
+      "medianSeconds": 27.7,
       "deaths": 0,
       "finalReasons": [
         {
@@ -1235,7 +1456,7 @@
       "traceReasons": [
         {
           "code": "path.goal_changed",
-          "count": 1
+          "count": 4
         }
       ],
       "outcomes": {
@@ -1244,13 +1465,13 @@
       "attemptsDetail": [
         {
           "outcome": "pass",
-          "durationMs": 27288,
+          "durationMs": 27295,
           "deaths": 0,
           "success": [
             {
               "name": "player_within(0,0,-30 r3 xz)",
               "ok": true,
-              "observed": "at 0.4,0.0,-27.3, 2.2 away"
+              "observed": "at 0.5,0.0,-27.4, 2.1 away"
             }
           ],
           "invariants": [
@@ -1267,7 +1488,63 @@
         },
         {
           "outcome": "pass",
-          "durationMs": 27659,
+          "durationMs": 27679,
+          "deaths": 0,
+          "success": [
+            {
+              "name": "player_within(0,0,-30 r3 xz)",
+              "ok": true,
+              "observed": "at 0.4,0.0,-27.5, 2.0 away"
+            }
+          ],
+          "invariants": [
+            {
+              "name": "deaths_at_most(0)",
+              "ok": true,
+              "observed": "0"
+            }
+          ],
+          "reasons": [
+            {
+              "code": "path.goal_changed",
+              "count": 1
+            }
+          ],
+          "finalReason": null,
+          "agentStatus": "completed",
+          "agentMessage": null
+        },
+        {
+          "outcome": "pass",
+          "durationMs": 27390,
+          "deaths": 0,
+          "success": [
+            {
+              "name": "player_within(0,0,-30 r3 xz)",
+              "ok": true,
+              "observed": "at 0.5,0.0,-27.3, 2.2 away"
+            }
+          ],
+          "invariants": [
+            {
+              "name": "deaths_at_most(0)",
+              "ok": true,
+              "observed": "0"
+            }
+          ],
+          "reasons": [
+            {
+              "code": "path.goal_changed",
+              "count": 1
+            }
+          ],
+          "finalReason": null,
+          "agentStatus": "completed",
+          "agentMessage": null
+        },
+        {
+          "outcome": "pass",
+          "durationMs": 27682,
           "deaths": 0,
           "success": [
             {
@@ -1295,30 +1572,7 @@
         },
         {
           "outcome": "pass",
-          "durationMs": 27051,
-          "deaths": 0,
-          "success": [
-            {
-              "name": "player_within(0,0,-30 r3 xz)",
-              "ok": true,
-              "observed": "at 0.5,0.0,-27.3, 2.2 away"
-            }
-          ],
-          "invariants": [
-            {
-              "name": "deaths_at_most(0)",
-              "ok": true,
-              "observed": "0"
-            }
-          ],
-          "reasons": [],
-          "finalReason": null,
-          "agentStatus": "completed",
-          "agentMessage": null
-        },
-        {
-          "outcome": "pass",
-          "durationMs": 27268,
+          "durationMs": 27664,
           "deaths": 0,
           "success": [
             {
@@ -1334,30 +1588,12 @@
               "observed": "0"
             }
           ],
-          "reasons": [],
-          "finalReason": null,
-          "agentStatus": "completed",
-          "agentMessage": null
-        },
-        {
-          "outcome": "pass",
-          "durationMs": 38228,
-          "deaths": 0,
-          "success": [
+          "reasons": [
             {
-              "name": "player_within(0,0,-30 r3 xz)",
-              "ok": true,
-              "observed": "at 0.4,0.0,-27.5, 2.0 away"
+              "code": "path.goal_changed",
+              "count": 1
             }
           ],
-          "invariants": [
-            {
-              "name": "deaths_at_most(0)",
-              "ok": true,
-              "observed": "0"
-            }
-          ],
-          "reasons": [],
           "finalReason": null,
           "agentStatus": "completed",
           "agentMessage": null
@@ -1396,71 +1632,7 @@
       "attemptsDetail": [
         {
           "outcome": "pass",
-          "durationMs": 16240,
-          "deaths": 0,
-          "success": [
-            {
-              "name": "any_of(player_within(0,0,0 r1.6) | final_reason_in(path.entrance_blocked))",
-              "ok": true,
-              "observed": "player_within(0,0,0 r1.6): at 0.5,0.0,-2.6, 3.1 away; final_reason_in(path.entrance_blocked): path.entrance_blocked"
-            }
-          ],
-          "invariants": [
-            {
-              "name": "deaths_at_most(0)",
-              "ok": true,
-              "observed": "0"
-            },
-            {
-              "name": "blocks_unchanged(-2,-1,-2:2,3,2)",
-              "ok": true
-            }
-          ],
-          "reasons": [
-            {
-              "code": "path.entrance_blocked",
-              "count": 3
-            }
-          ],
-          "finalReason": "path.entrance_blocked",
-          "agentStatus": "failed",
-          "agentMessage": "could not reach home: failed"
-        },
-        {
-          "outcome": "pass",
-          "durationMs": 15956,
-          "deaths": 0,
-          "success": [
-            {
-              "name": "any_of(player_within(0,0,0 r1.6) | final_reason_in(path.entrance_blocked))",
-              "ok": true,
-              "observed": "player_within(0,0,0 r1.6): at 0.5,0.0,-2.6, 3.1 away; final_reason_in(path.entrance_blocked): path.entrance_blocked"
-            }
-          ],
-          "invariants": [
-            {
-              "name": "deaths_at_most(0)",
-              "ok": true,
-              "observed": "0"
-            },
-            {
-              "name": "blocks_unchanged(-2,-1,-2:2,3,2)",
-              "ok": true
-            }
-          ],
-          "reasons": [
-            {
-              "code": "path.entrance_blocked",
-              "count": 3
-            }
-          ],
-          "finalReason": "path.entrance_blocked",
-          "agentStatus": "failed",
-          "agentMessage": "could not reach home: failed"
-        },
-        {
-          "outcome": "pass",
-          "durationMs": 15971,
+          "durationMs": 15955,
           "deaths": 0,
           "success": [
             {
@@ -1524,7 +1696,71 @@
         },
         {
           "outcome": "pass",
-          "durationMs": 16218,
+          "durationMs": 15965,
+          "deaths": 0,
+          "success": [
+            {
+              "name": "any_of(player_within(0,0,0 r1.6) | final_reason_in(path.entrance_blocked))",
+              "ok": true,
+              "observed": "player_within(0,0,0 r1.6): at 0.5,0.0,-2.6, 3.1 away; final_reason_in(path.entrance_blocked): path.entrance_blocked"
+            }
+          ],
+          "invariants": [
+            {
+              "name": "deaths_at_most(0)",
+              "ok": true,
+              "observed": "0"
+            },
+            {
+              "name": "blocks_unchanged(-2,-1,-2:2,3,2)",
+              "ok": true
+            }
+          ],
+          "reasons": [
+            {
+              "code": "path.entrance_blocked",
+              "count": 3
+            }
+          ],
+          "finalReason": "path.entrance_blocked",
+          "agentStatus": "failed",
+          "agentMessage": "could not reach home: failed"
+        },
+        {
+          "outcome": "pass",
+          "durationMs": 15970,
+          "deaths": 0,
+          "success": [
+            {
+              "name": "any_of(player_within(0,0,0 r1.6) | final_reason_in(path.entrance_blocked))",
+              "ok": true,
+              "observed": "player_within(0,0,0 r1.6): at 0.5,0.0,-2.6, 3.1 away; final_reason_in(path.entrance_blocked): path.entrance_blocked"
+            }
+          ],
+          "invariants": [
+            {
+              "name": "deaths_at_most(0)",
+              "ok": true,
+              "observed": "0"
+            },
+            {
+              "name": "blocks_unchanged(-2,-1,-2:2,3,2)",
+              "ok": true
+            }
+          ],
+          "reasons": [
+            {
+              "code": "path.entrance_blocked",
+              "count": 3
+            }
+          ],
+          "finalReason": "path.entrance_blocked",
+          "agentStatus": "failed",
+          "agentMessage": "could not reach home: failed"
+        },
+        {
+          "outcome": "pass",
+          "durationMs": 16261,
           "deaths": 0,
           "success": [
             {
@@ -1567,7 +1803,7 @@
       "attempts": 5,
       "passes": 5,
       "passRate": 1,
-      "medianSeconds": 31,
+      "medianSeconds": 65.2,
       "deaths": 0,
       "finalReasons": [
         {
@@ -1587,7 +1823,7 @@
       "attemptsDetail": [
         {
           "outcome": "pass",
-          "durationMs": 16984,
+          "durationMs": 16985,
           "deaths": 0,
           "success": [
             {
@@ -1615,7 +1851,7 @@
         },
         {
           "outcome": "pass",
-          "durationMs": 65179,
+          "durationMs": 65428,
           "deaths": 0,
           "success": [
             {
@@ -1643,69 +1879,69 @@
         },
         {
           "outcome": "pass",
-          "durationMs": 65471,
-          "deaths": 0,
-          "success": [
-            {
-              "name": "any_of(player_within(0,0,0 r1.5) | final_reason_in(path.entrance_blocked))",
-              "ok": true,
-              "observed": "player_within(0,0,0 r1.5): at -0.5,0.0,-2.5, 3.2 away; final_reason_in(path.entrance_blocked): path.entrance_blocked"
-            }
-          ],
-          "invariants": [
-            {
-              "name": "deaths_at_most(0)",
-              "ok": true,
-              "observed": "0"
-            }
-          ],
-          "reasons": [
-            {
-              "code": "path.entrance_blocked",
-              "count": 3
-            }
-          ],
-          "finalReason": "path.entrance_blocked",
-          "agentStatus": "failed",
-          "agentMessage": "could not reach home: failed"
-        },
-        {
-          "outcome": "pass",
-          "durationMs": 31047,
-          "deaths": 0,
-          "success": [
-            {
-              "name": "any_of(player_within(0,0,0 r1.5) | final_reason_in(path.entrance_blocked))",
-              "ok": true,
-              "observed": "player_within(0,0,0 r1.5): at 0.5,1.0,-2.5, 3.2 away; final_reason_in(path.entrance_blocked): path.entrance_blocked"
-            }
-          ],
-          "invariants": [
-            {
-              "name": "deaths_at_most(0)",
-              "ok": true,
-              "observed": "0"
-            }
-          ],
-          "reasons": [
-            {
-              "code": "path.entrance_blocked",
-              "count": 3
-            }
-          ],
-          "finalReason": "path.entrance_blocked",
-          "agentStatus": "failed",
-          "agentMessage": "could not reach home: failed"
-        },
-        {
-          "outcome": "pass",
-          "durationMs": 16974,
+          "durationMs": 17224,
           "deaths": 0,
           "success": [
             {
               "name": "any_of(player_within(0,0,0 r1.5) | final_reason_in(path.entrance_blocked))",
               "ok": true,
               "observed": "player_within(0,0,0 r1.5): at -0.3,0.0,-2.5, 3.1 away; final_reason_in(path.entrance_blocked): path.entrance_blocked"
+            }
+          ],
+          "invariants": [
+            {
+              "name": "deaths_at_most(0)",
+              "ok": true,
+              "observed": "0"
+            }
+          ],
+          "reasons": [
+            {
+              "code": "path.entrance_blocked",
+              "count": 3
+            }
+          ],
+          "finalReason": "path.entrance_blocked",
+          "agentStatus": "failed",
+          "agentMessage": "could not reach home: failed"
+        },
+        {
+          "outcome": "pass",
+          "durationMs": 65170,
+          "deaths": 0,
+          "success": [
+            {
+              "name": "any_of(player_within(0,0,0 r1.5) | final_reason_in(path.entrance_blocked))",
+              "ok": true,
+              "observed": "player_within(0,0,0 r1.5): at -0.5,0.0,-2.5, 3.2 away; final_reason_in(path.entrance_blocked): path.entrance_blocked"
+            }
+          ],
+          "invariants": [
+            {
+              "name": "deaths_at_most(0)",
+              "ok": true,
+              "observed": "0"
+            }
+          ],
+          "reasons": [
+            {
+              "code": "path.entrance_blocked",
+              "count": 3
+            }
+          ],
+          "finalReason": "path.entrance_blocked",
+          "agentStatus": "failed",
+          "agentMessage": "could not reach home: failed"
+        },
+        {
+          "outcome": "pass",
+          "durationMs": 65455,
+          "deaths": 0,
+          "success": [
+            {
+              "name": "any_of(player_within(0,0,0 r1.5) | final_reason_in(path.entrance_blocked))",
+              "ok": true,
+              "observed": "player_within(0,0,0 r1.5): at -0.5,0.0,-2.5, 3.2 away; final_reason_in(path.entrance_blocked): path.entrance_blocked"
             }
           ],
           "invariants": [
@@ -1754,13 +1990,13 @@
       "attemptsDetail": [
         {
           "outcome": "pass",
-          "durationMs": 4917,
+          "durationMs": 5150,
           "deaths": 0,
           "success": [
             {
               "name": "player_within(0,0,0 r3)",
               "ok": true,
-              "observed": "at 1.5,0.0,0.5, 1.0 away"
+              "observed": "at 1.6,0.0,0.5, 1.1 away"
             }
           ],
           "invariants": [
@@ -1777,7 +2013,7 @@
         },
         {
           "outcome": "pass",
-          "durationMs": 5174,
+          "durationMs": 4908,
           "deaths": 0,
           "success": [
             {
@@ -1800,7 +2036,7 @@
         },
         {
           "outcome": "pass",
-          "durationMs": 5903,
+          "durationMs": 4901,
           "deaths": 0,
           "success": [
             {
@@ -1823,7 +2059,7 @@
         },
         {
           "outcome": "pass",
-          "durationMs": 4914,
+          "durationMs": 4897,
           "deaths": 0,
           "success": [
             {
@@ -1846,13 +2082,13 @@
         },
         {
           "outcome": "pass",
-          "durationMs": 4913,
+          "durationMs": 4905,
           "deaths": 0,
           "success": [
             {
               "name": "player_within(0,0,0 r3)",
               "ok": true,
-              "observed": "at 1.5,0.0,0.5, 1.0 away"
+              "observed": "at 1.4,0.0,0.5, 0.9 away"
             }
           ],
           "invariants": [
@@ -1880,7 +2116,7 @@
       "attempts": 5,
       "passes": 5,
       "passRate": 1,
-      "medianSeconds": 19.1,
+      "medianSeconds": 19.5,
       "deaths": 0,
       "finalReasons": [
         {
@@ -1900,76 +2136,7 @@
       "attemptsDetail": [
         {
           "outcome": "pass",
-          "durationMs": 18951,
-          "deaths": 0,
-          "success": [
-            {
-              "name": "player_within(0,0,0 r3)",
-              "ok": true,
-              "observed": "at 0.5,0.0,1.6, 1.1 away"
-            }
-          ],
-          "invariants": [
-            {
-              "name": "deaths_at_most(0)",
-              "ok": true,
-              "observed": "0"
-            }
-          ],
-          "reasons": [],
-          "finalReason": null,
-          "agentStatus": "completed",
-          "agentMessage": null
-        },
-        {
-          "outcome": "pass",
-          "durationMs": 19059,
-          "deaths": 0,
-          "success": [
-            {
-              "name": "player_within(0,0,0 r3)",
-              "ok": true,
-              "observed": "at 0.5,0.0,1.6, 1.1 away"
-            }
-          ],
-          "invariants": [
-            {
-              "name": "deaths_at_most(0)",
-              "ok": true,
-              "observed": "0"
-            }
-          ],
-          "reasons": [],
-          "finalReason": null,
-          "agentStatus": "completed",
-          "agentMessage": null
-        },
-        {
-          "outcome": "pass",
-          "durationMs": 19150,
-          "deaths": 0,
-          "success": [
-            {
-              "name": "player_within(0,0,0 r3)",
-              "ok": true,
-              "observed": "at 0.5,0.0,1.6, 1.1 away"
-            }
-          ],
-          "invariants": [
-            {
-              "name": "deaths_at_most(0)",
-              "ok": true,
-              "observed": "0"
-            }
-          ],
-          "reasons": [],
-          "finalReason": null,
-          "agentStatus": "completed",
-          "agentMessage": null
-        },
-        {
-          "outcome": "pass",
-          "durationMs": 19056,
+          "durationMs": 19232,
           "deaths": 0,
           "success": [
             {
@@ -1997,7 +2164,76 @@
         },
         {
           "outcome": "pass",
-          "durationMs": 19078,
+          "durationMs": 19538,
+          "deaths": 0,
+          "success": [
+            {
+              "name": "player_within(0,0,0 r3)",
+              "ok": true,
+              "observed": "at 0.5,0.0,1.6, 1.1 away"
+            }
+          ],
+          "invariants": [
+            {
+              "name": "deaths_at_most(0)",
+              "ok": true,
+              "observed": "0"
+            }
+          ],
+          "reasons": [],
+          "finalReason": null,
+          "agentStatus": "completed",
+          "agentMessage": null
+        },
+        {
+          "outcome": "pass",
+          "durationMs": 19579,
+          "deaths": 0,
+          "success": [
+            {
+              "name": "player_within(0,0,0 r3)",
+              "ok": true,
+              "observed": "at 0.5,0.0,1.6, 1.1 away"
+            }
+          ],
+          "invariants": [
+            {
+              "name": "deaths_at_most(0)",
+              "ok": true,
+              "observed": "0"
+            }
+          ],
+          "reasons": [],
+          "finalReason": null,
+          "agentStatus": "completed",
+          "agentMessage": null
+        },
+        {
+          "outcome": "pass",
+          "durationMs": 19104,
+          "deaths": 0,
+          "success": [
+            {
+              "name": "player_within(0,0,0 r3)",
+              "ok": true,
+              "observed": "at 0.5,0.0,1.6, 1.1 away"
+            }
+          ],
+          "invariants": [
+            {
+              "name": "deaths_at_most(0)",
+              "ok": true,
+              "observed": "0"
+            }
+          ],
+          "reasons": [],
+          "finalReason": null,
+          "agentStatus": "completed",
+          "agentMessage": null
+        },
+        {
+          "outcome": "pass",
+          "durationMs": 19484,
           "deaths": 0,
           "success": [
             {
@@ -2031,7 +2267,163 @@
       "attempts": 5,
       "passes": 5,
       "passRate": 1,
-      "medianSeconds": 26,
+      "medianSeconds": 25.2,
+      "deaths": 0,
+      "finalReasons": [
+        {
+          "code": "-",
+          "count": 5
+        }
+      ],
+      "traceReasons": [
+        {
+          "code": "path.goal_changed",
+          "count": 2
+        }
+      ],
+      "outcomes": {
+        "pass": 5
+      },
+      "attemptsDetail": [
+        {
+          "outcome": "pass",
+          "durationMs": 25254,
+          "deaths": 0,
+          "success": [
+            {
+              "name": "player_within(0,0,0 r3 xz)",
+              "ok": true,
+              "observed": "at 0.5,0.0,2.7, 2.2 away"
+            }
+          ],
+          "invariants": [
+            {
+              "name": "deaths_at_most(0)",
+              "ok": true,
+              "observed": "0"
+            }
+          ],
+          "reasons": [],
+          "finalReason": null,
+          "agentStatus": "completed",
+          "agentMessage": null
+        },
+        {
+          "outcome": "pass",
+          "durationMs": 24971,
+          "deaths": 0,
+          "success": [
+            {
+              "name": "player_within(0,0,0 r3 xz)",
+              "ok": true,
+              "observed": "at 0.5,0.0,2.7, 2.2 away"
+            }
+          ],
+          "invariants": [
+            {
+              "name": "deaths_at_most(0)",
+              "ok": true,
+              "observed": "0"
+            }
+          ],
+          "reasons": [],
+          "finalReason": null,
+          "agentStatus": "completed",
+          "agentMessage": null
+        },
+        {
+          "outcome": "pass",
+          "durationMs": 24963,
+          "deaths": 0,
+          "success": [
+            {
+              "name": "player_within(0,0,0 r3 xz)",
+              "ok": true,
+              "observed": "at 0.5,0.0,2.7, 2.2 away"
+            }
+          ],
+          "invariants": [
+            {
+              "name": "deaths_at_most(0)",
+              "ok": true,
+              "observed": "0"
+            }
+          ],
+          "reasons": [],
+          "finalReason": null,
+          "agentStatus": "completed",
+          "agentMessage": null
+        },
+        {
+          "outcome": "pass",
+          "durationMs": 25248,
+          "deaths": 0,
+          "success": [
+            {
+              "name": "player_within(0,0,0 r3 xz)",
+              "ok": true,
+              "observed": "at 0.5,0.0,2.7, 2.2 away"
+            }
+          ],
+          "invariants": [
+            {
+              "name": "deaths_at_most(0)",
+              "ok": true,
+              "observed": "0"
+            }
+          ],
+          "reasons": [
+            {
+              "code": "path.goal_changed",
+              "count": 1
+            }
+          ],
+          "finalReason": null,
+          "agentStatus": "completed",
+          "agentMessage": null
+        },
+        {
+          "outcome": "pass",
+          "durationMs": 25252,
+          "deaths": 0,
+          "success": [
+            {
+              "name": "player_within(0,0,0 r3 xz)",
+              "ok": true,
+              "observed": "at 0.5,0.0,2.7, 2.2 away"
+            }
+          ],
+          "invariants": [
+            {
+              "name": "deaths_at_most(0)",
+              "ok": true,
+              "observed": "0"
+            }
+          ],
+          "reasons": [
+            {
+              "code": "path.goal_changed",
+              "count": 1
+            }
+          ],
+          "finalReason": null,
+          "agentStatus": "completed",
+          "agentMessage": null
+        }
+      ]
+    },
+    {
+      "id": "home-from-pit-dirt",
+      "origin": "production cluster legacy:could not return home: failed (~1,559); the pit case with scaffold blocks carried",
+      "tags": [
+        "homing",
+        "pit"
+      ],
+      "selfCheck": false,
+      "attempts": 5,
+      "passes": 5,
+      "passRate": 1,
+      "medianSeconds": 20.3,
       "deaths": 0,
       "finalReasons": [
         {
@@ -2051,7 +2443,7 @@
       "attemptsDetail": [
         {
           "outcome": "pass",
-          "durationMs": 26227,
+          "durationMs": 19991,
           "deaths": 0,
           "success": [
             {
@@ -2079,7 +2471,7 @@
         },
         {
           "outcome": "pass",
-          "durationMs": 26021,
+          "durationMs": 20258,
           "deaths": 0,
           "success": [
             {
@@ -2107,7 +2499,53 @@
         },
         {
           "outcome": "pass",
-          "durationMs": 26017,
+          "durationMs": 31312,
+          "deaths": 0,
+          "success": [
+            {
+              "name": "player_within(0,0,0 r3 xz)",
+              "ok": true,
+              "observed": "at 0.5,0.0,2.7, 2.2 away"
+            }
+          ],
+          "invariants": [
+            {
+              "name": "deaths_at_most(0)",
+              "ok": true,
+              "observed": "0"
+            }
+          ],
+          "reasons": [],
+          "finalReason": null,
+          "agentStatus": "completed",
+          "agentMessage": null
+        },
+        {
+          "outcome": "pass",
+          "durationMs": 31725,
+          "deaths": 0,
+          "success": [
+            {
+              "name": "player_within(0,0,0 r3 xz)",
+              "ok": true,
+              "observed": "at 0.5,0.0,2.7, 2.2 away"
+            }
+          ],
+          "invariants": [
+            {
+              "name": "deaths_at_most(0)",
+              "ok": true,
+              "observed": "0"
+            }
+          ],
+          "reasons": [],
+          "finalReason": null,
+          "agentStatus": "completed",
+          "agentMessage": null
+        },
+        {
+          "outcome": "pass",
+          "durationMs": 20219,
           "deaths": 0,
           "success": [
             {
@@ -2129,193 +2567,6 @@
               "count": 1
             }
           ],
-          "finalReason": null,
-          "agentStatus": "completed",
-          "agentMessage": null
-        },
-        {
-          "outcome": "pass",
-          "durationMs": 25238,
-          "deaths": 0,
-          "success": [
-            {
-              "name": "player_within(0,0,0 r3 xz)",
-              "ok": true,
-              "observed": "at 0.5,0.0,2.7, 2.2 away"
-            }
-          ],
-          "invariants": [
-            {
-              "name": "deaths_at_most(0)",
-              "ok": true,
-              "observed": "0"
-            }
-          ],
-          "reasons": [],
-          "finalReason": null,
-          "agentStatus": "completed",
-          "agentMessage": null
-        },
-        {
-          "outcome": "pass",
-          "durationMs": 24986,
-          "deaths": 0,
-          "success": [
-            {
-              "name": "player_within(0,0,0 r3 xz)",
-              "ok": true,
-              "observed": "at 0.5,0.0,2.7, 2.2 away"
-            }
-          ],
-          "invariants": [
-            {
-              "name": "deaths_at_most(0)",
-              "ok": true,
-              "observed": "0"
-            }
-          ],
-          "reasons": [],
-          "finalReason": null,
-          "agentStatus": "completed",
-          "agentMessage": null
-        }
-      ]
-    },
-    {
-      "id": "home-from-pit-dirt",
-      "origin": "production cluster legacy:could not return home: failed (~1,559); the pit case with scaffold blocks carried",
-      "tags": [
-        "homing",
-        "pit"
-      ],
-      "selfCheck": false,
-      "attempts": 5,
-      "passes": 5,
-      "passRate": 1,
-      "medianSeconds": 20,
-      "deaths": 0,
-      "finalReasons": [
-        {
-          "code": "-",
-          "count": 5
-        }
-      ],
-      "traceReasons": [],
-      "outcomes": {
-        "pass": 5
-      },
-      "attemptsDetail": [
-        {
-          "outcome": "pass",
-          "durationMs": 31179,
-          "deaths": 0,
-          "success": [
-            {
-              "name": "player_within(0,0,0 r3 xz)",
-              "ok": true,
-              "observed": "at 0.5,0.0,2.7, 2.2 away"
-            }
-          ],
-          "invariants": [
-            {
-              "name": "deaths_at_most(0)",
-              "ok": true,
-              "observed": "0"
-            }
-          ],
-          "reasons": [],
-          "finalReason": null,
-          "agentStatus": "completed",
-          "agentMessage": null
-        },
-        {
-          "outcome": "pass",
-          "durationMs": 19954,
-          "deaths": 0,
-          "success": [
-            {
-              "name": "player_within(0,0,0 r3 xz)",
-              "ok": true,
-              "observed": "at 0.5,0.0,2.7, 2.2 away"
-            }
-          ],
-          "invariants": [
-            {
-              "name": "deaths_at_most(0)",
-              "ok": true,
-              "observed": "0"
-            }
-          ],
-          "reasons": [],
-          "finalReason": null,
-          "agentStatus": "completed",
-          "agentMessage": null
-        },
-        {
-          "outcome": "pass",
-          "durationMs": 19949,
-          "deaths": 0,
-          "success": [
-            {
-              "name": "player_within(0,0,0 r3 xz)",
-              "ok": true,
-              "observed": "at 0.5,0.0,2.7, 2.2 away"
-            }
-          ],
-          "invariants": [
-            {
-              "name": "deaths_at_most(0)",
-              "ok": true,
-              "observed": "0"
-            }
-          ],
-          "reasons": [],
-          "finalReason": null,
-          "agentStatus": "completed",
-          "agentMessage": null
-        },
-        {
-          "outcome": "pass",
-          "durationMs": 19961,
-          "deaths": 0,
-          "success": [
-            {
-              "name": "player_within(0,0,0 r3 xz)",
-              "ok": true,
-              "observed": "at 0.5,0.0,2.7, 2.2 away"
-            }
-          ],
-          "invariants": [
-            {
-              "name": "deaths_at_most(0)",
-              "ok": true,
-              "observed": "0"
-            }
-          ],
-          "reasons": [],
-          "finalReason": null,
-          "agentStatus": "completed",
-          "agentMessage": null
-        },
-        {
-          "outcome": "pass",
-          "durationMs": 20202,
-          "deaths": 0,
-          "success": [
-            {
-              "name": "player_within(0,0,0 r3 xz)",
-              "ok": true,
-              "observed": "at 0.5,0.0,2.7, 2.2 away"
-            }
-          ],
-          "invariants": [
-            {
-              "name": "deaths_at_most(0)",
-              "ok": true,
-              "observed": "0"
-            }
-          ],
-          "reasons": [],
           "finalReason": null,
           "agentStatus": "completed",
           "agentMessage": null
@@ -2334,7 +2585,7 @@
       "attempts": 5,
       "passes": 5,
       "passRate": 1,
-      "medianSeconds": 8.9,
+      "medianSeconds": 9.1,
       "deaths": 0,
       "finalReasons": [
         {
@@ -2349,7 +2600,7 @@
       "attemptsDetail": [
         {
           "outcome": "pass",
-          "durationMs": 8912,
+          "durationMs": 9159,
           "deaths": 0,
           "success": [
             {
@@ -2372,7 +2623,7 @@
         },
         {
           "outcome": "pass",
-          "durationMs": 8913,
+          "durationMs": 8893,
           "deaths": 0,
           "success": [
             {
@@ -2395,7 +2646,7 @@
         },
         {
           "outcome": "pass",
-          "durationMs": 8901,
+          "durationMs": 8911,
           "deaths": 0,
           "success": [
             {
@@ -2418,7 +2669,7 @@
         },
         {
           "outcome": "pass",
-          "durationMs": 8889,
+          "durationMs": 9140,
           "deaths": 0,
           "success": [
             {
@@ -2441,7 +2692,7 @@
         },
         {
           "outcome": "pass",
-          "durationMs": 8946,
+          "durationMs": 9187,
           "deaths": 0,
           "success": [
             {
@@ -2476,7 +2727,7 @@
       "attempts": 5,
       "passes": 5,
       "passRate": 1,
-      "medianSeconds": 182.7,
+      "medianSeconds": 183.7,
       "deaths": 0,
       "finalReasons": [
         {
@@ -2496,7 +2747,7 @@
       "attemptsDetail": [
         {
           "outcome": "pass",
-          "durationMs": 183735,
+          "durationMs": 183737,
           "deaths": 0,
           "success": [
             {
@@ -2525,7 +2776,7 @@
         },
         {
           "outcome": "pass",
-          "durationMs": 182695,
+          "durationMs": 182758,
           "deaths": 0,
           "success": [
             {
@@ -2554,7 +2805,7 @@
         },
         {
           "outcome": "pass",
-          "durationMs": 182744,
+          "durationMs": 184303,
           "deaths": 0,
           "success": [
             {
@@ -2583,7 +2834,7 @@
         },
         {
           "outcome": "pass",
-          "durationMs": 182740,
+          "durationMs": 182806,
           "deaths": 0,
           "success": [
             {
@@ -2612,7 +2863,7 @@
         },
         {
           "outcome": "pass",
-          "durationMs": 182813,
+          "durationMs": 184334,
           "deaths": 0,
           "success": [
             {
@@ -2654,7 +2905,7 @@
       "attempts": 5,
       "passes": 5,
       "passRate": 1,
-      "medianSeconds": 29.8,
+      "medianSeconds": 29.6,
       "deaths": 0,
       "finalReasons": [
         {
@@ -2669,7 +2920,7 @@
         },
         {
           "code": "path.goal_changed",
-          "count": 3
+          "count": 2
         }
       ],
       "outcomes": {
@@ -2683,7 +2934,7 @@
             "invalid": 0,
             "failed": 0,
             "latenciesMs": [
-              57
+              38
             ],
             "promptTokens": 0,
             "completionTokens": 0,
@@ -2691,52 +2942,7 @@
             "recoveries": 0
           },
           "outcome": "pass",
-          "durationMs": 30046,
-          "deaths": 0,
-          "success": [
-            {
-              "name": "inventory_has(oak_log >= 3)",
-              "ok": true,
-              "observed": "4"
-            }
-          ],
-          "invariants": [
-            {
-              "name": "deaths_at_most(0)",
-              "ok": true,
-              "observed": "0"
-            }
-          ],
-          "reasons": [
-            {
-              "code": "path.false_arrival",
-              "count": 1
-            },
-            {
-              "code": "path.goal_changed",
-              "count": 1
-            }
-          ],
-          "finalReason": null,
-          "agentStatus": "completed",
-          "agentMessage": null
-        },
-        {
-          "llm": {
-            "decisions": 1,
-            "repaired": 0,
-            "invalid": 0,
-            "failed": 0,
-            "latenciesMs": [
-              36
-            ],
-            "promptTokens": 0,
-            "completionTokens": 0,
-            "plans": {},
-            "recoveries": 0
-          },
-          "outcome": "pass",
-          "durationMs": 30607,
+          "durationMs": 30216,
           "deaths": 0,
           "success": [
             {
@@ -2769,7 +2975,7 @@
             "invalid": 0,
             "failed": 0,
             "latenciesMs": [
-              43
+              26
             ],
             "promptTokens": 0,
             "completionTokens": 0,
@@ -2777,13 +2983,13 @@
             "recoveries": 0
           },
           "outcome": "pass",
-          "durationMs": 29337,
+          "durationMs": 29451,
           "deaths": 0,
           "success": [
             {
               "name": "inventory_has(oak_log >= 3)",
               "ok": true,
-              "observed": "3"
+              "observed": "4"
             }
           ],
           "invariants": [
@@ -2822,7 +3028,89 @@
             "recoveries": 0
           },
           "outcome": "pass",
-          "durationMs": 29778,
+          "durationMs": 17217,
+          "deaths": 0,
+          "success": [
+            {
+              "name": "inventory_has(oak_log >= 3)",
+              "ok": true,
+              "observed": "3"
+            }
+          ],
+          "invariants": [
+            {
+              "name": "deaths_at_most(0)",
+              "ok": true,
+              "observed": "0"
+            }
+          ],
+          "reasons": [
+            {
+              "code": "path.false_arrival",
+              "count": 1
+            }
+          ],
+          "finalReason": null,
+          "agentStatus": "completed",
+          "agentMessage": null
+        },
+        {
+          "llm": {
+            "decisions": 1,
+            "repaired": 0,
+            "invalid": 0,
+            "failed": 0,
+            "latenciesMs": [
+              44
+            ],
+            "promptTokens": 0,
+            "completionTokens": 0,
+            "plans": {},
+            "recoveries": 0
+          },
+          "outcome": "pass",
+          "durationMs": 29575,
+          "deaths": 0,
+          "success": [
+            {
+              "name": "inventory_has(oak_log >= 3)",
+              "ok": true,
+              "observed": "3"
+            }
+          ],
+          "invariants": [
+            {
+              "name": "deaths_at_most(0)",
+              "ok": true,
+              "observed": "0"
+            }
+          ],
+          "reasons": [
+            {
+              "code": "path.false_arrival",
+              "count": 1
+            }
+          ],
+          "finalReason": null,
+          "agentStatus": "completed",
+          "agentMessage": null
+        },
+        {
+          "llm": {
+            "decisions": 1,
+            "repaired": 0,
+            "invalid": 0,
+            "failed": 0,
+            "latenciesMs": [
+              43
+            ],
+            "promptTokens": 0,
+            "completionTokens": 0,
+            "plans": {},
+            "recoveries": 0
+          },
+          "outcome": "pass",
+          "durationMs": 30104,
           "deaths": 0,
           "success": [
             {
@@ -2845,47 +3133,6 @@
             },
             {
               "code": "path.goal_changed",
-              "count": 1
-            }
-          ],
-          "finalReason": null,
-          "agentStatus": "completed",
-          "agentMessage": null
-        },
-        {
-          "llm": {
-            "decisions": 1,
-            "repaired": 0,
-            "invalid": 0,
-            "failed": 0,
-            "latenciesMs": [
-              33
-            ],
-            "promptTokens": 0,
-            "completionTokens": 0,
-            "plans": {},
-            "recoveries": 0
-          },
-          "outcome": "pass",
-          "durationMs": 29535,
-          "deaths": 0,
-          "success": [
-            {
-              "name": "inventory_has(oak_log >= 3)",
-              "ok": true,
-              "observed": "4"
-            }
-          ],
-          "invariants": [
-            {
-              "name": "deaths_at_most(0)",
-              "ok": true,
-              "observed": "0"
-            }
-          ],
-          "reasons": [
-            {
-              "code": "path.false_arrival",
               "count": 1
             }
           ],
@@ -2907,7 +3154,7 @@
       "attempts": 5,
       "passes": 5,
       "passRate": 1,
-      "medianSeconds": 35.2,
+      "medianSeconds": 35.7,
       "deaths": 0,
       "finalReasons": [
         {
@@ -2922,11 +3169,11 @@
         },
         {
           "code": "path.false_arrival",
-          "count": 6
+          "count": 5
         },
         {
           "code": "path.goal_changed",
-          "count": 2
+          "count": 5
         }
       ],
       "outcomes": {
@@ -2940,8 +3187,8 @@
             "invalid": 0,
             "failed": 0,
             "latenciesMs": [
-              30,
-              38
+              26,
+              40
             ],
             "promptTokens": 0,
             "completionTokens": 0,
@@ -2952,7 +3199,7 @@
             "recoveries": 1
           },
           "outcome": "pass",
-          "durationMs": 35463,
+          "durationMs": 35671,
           "deaths": 0,
           "success": [
             {
@@ -2976,54 +3223,9 @@
             {
               "code": "path.false_arrival",
               "count": 1
-            }
-          ],
-          "finalReason": null,
-          "agentStatus": "completed",
-          "agentMessage": null
-        },
-        {
-          "llm": {
-            "decisions": 2,
-            "repaired": 0,
-            "invalid": 0,
-            "failed": 0,
-            "latenciesMs": [
-              46,
-              38
-            ],
-            "promptTokens": 0,
-            "completionTokens": 0,
-            "plans": {
-              "started": 1,
-              "completed": 1
-            },
-            "recoveries": 1
-          },
-          "outcome": "pass",
-          "durationMs": 36763,
-          "deaths": 0,
-          "success": [
-            {
-              "name": "inventory_has(oak_log >= 3)",
-              "ok": true,
-              "observed": "4"
-            }
-          ],
-          "invariants": [
-            {
-              "name": "deaths_at_most(0)",
-              "ok": true,
-              "observed": "0"
-            }
-          ],
-          "reasons": [
-            {
-              "code": "target.not_found",
-              "count": 2
             },
             {
-              "code": "path.false_arrival",
+              "code": "path.goal_changed",
               "count": 1
             }
           ],
@@ -3038,8 +3240,8 @@
             "invalid": 0,
             "failed": 0,
             "latenciesMs": [
-              42,
-              38
+              28,
+              45
             ],
             "promptTokens": 0,
             "completionTokens": 0,
@@ -3050,56 +3252,7 @@
             "recoveries": 1
           },
           "outcome": "pass",
-          "durationMs": 35239,
-          "deaths": 0,
-          "success": [
-            {
-              "name": "inventory_has(oak_log >= 3)",
-              "ok": true,
-              "observed": "3"
-            }
-          ],
-          "invariants": [
-            {
-              "name": "deaths_at_most(0)",
-              "ok": true,
-              "observed": "0"
-            }
-          ],
-          "reasons": [
-            {
-              "code": "path.false_arrival",
-              "count": 2
-            },
-            {
-              "code": "target.not_found",
-              "count": 2
-            }
-          ],
-          "finalReason": null,
-          "agentStatus": "completed",
-          "agentMessage": null
-        },
-        {
-          "llm": {
-            "decisions": 2,
-            "repaired": 0,
-            "invalid": 0,
-            "failed": 0,
-            "latenciesMs": [
-              46,
-              36
-            ],
-            "promptTokens": 0,
-            "completionTokens": 0,
-            "plans": {
-              "started": 1,
-              "completed": 1
-            },
-            "recoveries": 1
-          },
-          "outcome": "pass",
-          "durationMs": 35202,
+          "durationMs": 35678,
           "deaths": 0,
           "success": [
             {
@@ -3140,8 +3293,8 @@
             "invalid": 0,
             "failed": 0,
             "latenciesMs": [
-              43,
-              41
+              32,
+              38
             ],
             "promptTokens": 0,
             "completionTokens": 0,
@@ -3152,7 +3305,113 @@
             "recoveries": 1
           },
           "outcome": "pass",
-          "durationMs": 34860,
+          "durationMs": 35504,
+          "deaths": 0,
+          "success": [
+            {
+              "name": "inventory_has(oak_log >= 3)",
+              "ok": true,
+              "observed": "4"
+            }
+          ],
+          "invariants": [
+            {
+              "name": "deaths_at_most(0)",
+              "ok": true,
+              "observed": "0"
+            }
+          ],
+          "reasons": [
+            {
+              "code": "target.not_found",
+              "count": 2
+            },
+            {
+              "code": "path.false_arrival",
+              "count": 1
+            },
+            {
+              "code": "path.goal_changed",
+              "count": 1
+            }
+          ],
+          "finalReason": null,
+          "agentStatus": "completed",
+          "agentMessage": null
+        },
+        {
+          "llm": {
+            "decisions": 2,
+            "repaired": 0,
+            "invalid": 0,
+            "failed": 0,
+            "latenciesMs": [
+              28,
+              40
+            ],
+            "promptTokens": 0,
+            "completionTokens": 0,
+            "plans": {
+              "started": 1,
+              "completed": 1
+            },
+            "recoveries": 1
+          },
+          "outcome": "pass",
+          "durationMs": 35690,
+          "deaths": 0,
+          "success": [
+            {
+              "name": "inventory_has(oak_log >= 3)",
+              "ok": true,
+              "observed": "4"
+            }
+          ],
+          "invariants": [
+            {
+              "name": "deaths_at_most(0)",
+              "ok": true,
+              "observed": "0"
+            }
+          ],
+          "reasons": [
+            {
+              "code": "target.not_found",
+              "count": 2
+            },
+            {
+              "code": "path.false_arrival",
+              "count": 1
+            },
+            {
+              "code": "path.goal_changed",
+              "count": 1
+            }
+          ],
+          "finalReason": null,
+          "agentStatus": "completed",
+          "agentMessage": null
+        },
+        {
+          "llm": {
+            "decisions": 2,
+            "repaired": 0,
+            "invalid": 0,
+            "failed": 0,
+            "latenciesMs": [
+              45,
+              39
+            ],
+            "promptTokens": 0,
+            "completionTokens": 0,
+            "plans": {
+              "started": 1,
+              "completed": 1
+            },
+            "recoveries": 1
+          },
+          "outcome": "pass",
+          "durationMs": 35954,
           "deaths": 0,
           "success": [
             {
@@ -3212,7 +3471,7 @@
       "traceReasons": [
         {
           "code": "path.goal_changed",
-          "count": 2
+          "count": 4
         }
       ],
       "outcomes": {
@@ -3226,51 +3485,7 @@
             "invalid": 0,
             "failed": 0,
             "latenciesMs": [
-              46
-            ],
-            "promptTokens": 0,
-            "completionTokens": 0,
-            "plans": {
-              "started": 1,
-              "completed": 1
-            },
-            "recoveries": 0
-          },
-          "outcome": "pass",
-          "durationMs": 18025,
-          "deaths": 0,
-          "success": [
-            {
-              "name": "inventory_has(wooden_axe >= 1)",
-              "ok": true,
-              "observed": "1"
-            },
-            {
-              "name": "player_within(0,0,0 r4 xz)",
-              "ok": true,
-              "observed": "at 0.5,0.0,2.7, 2.2 away"
-            }
-          ],
-          "invariants": [
-            {
-              "name": "deaths_at_most(0)",
-              "ok": true,
-              "observed": "0"
-            }
-          ],
-          "reasons": [],
-          "finalReason": null,
-          "agentStatus": "completed",
-          "agentMessage": null
-        },
-        {
-          "llm": {
-            "decisions": 1,
-            "repaired": 0,
-            "invalid": 0,
-            "failed": 0,
-            "latenciesMs": [
-              27
+              26
             ],
             "promptTokens": 0,
             "completionTokens": 0,
@@ -3302,6 +3517,55 @@
               "observed": "0"
             }
           ],
+          "reasons": [
+            {
+              "code": "path.goal_changed",
+              "count": 1
+            }
+          ],
+          "finalReason": null,
+          "agentStatus": "completed",
+          "agentMessage": null
+        },
+        {
+          "llm": {
+            "decisions": 1,
+            "repaired": 0,
+            "invalid": 0,
+            "failed": 0,
+            "latenciesMs": [
+              45
+            ],
+            "promptTokens": 0,
+            "completionTokens": 0,
+            "plans": {
+              "started": 1,
+              "completed": 1
+            },
+            "recoveries": 0
+          },
+          "outcome": "pass",
+          "durationMs": 18015,
+          "deaths": 0,
+          "success": [
+            {
+              "name": "inventory_has(wooden_axe >= 1)",
+              "ok": true,
+              "observed": "1"
+            },
+            {
+              "name": "player_within(0,0,0 r4 xz)",
+              "ok": true,
+              "observed": "at 0.5,0.0,2.7, 2.2 away"
+            }
+          ],
+          "invariants": [
+            {
+              "name": "deaths_at_most(0)",
+              "ok": true,
+              "observed": "0"
+            }
+          ],
           "reasons": [],
           "finalReason": null,
           "agentStatus": "completed",
@@ -3314,7 +3578,7 @@
             "invalid": 0,
             "failed": 0,
             "latenciesMs": [
-              26
+              44
             ],
             "promptTokens": 0,
             "completionTokens": 0,
@@ -3325,7 +3589,7 @@
             "recoveries": 0
           },
           "outcome": "pass",
-          "durationMs": 18032,
+          "durationMs": 18313,
           "deaths": 0,
           "success": [
             {
@@ -3374,7 +3638,7 @@
             "recoveries": 0
           },
           "outcome": "pass",
-          "durationMs": 17972,
+          "durationMs": 18007,
           "deaths": 0,
           "success": [
             {
@@ -3395,7 +3659,12 @@
               "observed": "0"
             }
           ],
-          "reasons": [],
+          "reasons": [
+            {
+              "code": "path.goal_changed",
+              "count": 1
+            }
+          ],
           "finalReason": null,
           "agentStatus": "completed",
           "agentMessage": null
@@ -3407,7 +3676,7 @@
             "invalid": 0,
             "failed": 0,
             "latenciesMs": [
-              28
+              26
             ],
             "promptTokens": 0,
             "completionTokens": 0,
@@ -3418,7 +3687,7 @@
             "recoveries": 0
           },
           "outcome": "pass",
-          "durationMs": 18050,
+          "durationMs": 18026,
           "deaths": 0,
           "success": [
             {
@@ -3463,7 +3732,7 @@
       "attempts": 5,
       "passes": 5,
       "passRate": 1,
-      "medianSeconds": 12.9,
+      "medianSeconds": 13.2,
       "deaths": 0,
       "finalReasons": [
         {
@@ -3483,6 +3752,182 @@
             "invalid": 0,
             "failed": 0,
             "latenciesMs": [
+              47
+            ],
+            "promptTokens": 0,
+            "completionTokens": 0,
+            "plans": {
+              "started": 1,
+              "completed": 1
+            },
+            "recoveries": 0
+          },
+          "outcome": "pass",
+          "durationMs": 13178,
+          "deaths": 0,
+          "success": [
+            {
+              "name": "inventory_has(wooden_pickaxe >= 1)",
+              "ok": true,
+              "observed": "1"
+            },
+            {
+              "name": "inventory_has(wooden_sword >= 1)",
+              "ok": true,
+              "observed": "1"
+            }
+          ],
+          "invariants": [
+            {
+              "name": "deaths_at_most(0)",
+              "ok": true,
+              "observed": "0"
+            }
+          ],
+          "reasons": [],
+          "finalReason": null,
+          "agentStatus": "completed",
+          "agentMessage": null
+        },
+        {
+          "llm": {
+            "decisions": 1,
+            "repaired": 0,
+            "invalid": 0,
+            "failed": 0,
+            "latenciesMs": [
+              34
+            ],
+            "promptTokens": 0,
+            "completionTokens": 0,
+            "plans": {
+              "started": 1,
+              "completed": 1
+            },
+            "recoveries": 0
+          },
+          "outcome": "pass",
+          "durationMs": 13189,
+          "deaths": 0,
+          "success": [
+            {
+              "name": "inventory_has(wooden_pickaxe >= 1)",
+              "ok": true,
+              "observed": "1"
+            },
+            {
+              "name": "inventory_has(wooden_sword >= 1)",
+              "ok": true,
+              "observed": "1"
+            }
+          ],
+          "invariants": [
+            {
+              "name": "deaths_at_most(0)",
+              "ok": true,
+              "observed": "0"
+            }
+          ],
+          "reasons": [],
+          "finalReason": null,
+          "agentStatus": "completed",
+          "agentMessage": null
+        },
+        {
+          "llm": {
+            "decisions": 1,
+            "repaired": 0,
+            "invalid": 0,
+            "failed": 0,
+            "latenciesMs": [
+              41
+            ],
+            "promptTokens": 0,
+            "completionTokens": 0,
+            "plans": {
+              "started": 1,
+              "completed": 1
+            },
+            "recoveries": 0
+          },
+          "outcome": "pass",
+          "durationMs": 12923,
+          "deaths": 0,
+          "success": [
+            {
+              "name": "inventory_has(wooden_pickaxe >= 1)",
+              "ok": true,
+              "observed": "1"
+            },
+            {
+              "name": "inventory_has(wooden_sword >= 1)",
+              "ok": true,
+              "observed": "1"
+            }
+          ],
+          "invariants": [
+            {
+              "name": "deaths_at_most(0)",
+              "ok": true,
+              "observed": "0"
+            }
+          ],
+          "reasons": [],
+          "finalReason": null,
+          "agentStatus": "completed",
+          "agentMessage": null
+        },
+        {
+          "llm": {
+            "decisions": 1,
+            "repaired": 0,
+            "invalid": 0,
+            "failed": 0,
+            "latenciesMs": [
+              50
+            ],
+            "promptTokens": 0,
+            "completionTokens": 0,
+            "plans": {
+              "started": 1,
+              "completed": 1
+            },
+            "recoveries": 0
+          },
+          "outcome": "pass",
+          "durationMs": 12942,
+          "deaths": 0,
+          "success": [
+            {
+              "name": "inventory_has(wooden_pickaxe >= 1)",
+              "ok": true,
+              "observed": "1"
+            },
+            {
+              "name": "inventory_has(wooden_sword >= 1)",
+              "ok": true,
+              "observed": "1"
+            }
+          ],
+          "invariants": [
+            {
+              "name": "deaths_at_most(0)",
+              "ok": true,
+              "observed": "0"
+            }
+          ],
+          "reasons": [],
+          "finalReason": null,
+          "agentStatus": "completed",
+          "agentMessage": null
+        },
+        {
+          "llm": {
+            "decisions": 1,
+            "repaired": 0,
+            "invalid": 0,
+            "failed": 0,
+            "latenciesMs": [
               45
             ],
             "promptTokens": 0,
@@ -3494,183 +3939,7 @@
             "recoveries": 0
           },
           "outcome": "pass",
-          "durationMs": 12941,
-          "deaths": 0,
-          "success": [
-            {
-              "name": "inventory_has(wooden_pickaxe >= 1)",
-              "ok": true,
-              "observed": "1"
-            },
-            {
-              "name": "inventory_has(wooden_sword >= 1)",
-              "ok": true,
-              "observed": "1"
-            }
-          ],
-          "invariants": [
-            {
-              "name": "deaths_at_most(0)",
-              "ok": true,
-              "observed": "0"
-            }
-          ],
-          "reasons": [],
-          "finalReason": null,
-          "agentStatus": "completed",
-          "agentMessage": null
-        },
-        {
-          "llm": {
-            "decisions": 1,
-            "repaired": 0,
-            "invalid": 0,
-            "failed": 0,
-            "latenciesMs": [
-              28
-            ],
-            "promptTokens": 0,
-            "completionTokens": 0,
-            "plans": {
-              "started": 1,
-              "completed": 1
-            },
-            "recoveries": 0
-          },
-          "outcome": "pass",
-          "durationMs": 12929,
-          "deaths": 0,
-          "success": [
-            {
-              "name": "inventory_has(wooden_pickaxe >= 1)",
-              "ok": true,
-              "observed": "1"
-            },
-            {
-              "name": "inventory_has(wooden_sword >= 1)",
-              "ok": true,
-              "observed": "1"
-            }
-          ],
-          "invariants": [
-            {
-              "name": "deaths_at_most(0)",
-              "ok": true,
-              "observed": "0"
-            }
-          ],
-          "reasons": [],
-          "finalReason": null,
-          "agentStatus": "completed",
-          "agentMessage": null
-        },
-        {
-          "llm": {
-            "decisions": 1,
-            "repaired": 0,
-            "invalid": 0,
-            "failed": 0,
-            "latenciesMs": [
-              33
-            ],
-            "promptTokens": 0,
-            "completionTokens": 0,
-            "plans": {
-              "started": 1,
-              "completed": 1
-            },
-            "recoveries": 0
-          },
-          "outcome": "pass",
-          "durationMs": 12262,
-          "deaths": 0,
-          "success": [
-            {
-              "name": "inventory_has(wooden_pickaxe >= 1)",
-              "ok": true,
-              "observed": "1"
-            },
-            {
-              "name": "inventory_has(wooden_sword >= 1)",
-              "ok": true,
-              "observed": "1"
-            }
-          ],
-          "invariants": [
-            {
-              "name": "deaths_at_most(0)",
-              "ok": true,
-              "observed": "0"
-            }
-          ],
-          "reasons": [],
-          "finalReason": null,
-          "agentStatus": "completed",
-          "agentMessage": null
-        },
-        {
-          "llm": {
-            "decisions": 1,
-            "repaired": 0,
-            "invalid": 0,
-            "failed": 0,
-            "latenciesMs": [
-              45
-            ],
-            "promptTokens": 0,
-            "completionTokens": 0,
-            "plans": {
-              "started": 1,
-              "completed": 1
-            },
-            "recoveries": 0
-          },
-          "outcome": "pass",
-          "durationMs": 12931,
-          "deaths": 0,
-          "success": [
-            {
-              "name": "inventory_has(wooden_pickaxe >= 1)",
-              "ok": true,
-              "observed": "1"
-            },
-            {
-              "name": "inventory_has(wooden_sword >= 1)",
-              "ok": true,
-              "observed": "1"
-            }
-          ],
-          "invariants": [
-            {
-              "name": "deaths_at_most(0)",
-              "ok": true,
-              "observed": "0"
-            }
-          ],
-          "reasons": [],
-          "finalReason": null,
-          "agentStatus": "completed",
-          "agentMessage": null
-        },
-        {
-          "llm": {
-            "decisions": 1,
-            "repaired": 0,
-            "invalid": 0,
-            "failed": 0,
-            "latenciesMs": [
-              42
-            ],
-            "promptTokens": 0,
-            "completionTokens": 0,
-            "plans": {
-              "started": 1,
-              "completed": 1
-            },
-            "recoveries": 0
-          },
-          "outcome": "pass",
-          "durationMs": 12915,
+          "durationMs": 13168,
           "deaths": 0,
           "success": [
             {
@@ -3725,7 +3994,7 @@
       "attemptsDetail": [
         {
           "outcome": "pass",
-          "durationMs": 17100,
+          "durationMs": 17047,
           "deaths": 0,
           "success": [
             {
@@ -3752,7 +4021,7 @@
         },
         {
           "outcome": "pass",
-          "durationMs": 17291,
+          "durationMs": 17043,
           "deaths": 0,
           "success": [
             {
@@ -3779,7 +4048,7 @@
         },
         {
           "outcome": "pass",
-          "durationMs": 17024,
+          "durationMs": 17044,
           "deaths": 0,
           "success": [
             {
@@ -3806,7 +4075,7 @@
         },
         {
           "outcome": "pass",
-          "durationMs": 16985,
+          "durationMs": 17239,
           "deaths": 0,
           "success": [
             {
@@ -3833,7 +4102,7 @@
         },
         {
           "outcome": "pass",
-          "durationMs": 16992,
+          "durationMs": 17026,
           "deaths": 0,
           "success": [
             {
