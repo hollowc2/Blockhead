@@ -4,13 +4,13 @@ import { join } from "node:path";
 import mineflayer from "mineflayer";
 import type { AttemptResult, Domain, PredicateResult, SuiteSession } from "../harness/domain.js";
 import type { CoreScenario } from "../harness/spec.js";
-import { AgentProcess } from "./agent.js";
+import { AgentProcess, type SeededProject } from "./agent.js";
 import { startScriptedModel, type ScriptedModel } from "./scripted-model.js";
 import { chatSettled } from "./settle.js";
 import { evaluate, regionKey, unchangedRegions, type PredicateContext } from "./predicates.js";
 import { isErrorReply, parsePosition, parseScore, parseTest } from "./rcon.js";
 import { EvalServer, SERVER_PORT, SURFACE_Y } from "./server.js";
-import { parseMinecraftParts, type MinecraftScenario, type RelVec } from "./spec.js";
+import { parseMinecraftParts, type MinecraftScenario, type MinecraftSetup, type RelVec } from "./spec.js";
 import { stagePlayer } from "./stage.js";
 
 /**
@@ -106,7 +106,30 @@ async function runAttempt(input: AttemptInput): Promise<AttemptResult> {
   const started = Date.now();
   let agent: AgentProcess | null = null;
   let owner: mineflayer.Bot | null = null;
-  let model: ScriptedModel | null = null;
+  const resources: { model: ScriptedModel | null } = { model: null };
+  const goal = scenario.goal;
+  const prepareAgent = async (): Promise<AgentProcess> => {
+    if (core.llm.startsWith("scripted:")) resources.model = await startScriptedModel(input.root, core.llm.slice("scripted:".length));
+    const home = abs(setup.home);
+    const prepared = new AgentProcess({
+      root: input.root,
+      ...(input.agentRoot === undefined ? {} : { agentRoot: input.agentRoot }),
+      runDir,
+      server: { host: "127.0.0.1", port: SERVER_PORT, username: PLAYER, worldKey: `eval-${input.suiteId}-${input.slot}` },
+      owner: OWNER,
+      home: { ...home, protectedSize: setup.home.protected_size },
+      llmBaseUrl: core.llm === "off" ? null : core.llm === "live" ? (process.env.EVAL_LLM_URL ?? "http://127.0.0.1:8080") : resources.model!.baseUrl,
+      llmMode: core.llm_mode,
+    });
+    await prepared.prepare("task" in goal ? {
+      type: goal.task.type,
+      priority: goal.task.priority,
+      source: goal.task.source,
+      objective: goal.task.objective ?? `eval: ${core.id}`,
+      parameters: slotParams(goal.task.params, origin),
+    } : null, setup.project === undefined ? undefined : { ...setup.project, origin: abs(setup.project.origin) });
+    return prepared;
+  };
   try {
     // 1. A fresh, loaded slot.
     await must(`forceload add ${origin.x - SLOT_RADIUS} ${origin.z - SLOT_RADIUS} ${origin.x + SLOT_RADIUS} ${origin.z + SLOT_RADIUS}`);
@@ -115,12 +138,11 @@ async function runAttempt(input: AttemptInput): Promise<AttemptResult> {
     await must(`time set ${setup.time}`);
     await must(`difficulty ${setup.difficulty}`);
     for (const [rule, value] of Object.entries(setup.gamerules)) await must(`gamerule ${rule} ${value}`);
-    // 2. The scenario's world, built relative to the origin.
-    for (const text of setup.commands) await must(`execute positioned ${origin.x} ${origin.y} ${origin.z} run ${text}`);
-    for (const container of setup.containers) {
-      const at = abs(container.at);
-      for (const [index, stack] of container.items.entries()) await must(`item replace block ${at.x} ${at.y} ${at.z} container.${index} with minecraft:${stack.item} ${stack.count}`);
-    }
+    // 2. Project scenarios need the agent's frozen blueprint before world
+    // setup. Apply scenario commands afterwards so half-done doorway edits
+    // persist. Legacy scenarios still prepare their DB at step 5.
+    if (setup.project !== undefined) agent = await prepareAgent();
+    await setupWorld(setup, origin, agent?.project, must);
     // 3. Snapshots for blocks_unchanged.
     const snapshots = new Map<string, RelVec>();
     for (const region of unchangedRegions([...scenario.success, ...scenario.invariants])) {
@@ -135,26 +157,7 @@ async function runAttempt(input: AttemptInput): Promise<AttemptResult> {
     await stagePlayer({ host: "127.0.0.1", port: SERVER_PORT, username: PLAYER, spawn, yaw: setup.bot.yaw, inventory: setup.bot.inventory, equipment: setup.bot.equipment, command });
 
     // 5. A fresh agent with the goal seeded.
-    if (core.llm.startsWith("scripted:")) model = await startScriptedModel(input.root, core.llm.slice("scripted:".length));
-    const home = abs(setup.home);
-    agent = new AgentProcess({
-      root: input.root,
-      ...(input.agentRoot === undefined ? {} : { agentRoot: input.agentRoot }),
-      runDir,
-      server: { host: "127.0.0.1", port: SERVER_PORT, username: PLAYER, worldKey: `eval-${input.suiteId}-${input.slot}` },
-      owner: OWNER,
-      home: { ...home, protectedSize: setup.home.protected_size },
-      llmBaseUrl: core.llm === "off" ? null : core.llm === "live" ? (process.env.EVAL_LLM_URL ?? "http://127.0.0.1:8080") : model!.baseUrl,
-      llmMode: core.llm_mode,
-    });
-    const goal = scenario.goal;
-    await agent.prepare("task" in goal ? {
-      type: goal.task.type,
-      priority: goal.task.priority,
-      source: goal.task.source,
-      objective: goal.task.objective ?? `eval: ${core.id}`,
-      parameters: slotParams(goal.task.params, origin),
-    } : null);
+    agent ??= await prepareAgent();
     const budgetMs = core.budgets.wall_seconds * 1000;
     const goalStarted = Date.now();
     agent.start();
@@ -231,8 +234,23 @@ async function runAttempt(input: AttemptInput): Promise<AttemptResult> {
   } finally {
     try { owner?.quit(); } catch { /* gone */ }
     await agent?.stop().catch(() => undefined);
-    await model?.close();
+    await resources.model?.close();
     await command(`forceload remove ${origin.x - SLOT_RADIUS} ${origin.z - SLOT_RADIUS} ${origin.x + SLOT_RADIUS} ${origin.z + SLOT_RADIUS}`).catch(() => undefined);
+  }
+}
+
+/** Populate only completed phases, then let commands perturb them before snapshots and staging. */
+export async function setupWorld(setup: MinecraftSetup, origin: RelVec, project: SeededProject | undefined, command: (text: string) => Promise<unknown>): Promise<void> {
+  if (project !== undefined) {
+    for (const operation of project.operations.slice(0, project.operationStart)) {
+      const at = operation.absolute;
+      await command(`setblock ${at.x} ${at.y} ${at.z} minecraft:${operation.material}`);
+    }
+  }
+  for (const text of setup.commands) await command(`execute positioned ${origin.x} ${origin.y} ${origin.z} run ${text}`);
+  for (const container of setup.containers) {
+    const at = { x: origin.x + container.at.x, y: origin.y + container.at.y, z: origin.z + container.at.z };
+    for (const [index, stack] of container.items.entries()) await command(`item replace block ${at.x} ${at.y} ${at.z} container.${index} with minecraft:${stack.item} ${stack.count}`);
   }
 }
 

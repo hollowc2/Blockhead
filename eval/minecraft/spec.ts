@@ -16,6 +16,15 @@ const BlockState = z.string().regex(/^[a-z0-9_]+(\[[a-z0-9_]+=[a-z0-9_]+(,[a-z0-
 
 const ItemStack = z.object({ item: Item, count: z.number().int().positive().default(1) }).strict();
 
+/** A production village design frozen by the agent, resumed at a canonical phase's first chunk. */
+export const ProjectSetupSchema = z.object({
+  structure: z.enum(["village:cottage", "village:storage_shed", "village:barn", "village:windmill", "village:watchtower"]),
+  origin: Vec,
+  resume_phase: z.enum(["foundation", "structural_shell", "floors", "roof", "doors_windows", "lighting", "interior"]),
+  source: z.enum(["goal", "user"]).default("goal"),
+}).strict();
+export type ProjectSetup = z.infer<typeof ProjectSetupSchema>;
+
 export const MinecraftWorldSchema = z.object({
   template: z.literal("flat-stone").default("flat-stone"),
   seed: z.number().int().default(12345),
@@ -39,6 +48,7 @@ export const MinecraftSetupSchema = z.object({
   }).strict(),
   /** Fill a container block placed by `commands`: `{at, items}`. */
   containers: z.array(z.object({ at: Vec, items: z.array(ItemStack).min(1).max(27) }).strict()).default([]),
+  project: ProjectSetupSchema.optional(),
 }).strict();
 export type MinecraftSetup = z.infer<typeof MinecraftSetupSchema>;
 
@@ -106,6 +116,9 @@ export function parseMinecraftParts(spec: CoreScenario): MinecraftScenario {
     success: spec.success.map((value, index) => parse(PredicateSchema, value, `success[${index}]`)),
     invariants: spec.invariants.map((value, index) => parse(PredicateSchema, value, `invariants[${index}]`)),
   };
+  if (scenario.setup.project !== undefined && (!("task" in scenario.goal) || scenario.goal.task.type !== "build_project_slice")) {
+    throw new Error(`${spec.id}: setup.project requires goal.task.type: build_project_slice`);
+  }
   if (scenario.success.every(onlyReasonBased)) throw new Error(`${spec.id}: success needs at least one server-judged predicate; final_reason_in may only be an alternative`);
   return scenario;
 }

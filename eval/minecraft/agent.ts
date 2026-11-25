@@ -8,6 +8,16 @@ import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 import { trackChild } from "./server.js";
 import type { LlmUsage } from "../harness/domain.js";
 import { llmUsageFrom, type SpanRow } from "../harness/llm-usage.js";
+import type { ProjectSetup, RelVec } from "./spec.js";
+
+/** Only the agent's frozen operations may populate the completed prefix in the eval world. */
+export interface SeededProject {
+  id: string;
+  phaseId: string;
+  operationStart: number;
+  operationEnd: number;
+  operations: Array<{ id: string; material: string; absolute: RelVec & { dimension: string } }>;
+}
 
 /**
  * The agent under test is the real program: `src/index.ts` in its own node
@@ -90,6 +100,7 @@ export class AgentProcess {
   readonly dbPath: string;
   readonly configPath: string;
   taskId: string | null = null;
+  project: SeededProject | undefined;
 
   constructor(private readonly launch: AgentLaunch) {
     this.dbPath = join(launch.runDir, "agent.db");
@@ -101,7 +112,7 @@ export class AgentProcess {
   }
 
   /** Write the config, link prompts/, and seed the DB with the goal task. */
-  async prepare(task: Record<string, unknown> | null): Promise<void> {
+  async prepare(task: Record<string, unknown> | null, project?: ProjectSetup): Promise<void> {
     const { root, runDir } = this.launch;
     const agentRoot = this.agentRoot;
     mkdirSync(runDir, { recursive: true });
@@ -116,9 +127,12 @@ export class AgentProcess {
     writeFileSync(join(runDir, "config", "minecraft.yaml"), config);
     const seedPath = join(runDir, "seed.json");
     const outPath = join(runDir, "seed-out.json");
-    writeFileSync(seedPath, JSON.stringify({ task }));
+    writeFileSync(seedPath, JSON.stringify({ task, ...(project === undefined ? {} : { project }) }));
     await runNode(agentRoot, runDir, [seedScript(root, agentRoot), this.configPath, seedPath, outPath]);
-    this.taskId = (JSON.parse(readFileSync(outPath, "utf8")) as { taskId: string | null }).taskId;
+    const seeded = JSON.parse(readFileSync(outPath, "utf8")) as { taskId: string | null; project?: SeededProject };
+    if (project !== undefined && seeded.project === undefined) throw new Error("agent seeder did not return the requested frozen project");
+    this.taskId = seeded.taskId;
+    this.project = seeded.project;
   }
 
   start(): void {
@@ -248,5 +262,7 @@ export function seedScript(root: string, agentRoot: string): string {
 }
 
 export function rebaseSeedImports(source: string): string {
-  return source.replaceAll('from "../../src/', 'from "./src/');
+  // Project-only imports are lazy so legacy scenarios can still seed agents
+  // from before village/project support existed.
+  return source.replaceAll('"../../src/', '"./src/');
 }

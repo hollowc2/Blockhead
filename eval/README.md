@@ -35,7 +35,9 @@ live world, or a checkout's `data/` and `logs/`.
    cell on the grass at `(0, 0, 0)`.
 2. Sets time, difficulty and gamerules, then runs the setup commands
    through `execute positioned <origin> run ...` (so `~` is the origin) and
-   fills any `containers`.
+   fills any `containers`. With `setup.project`, first seeds the DB and
+   places that project's completed operations, then applies the commands
+   (so doorway perturbations persist).
 3. Clones every region a `blocks_unchanged` predicate protects to 150
    blocks above, for the final comparison.
 4. **Stages the bot's player**: a throwaway client logs in as CobbleBob, is
@@ -106,6 +108,55 @@ Goal `source`: `system` (default) is never pruned by the background planner
 and is still held by the anti-loop watchdog; `user` is an owner command (it
 bypasses the watchdog and lifts some protected-home defaults, e.g. for
 `develop_land` without a planned plot).
+
+### Resuming a village build at a phase
+
+An optional `setup.project` freezes a production village design using the
+agent under test's `villageDesign` and `BuildProjectManager`. It starts at
+the first chunk of `resume_phase`, with every earlier chunk completed and
+fully verified. The target and later operations remain unverified. For example:
+
+```yaml
+setup:
+  project:
+    structure: village:storage_shed
+    origin: { x: 10, y: 0, z: 8 }   # relative to this attempt's slot
+    resume_phase: doors_windows
+    source: goal                  # goal (default) | user
+  commands:
+    - setblock ~13 ~ ~8 air        # remove the shell's lower doorway cell
+    - setblock ~13 ~1 ~8 air       # remove its upper doorway cell
+  home: { x: 0, y: 0, z: -20 }
+  bot:
+    spawn: { x: 8, y: 0, z: 6 }
+    inventory: [{ item: oak_door, count: 3 }, { item: bread, count: 16 }]
+goal:
+  task: { type: build_project_slice }
+```
+
+Supported structures are `village:cottage`, `village:storage_shed`,
+`village:barn`, `village:windmill` and `village:watchtower`. `resume_phase`
+names a canonical compiler phase (`structural_shell`, `roof`,
+`doors_windows`, etc.); it must exist in the selected design or seeding
+fails. It always selects the first chunk of that phase.
+
+Project setup requires a `build_project_slice` task goal. The manager's
+generated child task is the goal being watched; its project/phase IDs,
+blueprint hash, range and resume cursor are linked automatically. Its
+source comes from `setup.project.source`, and its priority, objective and
+parameters come from the production manager, replacing `goal.task` values.
+The seeder returns all frozen operations with absolute positions in
+`seed-out.json`; only the completed prefix is placed, in blueprint order.
+
+For project scenarios the setup order is: seed the DB, place the completed
+prefix with `setblock`, run `setup.commands` once, fill containers, take
+`blocks_unchanged` snapshots, then stage and start the bot. Thus commands
+can remove completed cells or install a door to reproduce interrupted work.
+Snapshots include those edits. Without `setup.project`, setup order and
+the seed input/output stay as before. Project-only imports are lazy so
+legacy scenarios can still use `--agent-root` with pre-project agents.
+The watched task is one slice; completion of that slice alone does not
+assert that the project's final verification has finished.
 
 Predicates (all coordinates relative to the origin):
 
