@@ -25,6 +25,8 @@ export interface ReasonInfo {
 }
 
 export const REASON_CODES = {
+  "scheduler.idle_no_work": { description: "idle planner has exhausted eligible work", retryable: false, category: "scheduler" },
+  "scheduler.idle_locked_out": { description: "idle work declined by a gate, cooldown or prerequisite", retryable: true, category: "scheduler" },
   "path.no_route": { description: "the pathfinder found no route to the goal", retryable: true, category: "path" },
   "path.stalled": { description: "the pathfinder had a goal but stopped making progress", retryable: true, category: "path" },
   "path.no_progress": { description: "the route made no net progress toward the goal", retryable: true, category: "path" },

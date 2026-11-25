@@ -1,0 +1,6840 @@
+{
+  "audit": {
+    "hashes": {
+      "r.-1.-1.mca": "4d3834dea6c719f635676dccc9e4b81920b79a706d73452134798d4ab3da06e4",
+      "r.-1.0.mca": "124a6512d0ee5cb736c2d6cab63f7f45e4316855ceb157f4a2435e94bd2ffded",
+      "r.0.-1.mca": "058a3de775a133c89fc31f198629cfbc475d491ac6c7ca1697d6b4214435e1ba",
+      "r.0.0.mca": "0f61a99ba09bd49e0cf8180b57a587cab0fbf4bdf2f481910a731581403bf3a2"
+    },
+    "containers": [
+      {
+        "x": 24,
+        "y": 59,
+        "z": -42,
+        "id": "minecraft:chest",
+        "items": [
+          {
+            "count": 13,
+            "Slot": 0,
+            "id": "minecraft:torch"
+          },
+          {
+            "count": 17,
+            "Slot": 1,
+            "id": "minecraft:coal"
+          },
+          {
+            "count": 51,
+            "Slot": 2,
+            "id": "minecraft:bread"
+          },
+          {
+            "count": 47,
+            "Slot": 3,
+            "id": "minecraft:oak_log"
+          },
+          {
+            "count": 64,
+            "Slot": 4,
+            "id": "minecraft:oak_log"
+          },
+          {
+            "count": 4,
+            "Slot": 6,
+            "id": "minecraft:apple"
+          },
+          {
+            "count": 64,
+            "Slot": 7,
+            "id": "minecraft:torch"
+          },
+          {
+            "count": 64,
+            "Slot": 8,
+            "id": "minecraft:coal"
+          },
+          {
+            "count": 64,
+            "Slot": 9,
+            "id": "minecraft:oak_log"
+          },
+          {
+            "count": 64,
+            "Slot": 10,
+            "id": "minecraft:oak_log"
+          },
+          {
+            "count": 64,
+            "Slot": 11,
+            "id": "minecraft:coal"
+          },
+          {
+            "count": 4,
+            "Slot": 12,
+            "id": "minecraft:cobblestone"
+          }
+        ]
+      }
+    ],
+    "level": {
+      "time": [
+        0,
+        59892203
+      ],
+      "dayTime": [
+        0,
+        6000
+      ],
+      "gameRules": {
+        "globalSoundEvents": "true",
+        "tntExplosionDropDecay": "false",
+        "enderPearlsVanishOnDeath": "true",
+        "doFireTick": "true",
+        "maxCommandChainLength": "65536",
+        "doVinesSpread": "true",
+        "disableElytraMovementCheck": "false",
+        "lavaSourceConversion": "false",
+        "commandBlockOutput": "true",
+        "forgiveDeadPlayers": "true",
+        "playersNetherPortalCreativeDelay": "0",
+        "doMobSpawning": "true",
+        "maxEntityCramming": "24",
+        "universalAnger": "false",
+        "playersSleepingPercentage": "100",
+        "snowAccumulationHeight": "1",
+        "blockExplosionDropDecay": "true",
+        "doImmediateRespawn": "false",
+        "naturalRegeneration": "true",
+        "doMobLoot": "true",
+        "fallDamage": "true",
+        "doEntityDrops": "true",
+        "randomTickSpeed": "30",
+        "playersNetherPortalDefaultDelay": "80",
+        "spawnRadius": "10",
+        "freezeDamage": "true",
+        "sendCommandFeedback": "true",
+        "doWardenSpawning": "true",
+        "fireDamage": "true",
+        "reducedDebugInfo": "false",
+        "waterSourceConversion": "true",
+        "projectilesCanBreakBlocks": "true",
+        "announceAdvancements": "true",
+        "drowningDamage": "true",
+        "spawnChunkRadius": "2",
+        "disableRaids": "false",
+        "doWeatherCycle": "false",
+        "mobExplosionDropDecay": "true",
+        "doDaylightCycle": "false",
+        "showDeathMessages": "true",
+        "doTileDrops": "true",
+        "doInsomnia": "true",
+        "keepInventory": "false",
+        "disablePlayerMovementCheck": "false",
+        "doLimitedCrafting": "false",
+        "mobGriefing": "true",
+        "commandModificationBlockLimit": "32768",
+        "doTraderSpawning": "true",
+        "logAdminCommands": "true",
+        "spectatorsGenerateChunks": "true",
+        "doPatrolSpawning": "true",
+        "maxCommandForkCount": "65536"
+      }
+    },
+    "observedAt": "2026-11-25T18:54:00.000Z",
+    "home": {
+      "x": 22,
+      "y": 63,
+      "z": -40
+    },
+    "chunks": 72,
+    "chunkTimes": {
+      "-3,-6": 1795606524,
+      "-2,-6": 1795605192,
+      "-1,-6": 1794879361,
+      "-3,-5": 1795478161,
+      "-2,-5": 1794895308,
+      "-1,-5": 1795481319,
+      "-3,-4": 1794945579,
+      "-2,-4": 1794895299,
+      "-1,-4": 1795481368,
+      "-3,-3": 1794148241,
+      "-2,-3": 1794895261,
+      "-1,-3": 1795618305,
+      "-3,-2": 1794933561,
+      "-2,-2": 1794895285,
+      "-1,-2": 1795618277,
+      "-3,-1": 1794933561,
+      "-2,-1": 1794128053,
+      "-1,-1": 1794932567,
+      "-3,0": 1795606326,
+      "-2,0": 1795606336,
+      "-1,0": 1794932668,
+      "-3,1": 1795606326,
+      "-2,1": 1795606326,
+      "-1,1": 1795476229,
+      "0,-6": 1795481271,
+      "1,-6": 1795632635,
+      "2,-6": 1794938286,
+      "3,-6": 1795479249,
+      "4,-6": 1795479241,
+      "5,-6": 1795604355,
+      "0,-5": 1795476993,
+      "1,-5": 1795476993,
+      "2,-5": 1794934178,
+      "3,-5": 1795606986,
+      "4,-5": 1795479174,
+      "5,-5": 1795479175,
+      "0,-4": 1795479711,
+      "1,-4": 1795632885,
+      "2,-4": 1795562729,
+      "3,-4": 1795557858,
+      "4,-4": 1794921865,
+      "5,-4": 1795479056,
+      "0,-3": 1795618277,
+      "1,-3": 1795632866,
+      "2,-3": 1795556389,
+      "3,-3": 1795556063,
+      "4,-3": 1794934153,
+      "5,-3": 1795479031,
+      "0,-2": 1795618277,
+      "1,-2": 1795531246,
+      "2,-2": 1795605061,
+      "3,-2": 1795607385,
+      "4,-2": 1795479230,
+      "5,-2": 1795479023,
+      "0,-1": 1794904575,
+      "1,-1": 1795476737,
+      "2,-1": 1795606327,
+      "3,-1": 1795607357,
+      "4,-1": 1795475909,
+      "5,-1": 1794945146,
+      "0,0": 1794932697,
+      "1,0": 1794890945,
+      "2,0": 1795605779,
+      "3,0": 1795483435,
+      "4,0": 1795483425,
+      "5,0": 1795476585,
+      "0,1": 1795476229,
+      "1,1": 1794095629,
+      "2,1": 1795557512,
+      "3,1": 1795557512,
+      "4,1": 1794891495,
+      "5,1": 1794891534
+    },
+    "projects": [
+      {
+        "id": "41e5376b-a0ef-409c-b65a-bad661536915",
+        "status": "cancelled",
+        "structureType": "village:cottage",
+        "origin": {
+          "x": 27,
+          "y": 67,
+          "z": -59,
+          "dimension": "overworld"
+        }
+      },
+      {
+        "id": "c8c7bfa1-7724-4a2d-857c-e8ab6e4a4fd1",
+        "status": "cancelled",
+        "structureType": "village:storage_shed",
+        "origin": {
+          "x": 35,
+          "y": 67,
+          "z": -19,
+          "dimension": "overworld"
+        }
+      },
+      {
+        "id": "2ea4e35c-d858-44ba-9809-697d8790b9f8",
+        "status": "cancelled",
+        "structureType": "village:windmill",
+        "origin": {
+          "x": -5,
+          "y": 63,
+          "z": -11,
+          "dimension": "overworld"
+        }
+      },
+      {
+        "id": "dc743dbd-144b-4cc6-be9a-60e16bde8cfc",
+        "status": "cancelled",
+        "structureType": "village:barn",
+        "origin": {
+          "x": 43,
+          "y": 69,
+          "z": -3,
+          "dimension": "overworld"
+        }
+      },
+      {
+        "id": "4a882684-b48a-4fe2-ad9b-98ddcd98691f",
+        "status": "completed",
+        "structureType": "village:cottage",
+        "origin": {
+          "x": 43,
+          "y": 71,
+          "z": -83,
+          "dimension": "overworld"
+        }
+      },
+      {
+        "id": "39ac6aed-316a-4f89-ab30-7f52dbc6a93c",
+        "status": "cancelled",
+        "structureType": "village:watchtower",
+        "origin": {
+          "x": 19,
+          "y": 68,
+          "z": -3,
+          "dimension": "overworld"
+        }
+      },
+      {
+        "id": "f8195148-fdf4-4a47-a406-be0b866043a5",
+        "status": "cancelled",
+        "structureType": "village:cottage",
+        "origin": {
+          "x": 35,
+          "y": 69,
+          "z": 5,
+          "dimension": "overworld"
+        }
+      },
+      {
+        "id": "d295c76a-4977-47a1-a421-9104e941aa9c",
+        "status": "cancelled",
+        "structureType": "village:storage_shed",
+        "origin": {
+          "x": 67,
+          "y": 71,
+          "z": -11,
+          "dimension": "overworld"
+        }
+      },
+      {
+        "id": "02801ce1-68f8-48da-9f34-97f1459f6d0e",
+        "status": "cancelled",
+        "structureType": "village:windmill",
+        "origin": {
+          "x": 43,
+          "y": 70,
+          "z": 5,
+          "dimension": "overworld"
+        }
+      },
+      {
+        "id": "ab7bf2d3-d3c6-4237-b4d6-94928fe4b646",
+        "status": "cancelled",
+        "structureType": "village:barn",
+        "origin": {
+          "x": 59,
+          "y": 75,
+          "z": -67,
+          "dimension": "overworld"
+        }
+      },
+      {
+        "id": "85ca534e-d299-43d7-9069-78f3bf18d17f",
+        "status": "cancelled",
+        "structureType": "village:cottage",
+        "origin": {
+          "x": 11,
+          "y": 62,
+          "z": -19,
+          "dimension": "overworld"
+        }
+      },
+      {
+        "id": "3d03ee1e-5bd8-4276-a886-611546695aa2",
+        "status": "cancelled",
+        "structureType": "village:watchtower",
+        "origin": {
+          "x": 3,
+          "y": 63,
+          "z": -11,
+          "dimension": "overworld"
+        }
+      },
+      {
+        "id": "d7ac61f3-5ab7-4932-be3d-6404bfd5cc2e",
+        "status": "cancelled",
+        "structureType": "village:cottage",
+        "origin": {
+          "x": 59,
+          "y": 69,
+          "z": -27,
+          "dimension": "overworld"
+        }
+      },
+      {
+        "id": "51e65018-61eb-44da-b547-3f1c5dbd0395",
+        "status": "cancelled",
+        "structureType": "village:storage_shed",
+        "origin": {
+          "x": 43,
+          "y": 72,
+          "z": -91,
+          "dimension": "overworld"
+        }
+      }
+    ],
+    "next": null,
+    "withoutDeferrals": {
+      "kind": "field",
+      "survey": {
+        "offset": {
+          "dx": 16,
+          "dz": 8
+        },
+        "groundColumns": 25,
+        "unloadedColumns": 0,
+        "farmland": 0,
+        "clear": [],
+        "minGround": 67,
+        "maxGround": 67,
+        "highLogs": 0,
+        "groundYs": [
+          67,
+          67,
+          67,
+          67,
+          67,
+          67,
+          67,
+          67,
+          67,
+          67,
+          67,
+          67,
+          67,
+          67,
+          67,
+          67,
+          67,
+          67,
+          67,
+          67,
+          67,
+          67,
+          67,
+          67,
+          67
+        ],
+        "leftoverLogs": []
+      }
+    },
+    "withoutDeferralsDiagnostics": {
+      "plots": {
+        "-8,0": {
+          "reasons": [
+            "developed_field"
+          ],
+          "ground": 5,
+          "farmland": 3,
+          "step": 6
+        },
+        "8,0": {
+          "reasons": [
+            "field_ground",
+            "field_steep",
+            "home_field_only"
+          ],
+          "ground": 12,
+          "farmland": 0,
+          "step": 6
+        },
+        "0,-8": {
+          "reasons": [
+            "field_steep",
+            "home_field_only"
+          ],
+          "ground": 21,
+          "farmland": 0,
+          "step": 8
+        },
+        "-16,0": {
+          "reasons": [
+            "developed_field",
+            "tidy_unreachable"
+          ],
+          "ground": 22,
+          "farmland": 22,
+          "step": 0
+        },
+        "0,-16": {
+          "reasons": [
+            "tree_farm",
+            "tree_farm_full"
+          ]
+        },
+        "0,16": {
+          "reasons": [
+            "tree_farm",
+            "tree_farm_full"
+          ]
+        },
+        "16,0": {
+          "reasons": [
+            "developed_field",
+            "tidy_unreachable"
+          ],
+          "ground": 21,
+          "farmland": 20,
+          "step": 0
+        },
+        "-16,-8": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 14,
+          "farmland": 0,
+          "step": 1,
+          "siteGround": 37,
+          "siteStep": 3
+        },
+        "-16,8": {
+          "reasons": [
+            "field_steep",
+            "site_steep"
+          ],
+          "ground": 25,
+          "farmland": 0,
+          "step": 4,
+          "siteGround": 47,
+          "siteStep": 11
+        },
+        "-8,-16": {
+          "reasons": [
+            "field_steep",
+            "site_ground"
+          ],
+          "ground": 20,
+          "farmland": 0,
+          "step": 5,
+          "siteGround": 39,
+          "siteStep": 5
+        },
+        "-8,16": {
+          "reasons": [
+            "developed_field"
+          ],
+          "ground": 24,
+          "farmland": 24,
+          "step": 0
+        },
+        "8,-16": {
+          "reasons": [
+            "reserved"
+          ],
+          "ground": 0,
+          "farmland": 0
+        },
+        "8,16": {
+          "reasons": [
+            "developed_field",
+            "tidy_unreachable"
+          ],
+          "ground": 25,
+          "farmland": 25,
+          "step": 0
+        },
+        "16,-8": {
+          "reasons": [
+            "developed_field",
+            "tidy_unreachable"
+          ],
+          "ground": 25,
+          "farmland": 25,
+          "step": 0
+        },
+        "16,8": {
+          "reasons": [
+            "site_protected"
+          ],
+          "ground": 25,
+          "farmland": 0,
+          "step": 0,
+          "siteGround": 47,
+          "siteStep": 0,
+          "blockers": [
+            "protected torch at 39,68,-35"
+          ]
+        },
+        "-16,-16": {
+          "reasons": [
+            "field_ground",
+            "field_steep",
+            "site_ground",
+            "site_steep"
+          ],
+          "ground": 12,
+          "farmland": 0,
+          "step": 5,
+          "siteGround": 25,
+          "siteStep": 7
+        },
+        "-16,16": {
+          "reasons": [
+            "developed_field"
+          ],
+          "ground": 24,
+          "farmland": 24,
+          "step": 0
+        },
+        "16,-16": {
+          "reasons": [
+            "field_steep",
+            "site_ground",
+            "site_steep"
+          ],
+          "ground": 22,
+          "farmland": 0,
+          "step": 7,
+          "siteGround": 39,
+          "siteStep": 7
+        },
+        "16,16": {
+          "reasons": [
+            "developed_field"
+          ],
+          "ground": 21,
+          "farmland": 21,
+          "step": 0
+        },
+        "-24,0": {
+          "reasons": [
+            "developed_field",
+            "tidy_unreachable"
+          ],
+          "ground": 22,
+          "farmland": 21,
+          "step": 0
+        },
+        "0,-24": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 9,
+          "farmland": 0,
+          "step": 2,
+          "siteGround": 18,
+          "siteStep": 4
+        },
+        "0,24": {
+          "reasons": [
+            "developed_field",
+            "field_protected_only"
+          ],
+          "ground": 22,
+          "farmland": 22,
+          "step": 2,
+          "blockers": [
+            "protected cobblestone at 20,64,-16",
+            "protected cobblestone at 21,64,-18",
+            "protected cobblestone at 21,64,-17",
+            "protected cobblestone at 22,64,-17"
+          ]
+        },
+        "24,0": {
+          "reasons": [
+            "developed_field",
+            "tidy_unreachable"
+          ],
+          "ground": 25,
+          "farmland": 25,
+          "step": 0
+        },
+        "-24,-8": {
+          "reasons": [
+            "field_ground",
+            "site_protected"
+          ],
+          "ground": 17,
+          "farmland": 0,
+          "step": 0,
+          "siteGround": 41,
+          "siteStep": 0,
+          "blockers": [
+            "protected cobblestone at -4,65,-48",
+            "protected cobblestone at -4,65,-47",
+            "protected cobblestone at -3,65,-47",
+            "protected cobblestone at -3,65,-46",
+            "protected cobblestone at -2,65,-47",
+            "protected cobblestone at -2,65,-46",
+            "protected torch at 0,63,-49",
+            "protected cobblestone at 0,66,-48"
+          ]
+        },
+        "-24,8": {
+          "reasons": [
+            "developed_field",
+            "tidy_unreachable"
+          ],
+          "ground": 23,
+          "farmland": 20,
+          "step": 0
+        },
+        "-8,-24": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 0,
+          "farmland": 0,
+          "siteGround": 0
+        },
+        "-8,24": {
+          "reasons": [
+            "reserved"
+          ],
+          "ground": 0,
+          "farmland": 0
+        },
+        "8,-24": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 8,
+          "farmland": 0,
+          "step": 2,
+          "siteGround": 20,
+          "siteStep": 4
+        },
+        "8,24": {
+          "reasons": [
+            "developed_field"
+          ],
+          "ground": 25,
+          "farmland": 25,
+          "step": 0
+        },
+        "24,-8": {
+          "reasons": [
+            "developed_field",
+            "field_protected_only"
+          ],
+          "ground": 22,
+          "farmland": 7,
+          "step": 2,
+          "blockers": [
+            "protected torch at 44,62,-47",
+            "protected cobblestone at 45,64,-47"
+          ]
+        },
+        "24,8": {
+          "reasons": [
+            "field_steep",
+            "site_steep"
+          ],
+          "ground": 24,
+          "farmland": 0,
+          "step": 9,
+          "siteGround": 43,
+          "siteStep": 9
+        },
+        "-24,-16": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 16,
+          "farmland": 0,
+          "step": 0,
+          "siteGround": 30,
+          "siteStep": 3
+        },
+        "-24,16": {
+          "reasons": [
+            "field_ground",
+            "field_steep",
+            "site_ground",
+            "site_steep"
+          ],
+          "ground": 17,
+          "farmland": 0,
+          "step": 8,
+          "siteGround": 34,
+          "siteStep": 8
+        },
+        "-16,-24": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 0,
+          "farmland": 0,
+          "siteGround": 0
+        },
+        "-16,24": {
+          "reasons": [
+            "developed_field"
+          ],
+          "ground": 25,
+          "farmland": 25,
+          "step": 0
+        },
+        "16,-24": {
+          "reasons": [
+            "field_ground",
+            "field_steep",
+            "site_ground"
+          ],
+          "ground": 8,
+          "farmland": 0,
+          "step": 4,
+          "siteGround": 22,
+          "siteStep": 4
+        },
+        "16,24": {
+          "reasons": [
+            "reserved"
+          ],
+          "ground": 0,
+          "farmland": 0
+        },
+        "24,-16": {
+          "reasons": [
+            "field_steep",
+            "site_ground",
+            "site_steep"
+          ],
+          "ground": 19,
+          "farmland": 0,
+          "step": 7,
+          "siteGround": 37,
+          "siteStep": 7
+        },
+        "24,16": {
+          "reasons": [
+            "developed_field"
+          ],
+          "ground": 25,
+          "farmland": 25,
+          "step": 0
+        },
+        "-24,-24": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 0,
+          "farmland": 0,
+          "siteGround": 4,
+          "siteStep": 0
+        },
+        "-24,24": {
+          "reasons": [
+            "developed_field"
+          ],
+          "ground": 24,
+          "farmland": 24,
+          "step": 0
+        },
+        "24,-24": {
+          "reasons": [
+            "developed_field",
+            "field_protected_only"
+          ],
+          "ground": 25,
+          "farmland": 24,
+          "step": 1,
+          "blockers": [
+            "protected cobblestone at 48,55,-62"
+          ]
+        },
+        "24,24": {
+          "reasons": [
+            "developed_field"
+          ],
+          "ground": 25,
+          "farmland": 25,
+          "step": 0
+        },
+        "-32,0": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 14,
+          "farmland": 0,
+          "step": 3,
+          "siteGround": 30,
+          "siteStep": 5
+        },
+        "0,-32": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 3,
+          "farmland": 0,
+          "step": 0,
+          "siteGround": 4,
+          "siteStep": 0
+        },
+        "0,32": {
+          "reasons": [
+            "developed_field"
+          ],
+          "ground": 25,
+          "farmland": 25,
+          "step": 0
+        },
+        "32,0": {
+          "reasons": [
+            "developed_field"
+          ],
+          "ground": 22,
+          "farmland": 22,
+          "step": 0
+        },
+        "-32,-8": {
+          "reasons": [
+            "developed_field"
+          ],
+          "ground": 25,
+          "farmland": 24,
+          "step": 0
+        },
+        "-32,8": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 13,
+          "farmland": 0,
+          "step": 1,
+          "siteGround": 24,
+          "siteStep": 1
+        },
+        "-8,-32": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 0,
+          "farmland": 0,
+          "siteGround": 0
+        },
+        "-8,32": {
+          "reasons": [
+            "developed_field"
+          ],
+          "ground": 25,
+          "farmland": 25,
+          "step": 0
+        },
+        "8,-32": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 7,
+          "farmland": 0,
+          "step": 0,
+          "siteGround": 11,
+          "siteStep": 0
+        },
+        "8,32": {
+          "reasons": [
+            "developed_field"
+          ],
+          "ground": 25,
+          "farmland": 25,
+          "step": 0
+        },
+        "32,-8": {
+          "reasons": [
+            "field_steep",
+            "site_steep"
+          ],
+          "ground": 23,
+          "farmland": 0,
+          "step": 7,
+          "siteGround": 45,
+          "siteStep": 9
+        },
+        "32,8": {
+          "reasons": [
+            "developed_field"
+          ],
+          "ground": 25,
+          "farmland": 25,
+          "step": 0
+        },
+        "-32,-16": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 7,
+          "farmland": 0,
+          "step": 0,
+          "siteGround": 14,
+          "siteStep": 0
+        },
+        "-32,16": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 1,
+          "farmland": 0,
+          "step": 0,
+          "siteGround": 3,
+          "siteStep": 0
+        },
+        "-16,-32": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 0,
+          "farmland": 0,
+          "siteGround": 0
+        },
+        "-16,32": {
+          "reasons": [
+            "reserved"
+          ],
+          "ground": 16,
+          "farmland": 0,
+          "step": 0
+        },
+        "16,-32": {
+          "reasons": [
+            "field_ground",
+            "field_steep",
+            "site_ground"
+          ],
+          "ground": 11,
+          "farmland": 0,
+          "step": 5,
+          "siteGround": 25,
+          "siteStep": 5
+        },
+        "16,32": {
+          "reasons": [
+            "developed_field"
+          ],
+          "ground": 25,
+          "farmland": 25,
+          "step": 0
+        },
+        "32,-16": {
+          "reasons": [
+            "field_steep",
+            "site_ground",
+            "site_steep"
+          ],
+          "ground": 18,
+          "farmland": 0,
+          "step": 10,
+          "siteGround": 36,
+          "siteStep": 10
+        },
+        "32,16": {
+          "reasons": [
+            "developed_field",
+            "tidy_unreachable"
+          ],
+          "ground": 25,
+          "farmland": 25,
+          "step": 0
+        },
+        "-32,-24": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 5,
+          "farmland": 0,
+          "step": 0,
+          "siteGround": 9,
+          "siteStep": 0
+        },
+        "-32,24": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 0,
+          "farmland": 0,
+          "siteGround": 0
+        },
+        "-24,-32": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 0,
+          "farmland": 0,
+          "siteGround": 0
+        },
+        "-24,32": {
+          "reasons": [
+            "reserved"
+          ],
+          "ground": 7,
+          "farmland": 0,
+          "step": 0
+        },
+        "24,-32": {
+          "reasons": [
+            "field_steep",
+            "site_steep"
+          ],
+          "ground": 25,
+          "farmland": 0,
+          "step": 6,
+          "siteGround": 47,
+          "siteStep": 9
+        },
+        "24,32": {
+          "reasons": [
+            "developed_field",
+            "tidy_unreachable"
+          ],
+          "ground": 25,
+          "farmland": 25,
+          "step": 0
+        },
+        "32,-24": {
+          "reasons": [
+            "field_steep",
+            "site_steep"
+          ],
+          "ground": 23,
+          "farmland": 0,
+          "step": 8,
+          "siteGround": 46,
+          "siteStep": 13
+        },
+        "32,24": {
+          "reasons": [
+            "developed_field",
+            "tidy_unreachable"
+          ],
+          "ground": 25,
+          "farmland": 25,
+          "step": 0
+        },
+        "-32,-32": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 9,
+          "farmland": 0,
+          "step": 0,
+          "siteGround": 12,
+          "siteStep": 0
+        },
+        "-32,32": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 3,
+          "farmland": 0,
+          "step": 0,
+          "siteGround": 8,
+          "siteStep": 0
+        },
+        "32,-32": {
+          "reasons": [
+            "field_steep",
+            "site_steep"
+          ],
+          "ground": 25,
+          "farmland": 0,
+          "step": 6,
+          "siteGround": 49,
+          "siteStep": 9
+        },
+        "32,32": {
+          "reasons": [
+            "field_steep",
+            "site_steep"
+          ],
+          "ground": 20,
+          "farmland": 0,
+          "step": 4,
+          "siteGround": 41,
+          "siteStep": 7
+        },
+        "-40,0": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 15,
+          "farmland": 0,
+          "step": 1,
+          "siteGround": 28,
+          "siteStep": 1
+        },
+        "0,-40": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 6,
+          "farmland": 0,
+          "step": 2,
+          "siteGround": 11,
+          "siteStep": 3
+        },
+        "0,40": {
+          "reasons": [
+            "reserved"
+          ],
+          "ground": 17,
+          "farmland": 0,
+          "step": 0
+        },
+        "40,0": {
+          "reasons": [
+            "field_ground",
+            "field_steep",
+            "site_ground",
+            "site_steep"
+          ],
+          "ground": 13,
+          "farmland": 0,
+          "step": 7,
+          "siteGround": 24,
+          "siteStep": 7
+        },
+        "-40,-8": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 0,
+          "farmland": 0,
+          "siteGround": 0
+        },
+        "-40,8": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 6,
+          "farmland": 0,
+          "step": 0,
+          "siteGround": 13,
+          "siteStep": 1
+        },
+        "-8,-40": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 0,
+          "farmland": 0,
+          "siteGround": 1,
+          "siteStep": 0
+        },
+        "-8,40": {
+          "reasons": [
+            "developed_field"
+          ],
+          "ground": 25,
+          "farmland": 25,
+          "step": 0
+        },
+        "8,-40": {
+          "reasons": [
+            "field_ground",
+            "field_steep",
+            "site_ground",
+            "site_steep"
+          ],
+          "ground": 14,
+          "farmland": 0,
+          "step": 5,
+          "siteGround": 26,
+          "siteStep": 7
+        },
+        "8,40": {
+          "reasons": [
+            "developed_field"
+          ],
+          "ground": 24,
+          "farmland": 24,
+          "step": 0
+        },
+        "40,-8": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 0,
+          "farmland": 0,
+          "siteGround": 0
+        },
+        "40,8": {
+          "reasons": [
+            "developed_field"
+          ],
+          "ground": 25,
+          "farmland": 25,
+          "step": 0
+        },
+        "-40,-16": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 6,
+          "farmland": 0,
+          "step": 0,
+          "siteGround": 15,
+          "siteStep": 0
+        },
+        "-40,16": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 0,
+          "farmland": 0,
+          "siteGround": 0
+        },
+        "-16,-40": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 4,
+          "farmland": 0,
+          "step": 0,
+          "siteGround": 6,
+          "siteStep": 0
+        },
+        "-16,40": {
+          "reasons": [
+            "developed_field"
+          ],
+          "ground": 25,
+          "farmland": 25,
+          "step": 0
+        },
+        "16,-40": {
+          "reasons": [
+            "developed_field"
+          ],
+          "ground": 25,
+          "farmland": 25,
+          "step": 0
+        },
+        "16,40": {
+          "reasons": [
+            "developed_field"
+          ],
+          "ground": 25,
+          "farmland": 25,
+          "step": 0
+        },
+        "40,-16": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 0,
+          "farmland": 0,
+          "siteGround": 0
+        },
+        "40,16": {
+          "reasons": [
+            "reserved"
+          ],
+          "ground": 0,
+          "farmland": 0
+        },
+        "-40,-24": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 0,
+          "farmland": 0,
+          "siteGround": 0
+        },
+        "-40,24": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 0,
+          "farmland": 0,
+          "siteGround": 0
+        },
+        "-24,-40": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 5,
+          "farmland": 0,
+          "step": 0,
+          "siteGround": 7,
+          "siteStep": 0
+        },
+        "-24,40": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 17,
+          "farmland": 0,
+          "step": 0,
+          "siteGround": 32,
+          "siteStep": 0
+        },
+        "24,-40": {
+          "reasons": [
+            "reserved"
+          ],
+          "ground": 0,
+          "farmland": 0
+        },
+        "24,40": {
+          "reasons": [
+            "reserved"
+          ],
+          "ground": 0,
+          "farmland": 0
+        },
+        "40,-24": {
+          "reasons": [
+            "reserved"
+          ],
+          "ground": 23,
+          "farmland": 0,
+          "step": 1
+        },
+        "40,24": {
+          "reasons": [
+            "developed_field"
+          ],
+          "ground": 25,
+          "farmland": 25,
+          "step": 0
+        },
+        "-40,-32": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 0,
+          "farmland": 0,
+          "siteGround": 3,
+          "siteStep": 0
+        },
+        "-40,32": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 0,
+          "farmland": 0,
+          "siteGround": 0
+        },
+        "-32,-40": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 0,
+          "farmland": 0,
+          "siteGround": 0
+        },
+        "-32,40": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 0,
+          "farmland": 0,
+          "siteGround": 0
+        },
+        "32,-40": {
+          "reasons": [
+            "developed_field"
+          ],
+          "ground": 21,
+          "farmland": 21,
+          "step": 0
+        },
+        "32,40": {
+          "reasons": [
+            "developed_field"
+          ],
+          "ground": 25,
+          "farmland": 25,
+          "step": 0
+        },
+        "40,-32": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 6,
+          "farmland": 0,
+          "step": 1,
+          "siteGround": 12,
+          "siteStep": 2
+        },
+        "40,32": {
+          "reasons": [
+            "developed_field"
+          ],
+          "ground": 25,
+          "farmland": 25,
+          "step": 0
+        },
+        "-40,-40": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 0,
+          "farmland": 0,
+          "siteGround": 0
+        },
+        "-40,40": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 0,
+          "farmland": 0,
+          "siteGround": 0
+        },
+        "40,-40": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 0,
+          "farmland": 0,
+          "siteGround": 0
+        },
+        "40,40": {
+          "reasons": [
+            "developed_field"
+          ],
+          "ground": 24,
+          "farmland": 24,
+          "step": 0
+        },
+        "-48,0": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 7,
+          "farmland": 0,
+          "step": 0,
+          "siteGround": 13,
+          "siteStep": 0
+        },
+        "0,-48": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 10,
+          "farmland": 0,
+          "step": 1,
+          "siteGround": 24,
+          "siteStep": 2
+        },
+        "0,48": {
+          "reasons": [
+            "field_ground",
+            "field_steep",
+            "site_ground"
+          ],
+          "ground": 12,
+          "farmland": 0,
+          "step": 4,
+          "siteGround": 23,
+          "siteStep": 4
+        },
+        "48,0": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 0,
+          "farmland": 0,
+          "siteGround": 0
+        },
+        "-48,-8": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 0,
+          "farmland": 0,
+          "siteGround": 1,
+          "siteStep": 0
+        },
+        "-48,8": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 2,
+          "farmland": 0,
+          "step": 0,
+          "siteGround": 2,
+          "siteStep": 0
+        },
+        "-8,-48": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 1,
+          "farmland": 0,
+          "step": 0,
+          "siteGround": 1,
+          "siteStep": 0
+        },
+        "-8,48": {
+          "reasons": [
+            "developed_field"
+          ],
+          "ground": 25,
+          "farmland": 25,
+          "step": 0
+        },
+        "8,-48": {
+          "reasons": [
+            "field_steep",
+            "site_steep"
+          ],
+          "ground": 24,
+          "farmland": 0,
+          "step": 7,
+          "siteGround": 48,
+          "siteStep": 7
+        },
+        "8,48": {
+          "reasons": [
+            "developed_field"
+          ],
+          "ground": 25,
+          "farmland": 25,
+          "step": 0
+        },
+        "48,-8": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 0,
+          "farmland": 0,
+          "siteGround": 0
+        },
+        "48,8": {
+          "reasons": [
+            "field_ground",
+            "field_steep",
+            "site_ground"
+          ],
+          "ground": 9,
+          "farmland": 0,
+          "step": 4,
+          "siteGround": 21,
+          "siteStep": 4
+        },
+        "-48,-16": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 0,
+          "farmland": 0,
+          "siteGround": 7,
+          "siteStep": 0
+        },
+        "-48,16": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 0,
+          "farmland": 0,
+          "siteGround": 1,
+          "siteStep": 0
+        },
+        "-16,-48": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 5,
+          "farmland": 0,
+          "step": 0,
+          "siteGround": 7,
+          "siteStep": 0
+        },
+        "-16,48": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 8,
+          "farmland": 0,
+          "step": 1,
+          "siteGround": 21,
+          "siteStep": 1
+        },
+        "16,-48": {
+          "reasons": [
+            "developed_field"
+          ],
+          "ground": 25,
+          "farmland": 25,
+          "step": 0
+        },
+        "16,48": {
+          "reasons": [
+            "reserved"
+          ],
+          "ground": 0,
+          "farmland": 0
+        },
+        "48,-16": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 0,
+          "farmland": 0,
+          "siteGround": 0
+        },
+        "48,16": {
+          "reasons": [
+            "field_ground",
+            "field_steep",
+            "site_ground"
+          ],
+          "ground": 16,
+          "farmland": 0,
+          "step": 5,
+          "siteGround": 30,
+          "siteStep": 5
+        },
+        "-48,-24": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 0,
+          "farmland": 0,
+          "siteGround": 0
+        },
+        "-48,24": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 0,
+          "farmland": 0,
+          "siteGround": 0
+        },
+        "-24,-48": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 0,
+          "farmland": 0,
+          "siteGround": 0
+        },
+        "-24,48": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 1,
+          "farmland": 0,
+          "step": 0,
+          "siteGround": 11,
+          "siteStep": 0
+        },
+        "24,-48": {
+          "reasons": [
+            "reserved"
+          ],
+          "ground": 0,
+          "farmland": 0
+        },
+        "24,48": {
+          "reasons": [
+            "reserved"
+          ],
+          "ground": 0,
+          "farmland": 0
+        },
+        "48,-24": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 0,
+          "farmland": 0,
+          "siteGround": 0
+        },
+        "48,24": {
+          "reasons": [
+            "developed_field",
+            "field_protected_only"
+          ],
+          "ground": 21,
+          "farmland": 21,
+          "step": 3,
+          "blockers": [
+            "protected coal_ore at 72,71,-15",
+            "protected coal_ore at 72,71,-14"
+          ]
+        },
+        "-48,-32": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 0,
+          "farmland": 0,
+          "siteGround": 3,
+          "siteStep": 0
+        },
+        "-48,32": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 0,
+          "farmland": 0,
+          "siteGround": 0
+        },
+        "-32,-48": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 0,
+          "farmland": 0,
+          "siteGround": 0
+        },
+        "-32,48": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 0,
+          "farmland": 0,
+          "siteGround": 0
+        },
+        "32,-48": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 0,
+          "farmland": 0,
+          "siteGround": 1,
+          "siteStep": 0
+        },
+        "32,48": {
+          "reasons": [
+            "developed_field"
+          ],
+          "ground": 24,
+          "farmland": 24,
+          "step": 0
+        },
+        "48,-32": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 0,
+          "farmland": 0,
+          "siteGround": 0
+        },
+        "48,32": {
+          "reasons": [
+            "reserved"
+          ],
+          "ground": 0,
+          "farmland": 0
+        },
+        "-48,-40": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 0,
+          "farmland": 0,
+          "siteGround": 0
+        },
+        "-48,40": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 0,
+          "farmland": 0,
+          "siteGround": 0
+        },
+        "-40,-48": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 0,
+          "farmland": 0,
+          "siteGround": 0
+        },
+        "-40,48": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 0,
+          "farmland": 0,
+          "siteGround": 0
+        },
+        "40,-48": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 0,
+          "farmland": 0,
+          "siteGround": 0
+        },
+        "40,48": {
+          "reasons": [
+            "developed_field"
+          ],
+          "ground": 25,
+          "farmland": 25,
+          "step": 0
+        },
+        "48,-40": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 0,
+          "farmland": 0,
+          "siteGround": 1,
+          "siteStep": 0
+        },
+        "48,40": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 0,
+          "farmland": 0,
+          "siteGround": 3,
+          "siteStep": 2
+        },
+        "-48,-48": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 0,
+          "farmland": 0,
+          "siteGround": 0
+        },
+        "-48,48": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 0,
+          "farmland": 0,
+          "siteGround": 0
+        },
+        "48,-48": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 0,
+          "farmland": 0,
+          "siteGround": 0
+        },
+        "48,48": {
+          "reasons": [
+            "developed_field"
+          ],
+          "ground": 25,
+          "farmland": 25,
+          "step": 0
+        }
+      },
+      "rejected": [],
+      "buildBusy": false,
+      "buildingDue": true
+    },
+    "primary": {
+      "developed_field": 47,
+      "field_ground": 85,
+      "field_steep": 13,
+      "tree_farm": 2,
+      "reserved": 14,
+      "deferred": 2
+    },
+    "diagnostics": {
+      "plots": {
+        "-8,0": {
+          "reasons": [
+            "developed_field"
+          ],
+          "ground": 5,
+          "farmland": 3,
+          "step": 6
+        },
+        "8,0": {
+          "reasons": [
+            "field_ground",
+            "field_steep",
+            "home_field_only"
+          ],
+          "ground": 12,
+          "farmland": 0,
+          "step": 6
+        },
+        "0,-8": {
+          "reasons": [
+            "field_steep",
+            "home_field_only"
+          ],
+          "ground": 21,
+          "farmland": 0,
+          "step": 8
+        },
+        "-16,0": {
+          "reasons": [
+            "developed_field",
+            "tidy_unreachable"
+          ],
+          "ground": 22,
+          "farmland": 22,
+          "step": 0
+        },
+        "0,-16": {
+          "reasons": [
+            "tree_farm",
+            "tree_farm_full"
+          ]
+        },
+        "0,16": {
+          "reasons": [
+            "tree_farm",
+            "tree_farm_full"
+          ]
+        },
+        "16,0": {
+          "reasons": [
+            "developed_field",
+            "tidy_unreachable"
+          ],
+          "ground": 21,
+          "farmland": 20,
+          "step": 0
+        },
+        "-16,-8": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 14,
+          "farmland": 0,
+          "step": 1,
+          "siteGround": 37,
+          "siteStep": 3
+        },
+        "-16,8": {
+          "reasons": [
+            "field_steep",
+            "site_steep"
+          ],
+          "ground": 25,
+          "farmland": 0,
+          "step": 4,
+          "siteGround": 47,
+          "siteStep": 11
+        },
+        "-8,-16": {
+          "reasons": [
+            "field_steep",
+            "site_ground"
+          ],
+          "ground": 20,
+          "farmland": 0,
+          "step": 5,
+          "siteGround": 39,
+          "siteStep": 5
+        },
+        "-8,16": {
+          "reasons": [
+            "developed_field"
+          ],
+          "ground": 24,
+          "farmland": 24,
+          "step": 0
+        },
+        "8,-16": {
+          "reasons": [
+            "reserved"
+          ],
+          "ground": 0,
+          "farmland": 0
+        },
+        "8,16": {
+          "reasons": [
+            "developed_field",
+            "tidy_unreachable"
+          ],
+          "ground": 25,
+          "farmland": 25,
+          "step": 0
+        },
+        "16,-8": {
+          "reasons": [
+            "developed_field",
+            "tidy_unreachable"
+          ],
+          "ground": 25,
+          "farmland": 25,
+          "step": 0
+        },
+        "16,8": {
+          "reasons": [
+            "deferred"
+          ]
+        },
+        "-16,-16": {
+          "reasons": [
+            "field_ground",
+            "field_steep",
+            "site_ground",
+            "site_steep"
+          ],
+          "ground": 12,
+          "farmland": 0,
+          "step": 5,
+          "siteGround": 25,
+          "siteStep": 7
+        },
+        "-16,16": {
+          "reasons": [
+            "developed_field"
+          ],
+          "ground": 24,
+          "farmland": 24,
+          "step": 0
+        },
+        "16,-16": {
+          "reasons": [
+            "field_steep",
+            "site_ground",
+            "site_steep"
+          ],
+          "ground": 22,
+          "farmland": 0,
+          "step": 7,
+          "siteGround": 39,
+          "siteStep": 7
+        },
+        "16,16": {
+          "reasons": [
+            "developed_field"
+          ],
+          "ground": 21,
+          "farmland": 21,
+          "step": 0
+        },
+        "-24,0": {
+          "reasons": [
+            "developed_field",
+            "tidy_unreachable"
+          ],
+          "ground": 22,
+          "farmland": 21,
+          "step": 0
+        },
+        "0,-24": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 9,
+          "farmland": 0,
+          "step": 2,
+          "siteGround": 18,
+          "siteStep": 4
+        },
+        "0,24": {
+          "reasons": [
+            "developed_field",
+            "field_protected_only"
+          ],
+          "ground": 22,
+          "farmland": 22,
+          "step": 2,
+          "blockers": [
+            "protected cobblestone at 20,64,-16",
+            "protected cobblestone at 21,64,-18",
+            "protected cobblestone at 21,64,-17",
+            "protected cobblestone at 22,64,-17"
+          ]
+        },
+        "24,0": {
+          "reasons": [
+            "developed_field",
+            "tidy_unreachable"
+          ],
+          "ground": 25,
+          "farmland": 25,
+          "step": 0
+        },
+        "-24,-8": {
+          "reasons": [
+            "deferred"
+          ]
+        },
+        "-24,8": {
+          "reasons": [
+            "developed_field",
+            "tidy_unreachable"
+          ],
+          "ground": 23,
+          "farmland": 20,
+          "step": 0
+        },
+        "-8,-24": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 0,
+          "farmland": 0,
+          "siteGround": 0
+        },
+        "-8,24": {
+          "reasons": [
+            "reserved"
+          ],
+          "ground": 0,
+          "farmland": 0
+        },
+        "8,-24": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 8,
+          "farmland": 0,
+          "step": 2,
+          "siteGround": 20,
+          "siteStep": 4
+        },
+        "8,24": {
+          "reasons": [
+            "developed_field"
+          ],
+          "ground": 25,
+          "farmland": 25,
+          "step": 0
+        },
+        "24,-8": {
+          "reasons": [
+            "developed_field",
+            "field_protected_only"
+          ],
+          "ground": 22,
+          "farmland": 7,
+          "step": 2,
+          "blockers": [
+            "protected torch at 44,62,-47",
+            "protected cobblestone at 45,64,-47"
+          ]
+        },
+        "24,8": {
+          "reasons": [
+            "field_steep",
+            "site_steep"
+          ],
+          "ground": 24,
+          "farmland": 0,
+          "step": 9,
+          "siteGround": 43,
+          "siteStep": 9
+        },
+        "-24,-16": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 16,
+          "farmland": 0,
+          "step": 0,
+          "siteGround": 30,
+          "siteStep": 3
+        },
+        "-24,16": {
+          "reasons": [
+            "field_ground",
+            "field_steep",
+            "site_ground",
+            "site_steep"
+          ],
+          "ground": 17,
+          "farmland": 0,
+          "step": 8,
+          "siteGround": 34,
+          "siteStep": 8
+        },
+        "-16,-24": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 0,
+          "farmland": 0,
+          "siteGround": 0
+        },
+        "-16,24": {
+          "reasons": [
+            "developed_field"
+          ],
+          "ground": 25,
+          "farmland": 25,
+          "step": 0
+        },
+        "16,-24": {
+          "reasons": [
+            "field_ground",
+            "field_steep",
+            "site_ground"
+          ],
+          "ground": 8,
+          "farmland": 0,
+          "step": 4,
+          "siteGround": 22,
+          "siteStep": 4
+        },
+        "16,24": {
+          "reasons": [
+            "reserved"
+          ],
+          "ground": 0,
+          "farmland": 0
+        },
+        "24,-16": {
+          "reasons": [
+            "field_steep",
+            "site_ground",
+            "site_steep"
+          ],
+          "ground": 19,
+          "farmland": 0,
+          "step": 7,
+          "siteGround": 37,
+          "siteStep": 7
+        },
+        "24,16": {
+          "reasons": [
+            "developed_field"
+          ],
+          "ground": 25,
+          "farmland": 25,
+          "step": 0
+        },
+        "-24,-24": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 0,
+          "farmland": 0,
+          "siteGround": 4,
+          "siteStep": 0
+        },
+        "-24,24": {
+          "reasons": [
+            "developed_field"
+          ],
+          "ground": 24,
+          "farmland": 24,
+          "step": 0
+        },
+        "24,-24": {
+          "reasons": [
+            "developed_field",
+            "field_protected_only"
+          ],
+          "ground": 25,
+          "farmland": 24,
+          "step": 1,
+          "blockers": [
+            "protected cobblestone at 48,55,-62"
+          ]
+        },
+        "24,24": {
+          "reasons": [
+            "developed_field"
+          ],
+          "ground": 25,
+          "farmland": 25,
+          "step": 0
+        },
+        "-32,0": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 14,
+          "farmland": 0,
+          "step": 3,
+          "siteGround": 30,
+          "siteStep": 5
+        },
+        "0,-32": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 3,
+          "farmland": 0,
+          "step": 0,
+          "siteGround": 4,
+          "siteStep": 0
+        },
+        "0,32": {
+          "reasons": [
+            "developed_field"
+          ],
+          "ground": 25,
+          "farmland": 25,
+          "step": 0
+        },
+        "32,0": {
+          "reasons": [
+            "developed_field"
+          ],
+          "ground": 22,
+          "farmland": 22,
+          "step": 0
+        },
+        "-32,-8": {
+          "reasons": [
+            "developed_field"
+          ],
+          "ground": 25,
+          "farmland": 24,
+          "step": 0
+        },
+        "-32,8": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 13,
+          "farmland": 0,
+          "step": 1,
+          "siteGround": 24,
+          "siteStep": 1
+        },
+        "-8,-32": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 0,
+          "farmland": 0,
+          "siteGround": 0
+        },
+        "-8,32": {
+          "reasons": [
+            "developed_field"
+          ],
+          "ground": 25,
+          "farmland": 25,
+          "step": 0
+        },
+        "8,-32": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 7,
+          "farmland": 0,
+          "step": 0,
+          "siteGround": 11,
+          "siteStep": 0
+        },
+        "8,32": {
+          "reasons": [
+            "developed_field"
+          ],
+          "ground": 25,
+          "farmland": 25,
+          "step": 0
+        },
+        "32,-8": {
+          "reasons": [
+            "field_steep",
+            "site_steep"
+          ],
+          "ground": 23,
+          "farmland": 0,
+          "step": 7,
+          "siteGround": 45,
+          "siteStep": 9
+        },
+        "32,8": {
+          "reasons": [
+            "developed_field"
+          ],
+          "ground": 25,
+          "farmland": 25,
+          "step": 0
+        },
+        "-32,-16": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 7,
+          "farmland": 0,
+          "step": 0,
+          "siteGround": 14,
+          "siteStep": 0
+        },
+        "-32,16": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 1,
+          "farmland": 0,
+          "step": 0,
+          "siteGround": 3,
+          "siteStep": 0
+        },
+        "-16,-32": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 0,
+          "farmland": 0,
+          "siteGround": 0
+        },
+        "-16,32": {
+          "reasons": [
+            "reserved"
+          ],
+          "ground": 16,
+          "farmland": 0,
+          "step": 0
+        },
+        "16,-32": {
+          "reasons": [
+            "field_ground",
+            "field_steep",
+            "site_ground"
+          ],
+          "ground": 11,
+          "farmland": 0,
+          "step": 5,
+          "siteGround": 25,
+          "siteStep": 5
+        },
+        "16,32": {
+          "reasons": [
+            "developed_field"
+          ],
+          "ground": 25,
+          "farmland": 25,
+          "step": 0
+        },
+        "32,-16": {
+          "reasons": [
+            "field_steep",
+            "site_ground",
+            "site_steep"
+          ],
+          "ground": 18,
+          "farmland": 0,
+          "step": 10,
+          "siteGround": 36,
+          "siteStep": 10
+        },
+        "32,16": {
+          "reasons": [
+            "developed_field",
+            "tidy_unreachable"
+          ],
+          "ground": 25,
+          "farmland": 25,
+          "step": 0
+        },
+        "-32,-24": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 5,
+          "farmland": 0,
+          "step": 0,
+          "siteGround": 9,
+          "siteStep": 0
+        },
+        "-32,24": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 0,
+          "farmland": 0,
+          "siteGround": 0
+        },
+        "-24,-32": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 0,
+          "farmland": 0,
+          "siteGround": 0
+        },
+        "-24,32": {
+          "reasons": [
+            "reserved"
+          ],
+          "ground": 7,
+          "farmland": 0,
+          "step": 0
+        },
+        "24,-32": {
+          "reasons": [
+            "field_steep",
+            "site_steep"
+          ],
+          "ground": 25,
+          "farmland": 0,
+          "step": 6,
+          "siteGround": 47,
+          "siteStep": 9
+        },
+        "24,32": {
+          "reasons": [
+            "developed_field",
+            "tidy_unreachable"
+          ],
+          "ground": 25,
+          "farmland": 25,
+          "step": 0
+        },
+        "32,-24": {
+          "reasons": [
+            "field_steep",
+            "site_steep"
+          ],
+          "ground": 23,
+          "farmland": 0,
+          "step": 8,
+          "siteGround": 46,
+          "siteStep": 13
+        },
+        "32,24": {
+          "reasons": [
+            "developed_field",
+            "tidy_unreachable"
+          ],
+          "ground": 25,
+          "farmland": 25,
+          "step": 0
+        },
+        "-32,-32": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 9,
+          "farmland": 0,
+          "step": 0,
+          "siteGround": 12,
+          "siteStep": 0
+        },
+        "-32,32": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 3,
+          "farmland": 0,
+          "step": 0,
+          "siteGround": 8,
+          "siteStep": 0
+        },
+        "32,-32": {
+          "reasons": [
+            "field_steep",
+            "site_steep"
+          ],
+          "ground": 25,
+          "farmland": 0,
+          "step": 6,
+          "siteGround": 49,
+          "siteStep": 9
+        },
+        "32,32": {
+          "reasons": [
+            "field_steep",
+            "site_steep"
+          ],
+          "ground": 20,
+          "farmland": 0,
+          "step": 4,
+          "siteGround": 41,
+          "siteStep": 7
+        },
+        "-40,0": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 15,
+          "farmland": 0,
+          "step": 1,
+          "siteGround": 28,
+          "siteStep": 1
+        },
+        "0,-40": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 6,
+          "farmland": 0,
+          "step": 2,
+          "siteGround": 11,
+          "siteStep": 3
+        },
+        "0,40": {
+          "reasons": [
+            "reserved"
+          ],
+          "ground": 17,
+          "farmland": 0,
+          "step": 0
+        },
+        "40,0": {
+          "reasons": [
+            "field_ground",
+            "field_steep",
+            "site_ground",
+            "site_steep"
+          ],
+          "ground": 13,
+          "farmland": 0,
+          "step": 7,
+          "siteGround": 24,
+          "siteStep": 7
+        },
+        "-40,-8": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 0,
+          "farmland": 0,
+          "siteGround": 0
+        },
+        "-40,8": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 6,
+          "farmland": 0,
+          "step": 0,
+          "siteGround": 13,
+          "siteStep": 1
+        },
+        "-8,-40": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 0,
+          "farmland": 0,
+          "siteGround": 1,
+          "siteStep": 0
+        },
+        "-8,40": {
+          "reasons": [
+            "developed_field"
+          ],
+          "ground": 25,
+          "farmland": 25,
+          "step": 0
+        },
+        "8,-40": {
+          "reasons": [
+            "field_ground",
+            "field_steep",
+            "site_ground",
+            "site_steep"
+          ],
+          "ground": 14,
+          "farmland": 0,
+          "step": 5,
+          "siteGround": 26,
+          "siteStep": 7
+        },
+        "8,40": {
+          "reasons": [
+            "developed_field"
+          ],
+          "ground": 24,
+          "farmland": 24,
+          "step": 0
+        },
+        "40,-8": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 0,
+          "farmland": 0,
+          "siteGround": 0
+        },
+        "40,8": {
+          "reasons": [
+            "developed_field"
+          ],
+          "ground": 25,
+          "farmland": 25,
+          "step": 0
+        },
+        "-40,-16": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 6,
+          "farmland": 0,
+          "step": 0,
+          "siteGround": 15,
+          "siteStep": 0
+        },
+        "-40,16": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 0,
+          "farmland": 0,
+          "siteGround": 0
+        },
+        "-16,-40": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 4,
+          "farmland": 0,
+          "step": 0,
+          "siteGround": 6,
+          "siteStep": 0
+        },
+        "-16,40": {
+          "reasons": [
+            "developed_field"
+          ],
+          "ground": 25,
+          "farmland": 25,
+          "step": 0
+        },
+        "16,-40": {
+          "reasons": [
+            "developed_field"
+          ],
+          "ground": 25,
+          "farmland": 25,
+          "step": 0
+        },
+        "16,40": {
+          "reasons": [
+            "developed_field"
+          ],
+          "ground": 25,
+          "farmland": 25,
+          "step": 0
+        },
+        "40,-16": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 0,
+          "farmland": 0,
+          "siteGround": 0
+        },
+        "40,16": {
+          "reasons": [
+            "reserved"
+          ],
+          "ground": 0,
+          "farmland": 0
+        },
+        "-40,-24": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 0,
+          "farmland": 0,
+          "siteGround": 0
+        },
+        "-40,24": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 0,
+          "farmland": 0,
+          "siteGround": 0
+        },
+        "-24,-40": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 5,
+          "farmland": 0,
+          "step": 0,
+          "siteGround": 7,
+          "siteStep": 0
+        },
+        "-24,40": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 17,
+          "farmland": 0,
+          "step": 0,
+          "siteGround": 32,
+          "siteStep": 0
+        },
+        "24,-40": {
+          "reasons": [
+            "reserved"
+          ],
+          "ground": 0,
+          "farmland": 0
+        },
+        "24,40": {
+          "reasons": [
+            "reserved"
+          ],
+          "ground": 0,
+          "farmland": 0
+        },
+        "40,-24": {
+          "reasons": [
+            "reserved"
+          ],
+          "ground": 23,
+          "farmland": 0,
+          "step": 1
+        },
+        "40,24": {
+          "reasons": [
+            "developed_field"
+          ],
+          "ground": 25,
+          "farmland": 25,
+          "step": 0
+        },
+        "-40,-32": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 0,
+          "farmland": 0,
+          "siteGround": 3,
+          "siteStep": 0
+        },
+        "-40,32": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 0,
+          "farmland": 0,
+          "siteGround": 0
+        },
+        "-32,-40": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 0,
+          "farmland": 0,
+          "siteGround": 0
+        },
+        "-32,40": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 0,
+          "farmland": 0,
+          "siteGround": 0
+        },
+        "32,-40": {
+          "reasons": [
+            "developed_field"
+          ],
+          "ground": 21,
+          "farmland": 21,
+          "step": 0
+        },
+        "32,40": {
+          "reasons": [
+            "developed_field"
+          ],
+          "ground": 25,
+          "farmland": 25,
+          "step": 0
+        },
+        "40,-32": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 6,
+          "farmland": 0,
+          "step": 1,
+          "siteGround": 12,
+          "siteStep": 2
+        },
+        "40,32": {
+          "reasons": [
+            "developed_field"
+          ],
+          "ground": 25,
+          "farmland": 25,
+          "step": 0
+        },
+        "-40,-40": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 0,
+          "farmland": 0,
+          "siteGround": 0
+        },
+        "-40,40": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 0,
+          "farmland": 0,
+          "siteGround": 0
+        },
+        "40,-40": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 0,
+          "farmland": 0,
+          "siteGround": 0
+        },
+        "40,40": {
+          "reasons": [
+            "developed_field"
+          ],
+          "ground": 24,
+          "farmland": 24,
+          "step": 0
+        },
+        "-48,0": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 7,
+          "farmland": 0,
+          "step": 0,
+          "siteGround": 13,
+          "siteStep": 0
+        },
+        "0,-48": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 10,
+          "farmland": 0,
+          "step": 1,
+          "siteGround": 24,
+          "siteStep": 2
+        },
+        "0,48": {
+          "reasons": [
+            "field_ground",
+            "field_steep",
+            "site_ground"
+          ],
+          "ground": 12,
+          "farmland": 0,
+          "step": 4,
+          "siteGround": 23,
+          "siteStep": 4
+        },
+        "48,0": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 0,
+          "farmland": 0,
+          "siteGround": 0
+        },
+        "-48,-8": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 0,
+          "farmland": 0,
+          "siteGround": 1,
+          "siteStep": 0
+        },
+        "-48,8": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 2,
+          "farmland": 0,
+          "step": 0,
+          "siteGround": 2,
+          "siteStep": 0
+        },
+        "-8,-48": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 1,
+          "farmland": 0,
+          "step": 0,
+          "siteGround": 1,
+          "siteStep": 0
+        },
+        "-8,48": {
+          "reasons": [
+            "developed_field"
+          ],
+          "ground": 25,
+          "farmland": 25,
+          "step": 0
+        },
+        "8,-48": {
+          "reasons": [
+            "field_steep",
+            "site_steep"
+          ],
+          "ground": 24,
+          "farmland": 0,
+          "step": 7,
+          "siteGround": 48,
+          "siteStep": 7
+        },
+        "8,48": {
+          "reasons": [
+            "developed_field"
+          ],
+          "ground": 25,
+          "farmland": 25,
+          "step": 0
+        },
+        "48,-8": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 0,
+          "farmland": 0,
+          "siteGround": 0
+        },
+        "48,8": {
+          "reasons": [
+            "field_ground",
+            "field_steep",
+            "site_ground"
+          ],
+          "ground": 9,
+          "farmland": 0,
+          "step": 4,
+          "siteGround": 21,
+          "siteStep": 4
+        },
+        "-48,-16": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 0,
+          "farmland": 0,
+          "siteGround": 7,
+          "siteStep": 0
+        },
+        "-48,16": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 0,
+          "farmland": 0,
+          "siteGround": 1,
+          "siteStep": 0
+        },
+        "-16,-48": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 5,
+          "farmland": 0,
+          "step": 0,
+          "siteGround": 7,
+          "siteStep": 0
+        },
+        "-16,48": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 8,
+          "farmland": 0,
+          "step": 1,
+          "siteGround": 21,
+          "siteStep": 1
+        },
+        "16,-48": {
+          "reasons": [
+            "developed_field"
+          ],
+          "ground": 25,
+          "farmland": 25,
+          "step": 0
+        },
+        "16,48": {
+          "reasons": [
+            "reserved"
+          ],
+          "ground": 0,
+          "farmland": 0
+        },
+        "48,-16": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 0,
+          "farmland": 0,
+          "siteGround": 0
+        },
+        "48,16": {
+          "reasons": [
+            "field_ground",
+            "field_steep",
+            "site_ground"
+          ],
+          "ground": 16,
+          "farmland": 0,
+          "step": 5,
+          "siteGround": 30,
+          "siteStep": 5
+        },
+        "-48,-24": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 0,
+          "farmland": 0,
+          "siteGround": 0
+        },
+        "-48,24": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 0,
+          "farmland": 0,
+          "siteGround": 0
+        },
+        "-24,-48": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 0,
+          "farmland": 0,
+          "siteGround": 0
+        },
+        "-24,48": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 1,
+          "farmland": 0,
+          "step": 0,
+          "siteGround": 11,
+          "siteStep": 0
+        },
+        "24,-48": {
+          "reasons": [
+            "reserved"
+          ],
+          "ground": 0,
+          "farmland": 0
+        },
+        "24,48": {
+          "reasons": [
+            "reserved"
+          ],
+          "ground": 0,
+          "farmland": 0
+        },
+        "48,-24": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 0,
+          "farmland": 0,
+          "siteGround": 0
+        },
+        "48,24": {
+          "reasons": [
+            "developed_field",
+            "field_protected_only"
+          ],
+          "ground": 21,
+          "farmland": 21,
+          "step": 3,
+          "blockers": [
+            "protected coal_ore at 72,71,-15",
+            "protected coal_ore at 72,71,-14"
+          ]
+        },
+        "-48,-32": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 0,
+          "farmland": 0,
+          "siteGround": 3,
+          "siteStep": 0
+        },
+        "-48,32": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 0,
+          "farmland": 0,
+          "siteGround": 0
+        },
+        "-32,-48": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 0,
+          "farmland": 0,
+          "siteGround": 0
+        },
+        "-32,48": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 0,
+          "farmland": 0,
+          "siteGround": 0
+        },
+        "32,-48": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 0,
+          "farmland": 0,
+          "siteGround": 1,
+          "siteStep": 0
+        },
+        "32,48": {
+          "reasons": [
+            "developed_field"
+          ],
+          "ground": 24,
+          "farmland": 24,
+          "step": 0
+        },
+        "48,-32": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 0,
+          "farmland": 0,
+          "siteGround": 0
+        },
+        "48,32": {
+          "reasons": [
+            "reserved"
+          ],
+          "ground": 0,
+          "farmland": 0
+        },
+        "-48,-40": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 0,
+          "farmland": 0,
+          "siteGround": 0
+        },
+        "-48,40": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 0,
+          "farmland": 0,
+          "siteGround": 0
+        },
+        "-40,-48": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 0,
+          "farmland": 0,
+          "siteGround": 0
+        },
+        "-40,48": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 0,
+          "farmland": 0,
+          "siteGround": 0
+        },
+        "40,-48": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 0,
+          "farmland": 0,
+          "siteGround": 0
+        },
+        "40,48": {
+          "reasons": [
+            "developed_field"
+          ],
+          "ground": 25,
+          "farmland": 25,
+          "step": 0
+        },
+        "48,-40": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 0,
+          "farmland": 0,
+          "siteGround": 1,
+          "siteStep": 0
+        },
+        "48,40": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 0,
+          "farmland": 0,
+          "siteGround": 3,
+          "siteStep": 2
+        },
+        "-48,-48": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 0,
+          "farmland": 0,
+          "siteGround": 0
+        },
+        "-48,48": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 0,
+          "farmland": 0,
+          "siteGround": 0
+        },
+        "48,-48": {
+          "reasons": [
+            "field_ground",
+            "site_ground"
+          ],
+          "ground": 0,
+          "farmland": 0,
+          "siteGround": 0
+        },
+        "48,48": {
+          "reasons": [
+            "developed_field"
+          ],
+          "ground": 25,
+          "farmland": 25,
+          "step": 0
+        }
+      },
+      "rejected": [],
+      "buildBusy": false,
+      "buildingDue": true
+    },
+    "rows": [
+      {
+        "plot": "-8,0",
+        "reasons": [
+          "developed_field"
+        ],
+        "ground": 5,
+        "farmland": 3,
+        "step": 6,
+        "field": {
+          "ground": 5,
+          "farmland": 3,
+          "step": 6,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "8,0",
+        "reasons": [
+          "field_ground",
+          "field_steep",
+          "home_field_only"
+        ],
+        "ground": 12,
+        "farmland": 0,
+        "step": 6,
+        "field": {
+          "ground": 12,
+          "farmland": 0,
+          "step": 6,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "0,-8",
+        "reasons": [
+          "field_steep",
+          "home_field_only"
+        ],
+        "ground": 21,
+        "farmland": 0,
+        "step": 8,
+        "field": {
+          "ground": 21,
+          "farmland": 0,
+          "step": 8,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "-16,0",
+        "reasons": [
+          "developed_field",
+          "tidy_unreachable"
+        ],
+        "ground": 22,
+        "farmland": 22,
+        "step": 0,
+        "field": {
+          "ground": 22,
+          "farmland": 22,
+          "step": 0,
+          "leftoverLogs": 1,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "0,-16",
+        "reasons": [
+          "tree_farm",
+          "tree_farm_full"
+        ],
+        "field": {
+          "ground": 21,
+          "farmland": 0,
+          "step": 6,
+          "leftoverLogs": 10,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "0,16",
+        "reasons": [
+          "tree_farm",
+          "tree_farm_full"
+        ],
+        "field": {
+          "ground": 12,
+          "farmland": 0,
+          "step": 7,
+          "leftoverLogs": 10,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "16,0",
+        "reasons": [
+          "developed_field",
+          "tidy_unreachable"
+        ],
+        "ground": 21,
+        "farmland": 20,
+        "step": 0,
+        "field": {
+          "ground": 21,
+          "farmland": 20,
+          "step": 0,
+          "leftoverLogs": 2,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "-16,-8",
+        "reasons": [
+          "field_ground",
+          "site_ground"
+        ],
+        "ground": 14,
+        "farmland": 0,
+        "step": 1,
+        "siteGround": 37,
+        "siteStep": 3,
+        "field": {
+          "ground": 14,
+          "farmland": 0,
+          "step": 1,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "-16,8",
+        "reasons": [
+          "field_steep",
+          "site_steep"
+        ],
+        "ground": 25,
+        "farmland": 0,
+        "step": 4,
+        "siteGround": 47,
+        "siteStep": 11,
+        "field": {
+          "ground": 25,
+          "farmland": 0,
+          "step": 4,
+          "leftoverLogs": 2,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "-8,-16",
+        "reasons": [
+          "field_steep",
+          "site_ground"
+        ],
+        "ground": 20,
+        "farmland": 0,
+        "step": 5,
+        "siteGround": 39,
+        "siteStep": 5,
+        "field": {
+          "ground": 20,
+          "farmland": 0,
+          "step": 5,
+          "leftoverLogs": 3,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "-8,16",
+        "reasons": [
+          "developed_field"
+        ],
+        "ground": 24,
+        "farmland": 24,
+        "step": 0,
+        "field": {
+          "ground": 24,
+          "farmland": 24,
+          "step": 0,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "8,-16",
+        "reasons": [
+          "reserved"
+        ],
+        "ground": 0,
+        "farmland": 0,
+        "field": {
+          "ground": 0,
+          "farmland": 0,
+          "step": null,
+          "leftoverLogs": 1,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "8,16",
+        "reasons": [
+          "developed_field",
+          "tidy_unreachable"
+        ],
+        "ground": 25,
+        "farmland": 25,
+        "step": 0,
+        "field": {
+          "ground": 25,
+          "farmland": 25,
+          "step": 0,
+          "leftoverLogs": 2,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "16,-8",
+        "reasons": [
+          "developed_field",
+          "tidy_unreachable"
+        ],
+        "ground": 25,
+        "farmland": 25,
+        "step": 0,
+        "field": {
+          "ground": 25,
+          "farmland": 25,
+          "step": 0,
+          "leftoverLogs": 2,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "16,8",
+        "reasons": [
+          "deferred"
+        ],
+        "field": {
+          "ground": 25,
+          "farmland": 0,
+          "step": 0,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": {
+          "plot": "16,8",
+          "retryAt": 1795641712275,
+          "version": 1,
+          "reason": "protected torch at 39,68,-35",
+          "attempts": 10,
+          "fingerprint": "1d292943813f18b5248193e21c3cebccfeec21439d5209f1ebcfd34eb4ff0788",
+          "currentFingerprint": "1d292943813f18b5248193e21c3cebccfeec21439d5209f1ebcfd34eb4ff0788",
+          "matches": true
+        }
+      },
+      {
+        "plot": "-16,-16",
+        "reasons": [
+          "field_ground",
+          "field_steep",
+          "site_ground",
+          "site_steep"
+        ],
+        "ground": 12,
+        "farmland": 0,
+        "step": 5,
+        "siteGround": 25,
+        "siteStep": 7,
+        "field": {
+          "ground": 12,
+          "farmland": 0,
+          "step": 5,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "-16,16",
+        "reasons": [
+          "developed_field"
+        ],
+        "ground": 24,
+        "farmland": 24,
+        "step": 0,
+        "field": {
+          "ground": 24,
+          "farmland": 24,
+          "step": 0,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "16,-16",
+        "reasons": [
+          "field_steep",
+          "site_ground",
+          "site_steep"
+        ],
+        "ground": 22,
+        "farmland": 0,
+        "step": 7,
+        "siteGround": 39,
+        "siteStep": 7,
+        "field": {
+          "ground": 22,
+          "farmland": 0,
+          "step": 7,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "16,16",
+        "reasons": [
+          "developed_field"
+        ],
+        "ground": 21,
+        "farmland": 21,
+        "step": 0,
+        "field": {
+          "ground": 21,
+          "farmland": 21,
+          "step": 0,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "-24,0",
+        "reasons": [
+          "developed_field",
+          "tidy_unreachable"
+        ],
+        "ground": 22,
+        "farmland": 21,
+        "step": 0,
+        "field": {
+          "ground": 22,
+          "farmland": 21,
+          "step": 0,
+          "leftoverLogs": 2,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "0,-24",
+        "reasons": [
+          "field_ground",
+          "site_ground"
+        ],
+        "ground": 9,
+        "farmland": 0,
+        "step": 2,
+        "siteGround": 18,
+        "siteStep": 4,
+        "field": {
+          "ground": 9,
+          "farmland": 0,
+          "step": 2,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "0,24",
+        "reasons": [
+          "developed_field",
+          "field_protected_only"
+        ],
+        "ground": 22,
+        "farmland": 22,
+        "step": 2,
+        "blockers": [
+          "protected cobblestone at 20,64,-16",
+          "protected cobblestone at 21,64,-18",
+          "protected cobblestone at 21,64,-17",
+          "protected cobblestone at 22,64,-17"
+        ],
+        "field": {
+          "ground": 22,
+          "farmland": 22,
+          "step": 2,
+          "leftoverLogs": 1,
+          "levelWork": false,
+          "blockers": [
+            "protected cobblestone at 20,64,-16",
+            "protected cobblestone at 21,64,-18",
+            "protected cobblestone at 21,64,-17",
+            "protected cobblestone at 22,64,-17"
+          ]
+        },
+        "deferral": {
+          "plot": "0,24",
+          "retryAt": 1795544258274,
+          "version": 1,
+          "reason": "protected cobblestone at 20,64,-16",
+          "attempts": 2,
+          "fingerprint": "f50c656abdf84507f00c811d38b23575aede0b1058ddd73dc1294705dc1752d2",
+          "currentFingerprint": "f50c656abdf84507f00c811d38b23575aede0b1058ddd73dc1294705dc1752d2",
+          "matches": true
+        }
+      },
+      {
+        "plot": "24,0",
+        "reasons": [
+          "developed_field",
+          "tidy_unreachable"
+        ],
+        "ground": 25,
+        "farmland": 25,
+        "step": 0,
+        "field": {
+          "ground": 25,
+          "farmland": 25,
+          "step": 0,
+          "leftoverLogs": 1,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "-24,-8",
+        "reasons": [
+          "deferred"
+        ],
+        "field": {
+          "ground": 17,
+          "farmland": 0,
+          "step": 0,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": {
+          "plot": "-24,-8",
+          "retryAt": 1795641716111,
+          "version": 1,
+          "reason": "protected cobblestone at -4,65,-48",
+          "attempts": 10,
+          "fingerprint": "63632f3ecfda42a377fc5aee5ceed13e83518ecfccf5cd2f702c7bc4100f4b02",
+          "currentFingerprint": "63632f3ecfda42a377fc5aee5ceed13e83518ecfccf5cd2f702c7bc4100f4b02",
+          "matches": true
+        }
+      },
+      {
+        "plot": "-24,8",
+        "reasons": [
+          "developed_field",
+          "tidy_unreachable"
+        ],
+        "ground": 23,
+        "farmland": 20,
+        "step": 0,
+        "field": {
+          "ground": 23,
+          "farmland": 20,
+          "step": 0,
+          "leftoverLogs": 13,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "-8,-24",
+        "reasons": [
+          "field_ground",
+          "site_ground"
+        ],
+        "ground": 0,
+        "farmland": 0,
+        "siteGround": 0,
+        "field": {
+          "ground": 0,
+          "farmland": 0,
+          "step": null,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "-8,24",
+        "reasons": [
+          "reserved"
+        ],
+        "ground": 0,
+        "farmland": 0,
+        "field": {
+          "ground": 0,
+          "farmland": 0,
+          "step": null,
+          "leftoverLogs": 1,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "8,-24",
+        "reasons": [
+          "field_ground",
+          "site_ground"
+        ],
+        "ground": 8,
+        "farmland": 0,
+        "step": 2,
+        "siteGround": 20,
+        "siteStep": 4,
+        "field": {
+          "ground": 8,
+          "farmland": 0,
+          "step": 2,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "8,24",
+        "reasons": [
+          "developed_field"
+        ],
+        "ground": 25,
+        "farmland": 25,
+        "step": 0,
+        "field": {
+          "ground": 25,
+          "farmland": 25,
+          "step": 0,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "24,-8",
+        "reasons": [
+          "developed_field",
+          "field_protected_only"
+        ],
+        "ground": 22,
+        "farmland": 7,
+        "step": 2,
+        "blockers": [
+          "protected torch at 44,62,-47",
+          "protected cobblestone at 45,64,-47"
+        ],
+        "field": {
+          "ground": 22,
+          "farmland": 7,
+          "step": 2,
+          "leftoverLogs": 0,
+          "levelWork": false,
+          "blockers": [
+            "protected torch at 44,62,-47",
+            "protected cobblestone at 45,64,-47"
+          ]
+        },
+        "deferral": null
+      },
+      {
+        "plot": "24,8",
+        "reasons": [
+          "field_steep",
+          "site_steep"
+        ],
+        "ground": 24,
+        "farmland": 0,
+        "step": 9,
+        "siteGround": 43,
+        "siteStep": 9,
+        "field": {
+          "ground": 24,
+          "farmland": 0,
+          "step": 9,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "-24,-16",
+        "reasons": [
+          "field_ground",
+          "site_ground"
+        ],
+        "ground": 16,
+        "farmland": 0,
+        "step": 0,
+        "siteGround": 30,
+        "siteStep": 3,
+        "field": {
+          "ground": 16,
+          "farmland": 0,
+          "step": 0,
+          "leftoverLogs": 2,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "-24,16",
+        "reasons": [
+          "field_ground",
+          "field_steep",
+          "site_ground",
+          "site_steep"
+        ],
+        "ground": 17,
+        "farmland": 0,
+        "step": 8,
+        "siteGround": 34,
+        "siteStep": 8,
+        "field": {
+          "ground": 17,
+          "farmland": 0,
+          "step": 8,
+          "leftoverLogs": 3,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "-16,-24",
+        "reasons": [
+          "field_ground",
+          "site_ground"
+        ],
+        "ground": 0,
+        "farmland": 0,
+        "siteGround": 0,
+        "field": {
+          "ground": 0,
+          "farmland": 0,
+          "step": null,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "-16,24",
+        "reasons": [
+          "developed_field"
+        ],
+        "ground": 25,
+        "farmland": 25,
+        "step": 0,
+        "field": {
+          "ground": 25,
+          "farmland": 25,
+          "step": 0,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "16,-24",
+        "reasons": [
+          "field_ground",
+          "field_steep",
+          "site_ground"
+        ],
+        "ground": 8,
+        "farmland": 0,
+        "step": 4,
+        "siteGround": 22,
+        "siteStep": 4,
+        "field": {
+          "ground": 8,
+          "farmland": 0,
+          "step": 4,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "16,24",
+        "reasons": [
+          "reserved"
+        ],
+        "ground": 0,
+        "farmland": 0,
+        "field": {
+          "ground": 0,
+          "farmland": 0,
+          "step": null,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "24,-16",
+        "reasons": [
+          "field_steep",
+          "site_ground",
+          "site_steep"
+        ],
+        "ground": 19,
+        "farmland": 0,
+        "step": 7,
+        "siteGround": 37,
+        "siteStep": 7,
+        "field": {
+          "ground": 19,
+          "farmland": 0,
+          "step": 7,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "24,16",
+        "reasons": [
+          "developed_field"
+        ],
+        "ground": 25,
+        "farmland": 25,
+        "step": 0,
+        "field": {
+          "ground": 25,
+          "farmland": 25,
+          "step": 0,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "-24,-24",
+        "reasons": [
+          "field_ground",
+          "site_ground"
+        ],
+        "ground": 0,
+        "farmland": 0,
+        "siteGround": 4,
+        "siteStep": 0,
+        "field": {
+          "ground": 0,
+          "farmland": 0,
+          "step": null,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "-24,24",
+        "reasons": [
+          "developed_field"
+        ],
+        "ground": 24,
+        "farmland": 24,
+        "step": 0,
+        "field": {
+          "ground": 24,
+          "farmland": 24,
+          "step": 0,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "24,-24",
+        "reasons": [
+          "developed_field",
+          "field_protected_only"
+        ],
+        "ground": 25,
+        "farmland": 24,
+        "step": 1,
+        "blockers": [
+          "protected cobblestone at 48,55,-62"
+        ],
+        "field": {
+          "ground": 25,
+          "farmland": 24,
+          "step": 1,
+          "leftoverLogs": 0,
+          "levelWork": false,
+          "blockers": [
+            "protected cobblestone at 48,55,-62"
+          ]
+        },
+        "deferral": {
+          "plot": "24,-24",
+          "retryAt": 1795544168271,
+          "version": 1,
+          "reason": "protected cobblestone at 48,55,-62",
+          "attempts": 2,
+          "fingerprint": "39065db5a6653c90cb17b8198bfc0807ecd86bc6db4bd75f8beced343b9b4db5",
+          "currentFingerprint": "39065db5a6653c90cb17b8198bfc0807ecd86bc6db4bd75f8beced343b9b4db5",
+          "matches": true
+        }
+      },
+      {
+        "plot": "24,24",
+        "reasons": [
+          "developed_field"
+        ],
+        "ground": 25,
+        "farmland": 25,
+        "step": 0,
+        "field": {
+          "ground": 25,
+          "farmland": 25,
+          "step": 0,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "-32,0",
+        "reasons": [
+          "field_ground",
+          "site_ground"
+        ],
+        "ground": 14,
+        "farmland": 0,
+        "step": 3,
+        "siteGround": 30,
+        "siteStep": 5,
+        "field": {
+          "ground": 14,
+          "farmland": 0,
+          "step": 3,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "0,-32",
+        "reasons": [
+          "field_ground",
+          "site_ground"
+        ],
+        "ground": 3,
+        "farmland": 0,
+        "step": 0,
+        "siteGround": 4,
+        "siteStep": 0,
+        "field": {
+          "ground": 3,
+          "farmland": 0,
+          "step": 0,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "0,32",
+        "reasons": [
+          "developed_field"
+        ],
+        "ground": 25,
+        "farmland": 25,
+        "step": 0,
+        "field": {
+          "ground": 25,
+          "farmland": 25,
+          "step": 0,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "32,0",
+        "reasons": [
+          "developed_field"
+        ],
+        "ground": 22,
+        "farmland": 22,
+        "step": 0,
+        "field": {
+          "ground": 22,
+          "farmland": 22,
+          "step": 0,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "-32,-8",
+        "reasons": [
+          "developed_field"
+        ],
+        "ground": 25,
+        "farmland": 24,
+        "step": 0,
+        "field": {
+          "ground": 25,
+          "farmland": 24,
+          "step": 0,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "-32,8",
+        "reasons": [
+          "field_ground",
+          "site_ground"
+        ],
+        "ground": 13,
+        "farmland": 0,
+        "step": 1,
+        "siteGround": 24,
+        "siteStep": 1,
+        "field": {
+          "ground": 13,
+          "farmland": 0,
+          "step": 1,
+          "leftoverLogs": 1,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "-8,-32",
+        "reasons": [
+          "field_ground",
+          "site_ground"
+        ],
+        "ground": 0,
+        "farmland": 0,
+        "siteGround": 0,
+        "field": {
+          "ground": 0,
+          "farmland": 0,
+          "step": null,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "-8,32",
+        "reasons": [
+          "developed_field"
+        ],
+        "ground": 25,
+        "farmland": 25,
+        "step": 0,
+        "field": {
+          "ground": 25,
+          "farmland": 25,
+          "step": 0,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "8,-32",
+        "reasons": [
+          "field_ground",
+          "site_ground"
+        ],
+        "ground": 7,
+        "farmland": 0,
+        "step": 0,
+        "siteGround": 11,
+        "siteStep": 0,
+        "field": {
+          "ground": 7,
+          "farmland": 0,
+          "step": 0,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "8,32",
+        "reasons": [
+          "developed_field"
+        ],
+        "ground": 25,
+        "farmland": 25,
+        "step": 0,
+        "field": {
+          "ground": 25,
+          "farmland": 25,
+          "step": 0,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "32,-8",
+        "reasons": [
+          "field_steep",
+          "site_steep"
+        ],
+        "ground": 23,
+        "farmland": 0,
+        "step": 7,
+        "siteGround": 45,
+        "siteStep": 9,
+        "field": {
+          "ground": 23,
+          "farmland": 0,
+          "step": 7,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "32,8",
+        "reasons": [
+          "developed_field"
+        ],
+        "ground": 25,
+        "farmland": 25,
+        "step": 0,
+        "field": {
+          "ground": 25,
+          "farmland": 25,
+          "step": 0,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "-32,-16",
+        "reasons": [
+          "field_ground",
+          "site_ground"
+        ],
+        "ground": 7,
+        "farmland": 0,
+        "step": 0,
+        "siteGround": 14,
+        "siteStep": 0,
+        "field": {
+          "ground": 7,
+          "farmland": 0,
+          "step": 0,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "-32,16",
+        "reasons": [
+          "field_ground",
+          "site_ground"
+        ],
+        "ground": 1,
+        "farmland": 0,
+        "step": 0,
+        "siteGround": 3,
+        "siteStep": 0,
+        "field": {
+          "ground": 1,
+          "farmland": 0,
+          "step": 0,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "-16,-32",
+        "reasons": [
+          "field_ground",
+          "site_ground"
+        ],
+        "ground": 0,
+        "farmland": 0,
+        "siteGround": 0,
+        "field": {
+          "ground": 0,
+          "farmland": 0,
+          "step": null,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "-16,32",
+        "reasons": [
+          "reserved"
+        ],
+        "ground": 16,
+        "farmland": 0,
+        "step": 0,
+        "field": {
+          "ground": 16,
+          "farmland": 0,
+          "step": 0,
+          "leftoverLogs": 1,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "16,-32",
+        "reasons": [
+          "field_ground",
+          "field_steep",
+          "site_ground"
+        ],
+        "ground": 11,
+        "farmland": 0,
+        "step": 5,
+        "siteGround": 25,
+        "siteStep": 5,
+        "field": {
+          "ground": 11,
+          "farmland": 0,
+          "step": 5,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "16,32",
+        "reasons": [
+          "developed_field"
+        ],
+        "ground": 25,
+        "farmland": 25,
+        "step": 0,
+        "field": {
+          "ground": 25,
+          "farmland": 25,
+          "step": 0,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "32,-16",
+        "reasons": [
+          "field_steep",
+          "site_ground",
+          "site_steep"
+        ],
+        "ground": 18,
+        "farmland": 0,
+        "step": 10,
+        "siteGround": 36,
+        "siteStep": 10,
+        "field": {
+          "ground": 18,
+          "farmland": 0,
+          "step": 10,
+          "leftoverLogs": 2,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "32,16",
+        "reasons": [
+          "developed_field",
+          "tidy_unreachable"
+        ],
+        "ground": 25,
+        "farmland": 25,
+        "step": 0,
+        "field": {
+          "ground": 25,
+          "farmland": 25,
+          "step": 0,
+          "leftoverLogs": 2,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "-32,-24",
+        "reasons": [
+          "field_ground",
+          "site_ground"
+        ],
+        "ground": 5,
+        "farmland": 0,
+        "step": 0,
+        "siteGround": 9,
+        "siteStep": 0,
+        "field": {
+          "ground": 5,
+          "farmland": 0,
+          "step": 0,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "-32,24",
+        "reasons": [
+          "field_ground",
+          "site_ground"
+        ],
+        "ground": 0,
+        "farmland": 0,
+        "siteGround": 0,
+        "field": {
+          "ground": 0,
+          "farmland": 0,
+          "step": null,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "-24,-32",
+        "reasons": [
+          "field_ground",
+          "site_ground"
+        ],
+        "ground": 0,
+        "farmland": 0,
+        "siteGround": 0,
+        "field": {
+          "ground": 0,
+          "farmland": 0,
+          "step": null,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "-24,32",
+        "reasons": [
+          "reserved"
+        ],
+        "ground": 7,
+        "farmland": 0,
+        "step": 0,
+        "field": {
+          "ground": 7,
+          "farmland": 0,
+          "step": 0,
+          "leftoverLogs": 10,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "24,-32",
+        "reasons": [
+          "field_steep",
+          "site_steep"
+        ],
+        "ground": 25,
+        "farmland": 0,
+        "step": 6,
+        "siteGround": 47,
+        "siteStep": 9,
+        "field": {
+          "ground": 25,
+          "farmland": 0,
+          "step": 6,
+          "leftoverLogs": 3,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "24,32",
+        "reasons": [
+          "developed_field",
+          "tidy_unreachable"
+        ],
+        "ground": 25,
+        "farmland": 25,
+        "step": 0,
+        "field": {
+          "ground": 25,
+          "farmland": 25,
+          "step": 0,
+          "leftoverLogs": 1,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "32,-24",
+        "reasons": [
+          "field_steep",
+          "site_steep"
+        ],
+        "ground": 23,
+        "farmland": 0,
+        "step": 8,
+        "siteGround": 46,
+        "siteStep": 13,
+        "field": {
+          "ground": 23,
+          "farmland": 0,
+          "step": 8,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "32,24",
+        "reasons": [
+          "developed_field",
+          "tidy_unreachable"
+        ],
+        "ground": 25,
+        "farmland": 25,
+        "step": 0,
+        "field": {
+          "ground": 25,
+          "farmland": 25,
+          "step": 0,
+          "leftoverLogs": 2,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "-32,-32",
+        "reasons": [
+          "field_ground",
+          "site_ground"
+        ],
+        "ground": 9,
+        "farmland": 0,
+        "step": 0,
+        "siteGround": 12,
+        "siteStep": 0,
+        "field": {
+          "ground": 9,
+          "farmland": 0,
+          "step": 0,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "-32,32",
+        "reasons": [
+          "field_ground",
+          "site_ground"
+        ],
+        "ground": 3,
+        "farmland": 0,
+        "step": 0,
+        "siteGround": 8,
+        "siteStep": 0,
+        "field": {
+          "ground": 3,
+          "farmland": 0,
+          "step": 0,
+          "leftoverLogs": 4,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "32,-32",
+        "reasons": [
+          "field_steep",
+          "site_steep"
+        ],
+        "ground": 25,
+        "farmland": 0,
+        "step": 6,
+        "siteGround": 49,
+        "siteStep": 9,
+        "field": {
+          "ground": 25,
+          "farmland": 0,
+          "step": 6,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "32,32",
+        "reasons": [
+          "field_steep",
+          "site_steep"
+        ],
+        "ground": 20,
+        "farmland": 0,
+        "step": 4,
+        "siteGround": 41,
+        "siteStep": 7,
+        "field": {
+          "ground": 20,
+          "farmland": 0,
+          "step": 4,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "-40,0",
+        "reasons": [
+          "field_ground",
+          "site_ground"
+        ],
+        "ground": 15,
+        "farmland": 0,
+        "step": 1,
+        "siteGround": 28,
+        "siteStep": 1,
+        "field": {
+          "ground": 15,
+          "farmland": 0,
+          "step": 1,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "0,-40",
+        "reasons": [
+          "field_ground",
+          "site_ground"
+        ],
+        "ground": 6,
+        "farmland": 0,
+        "step": 2,
+        "siteGround": 11,
+        "siteStep": 3,
+        "field": {
+          "ground": 6,
+          "farmland": 0,
+          "step": 2,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "0,40",
+        "reasons": [
+          "reserved"
+        ],
+        "ground": 17,
+        "farmland": 0,
+        "step": 0,
+        "field": {
+          "ground": 17,
+          "farmland": 0,
+          "step": 0,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "40,0",
+        "reasons": [
+          "field_ground",
+          "field_steep",
+          "site_ground",
+          "site_steep"
+        ],
+        "ground": 13,
+        "farmland": 0,
+        "step": 7,
+        "siteGround": 24,
+        "siteStep": 7,
+        "field": {
+          "ground": 13,
+          "farmland": 0,
+          "step": 7,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "-40,-8",
+        "reasons": [
+          "field_ground",
+          "site_ground"
+        ],
+        "ground": 0,
+        "farmland": 0,
+        "siteGround": 0,
+        "field": {
+          "ground": 0,
+          "farmland": 0,
+          "step": null,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "-40,8",
+        "reasons": [
+          "field_ground",
+          "site_ground"
+        ],
+        "ground": 6,
+        "farmland": 0,
+        "step": 0,
+        "siteGround": 13,
+        "siteStep": 1,
+        "field": {
+          "ground": 6,
+          "farmland": 0,
+          "step": 0,
+          "leftoverLogs": 2,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "-8,-40",
+        "reasons": [
+          "field_ground",
+          "site_ground"
+        ],
+        "ground": 0,
+        "farmland": 0,
+        "siteGround": 1,
+        "siteStep": 0,
+        "field": {
+          "ground": 0,
+          "farmland": 0,
+          "step": null,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "-8,40",
+        "reasons": [
+          "developed_field"
+        ],
+        "ground": 25,
+        "farmland": 25,
+        "step": 0,
+        "field": {
+          "ground": 25,
+          "farmland": 25,
+          "step": 0,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "8,-40",
+        "reasons": [
+          "field_ground",
+          "field_steep",
+          "site_ground",
+          "site_steep"
+        ],
+        "ground": 14,
+        "farmland": 0,
+        "step": 5,
+        "siteGround": 26,
+        "siteStep": 7,
+        "field": {
+          "ground": 14,
+          "farmland": 0,
+          "step": 5,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "8,40",
+        "reasons": [
+          "developed_field"
+        ],
+        "ground": 24,
+        "farmland": 24,
+        "step": 0,
+        "field": {
+          "ground": 24,
+          "farmland": 24,
+          "step": 0,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "40,-8",
+        "reasons": [
+          "field_ground",
+          "site_ground"
+        ],
+        "ground": 0,
+        "farmland": 0,
+        "siteGround": 0,
+        "field": {
+          "ground": 0,
+          "farmland": 0,
+          "step": null,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "40,8",
+        "reasons": [
+          "developed_field"
+        ],
+        "ground": 25,
+        "farmland": 25,
+        "step": 0,
+        "field": {
+          "ground": 25,
+          "farmland": 25,
+          "step": 0,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "-40,-16",
+        "reasons": [
+          "field_ground",
+          "site_ground"
+        ],
+        "ground": 6,
+        "farmland": 0,
+        "step": 0,
+        "siteGround": 15,
+        "siteStep": 0,
+        "field": {
+          "ground": 6,
+          "farmland": 0,
+          "step": 0,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "-40,16",
+        "reasons": [
+          "field_ground",
+          "site_ground"
+        ],
+        "ground": 0,
+        "farmland": 0,
+        "siteGround": 0,
+        "field": {
+          "ground": 0,
+          "farmland": 0,
+          "step": null,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "-16,-40",
+        "reasons": [
+          "field_ground",
+          "site_ground"
+        ],
+        "ground": 4,
+        "farmland": 0,
+        "step": 0,
+        "siteGround": 6,
+        "siteStep": 0,
+        "field": {
+          "ground": 4,
+          "farmland": 0,
+          "step": 0,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "-16,40",
+        "reasons": [
+          "developed_field"
+        ],
+        "ground": 25,
+        "farmland": 25,
+        "step": 0,
+        "field": {
+          "ground": 25,
+          "farmland": 25,
+          "step": 0,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "16,-40",
+        "reasons": [
+          "developed_field"
+        ],
+        "ground": 25,
+        "farmland": 25,
+        "step": 0,
+        "field": {
+          "ground": 25,
+          "farmland": 25,
+          "step": 0,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "16,40",
+        "reasons": [
+          "developed_field"
+        ],
+        "ground": 25,
+        "farmland": 25,
+        "step": 0,
+        "field": {
+          "ground": 25,
+          "farmland": 25,
+          "step": 0,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "40,-16",
+        "reasons": [
+          "field_ground",
+          "site_ground"
+        ],
+        "ground": 0,
+        "farmland": 0,
+        "siteGround": 0,
+        "field": {
+          "ground": 0,
+          "farmland": 0,
+          "step": null,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "40,16",
+        "reasons": [
+          "reserved"
+        ],
+        "ground": 0,
+        "farmland": 0,
+        "field": {
+          "ground": 0,
+          "farmland": 0,
+          "step": null,
+          "leftoverLogs": 1,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "-40,-24",
+        "reasons": [
+          "field_ground",
+          "site_ground"
+        ],
+        "ground": 0,
+        "farmland": 0,
+        "siteGround": 0,
+        "field": {
+          "ground": 0,
+          "farmland": 0,
+          "step": null,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "-40,24",
+        "reasons": [
+          "field_ground",
+          "site_ground"
+        ],
+        "ground": 0,
+        "farmland": 0,
+        "siteGround": 0,
+        "field": {
+          "ground": 0,
+          "farmland": 0,
+          "step": null,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "-24,-40",
+        "reasons": [
+          "field_ground",
+          "site_ground"
+        ],
+        "ground": 5,
+        "farmland": 0,
+        "step": 0,
+        "siteGround": 7,
+        "siteStep": 0,
+        "field": {
+          "ground": 5,
+          "farmland": 0,
+          "step": 0,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "-24,40",
+        "reasons": [
+          "field_ground",
+          "site_ground"
+        ],
+        "ground": 17,
+        "farmland": 0,
+        "step": 0,
+        "siteGround": 32,
+        "siteStep": 0,
+        "field": {
+          "ground": 17,
+          "farmland": 0,
+          "step": 0,
+          "leftoverLogs": 4,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "24,-40",
+        "reasons": [
+          "reserved"
+        ],
+        "ground": 0,
+        "farmland": 0,
+        "field": {
+          "ground": 0,
+          "farmland": 0,
+          "step": null,
+          "leftoverLogs": 3,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "24,40",
+        "reasons": [
+          "reserved"
+        ],
+        "ground": 0,
+        "farmland": 0,
+        "field": {
+          "ground": 0,
+          "farmland": 0,
+          "step": null,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "40,-24",
+        "reasons": [
+          "reserved"
+        ],
+        "ground": 23,
+        "farmland": 0,
+        "step": 1,
+        "field": {
+          "ground": 23,
+          "farmland": 0,
+          "step": 1,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "40,24",
+        "reasons": [
+          "developed_field"
+        ],
+        "ground": 25,
+        "farmland": 25,
+        "step": 0,
+        "field": {
+          "ground": 25,
+          "farmland": 25,
+          "step": 0,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "-40,-32",
+        "reasons": [
+          "field_ground",
+          "site_ground"
+        ],
+        "ground": 0,
+        "farmland": 0,
+        "siteGround": 3,
+        "siteStep": 0,
+        "field": {
+          "ground": 0,
+          "farmland": 0,
+          "step": null,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "-40,32",
+        "reasons": [
+          "field_ground",
+          "site_ground"
+        ],
+        "ground": 0,
+        "farmland": 0,
+        "siteGround": 0,
+        "field": {
+          "ground": 0,
+          "farmland": 0,
+          "step": null,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "-32,-40",
+        "reasons": [
+          "field_ground",
+          "site_ground"
+        ],
+        "ground": 0,
+        "farmland": 0,
+        "siteGround": 0,
+        "field": {
+          "ground": 0,
+          "farmland": 0,
+          "step": null,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "-32,40",
+        "reasons": [
+          "field_ground",
+          "site_ground"
+        ],
+        "ground": 0,
+        "farmland": 0,
+        "siteGround": 0,
+        "field": {
+          "ground": 0,
+          "farmland": 0,
+          "step": null,
+          "leftoverLogs": 4,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "32,-40",
+        "reasons": [
+          "developed_field"
+        ],
+        "ground": 21,
+        "farmland": 21,
+        "step": 0,
+        "field": {
+          "ground": 21,
+          "farmland": 21,
+          "step": 0,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "32,40",
+        "reasons": [
+          "developed_field"
+        ],
+        "ground": 25,
+        "farmland": 25,
+        "step": 0,
+        "field": {
+          "ground": 25,
+          "farmland": 25,
+          "step": 0,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "40,-32",
+        "reasons": [
+          "field_ground",
+          "site_ground"
+        ],
+        "ground": 6,
+        "farmland": 0,
+        "step": 1,
+        "siteGround": 12,
+        "siteStep": 2,
+        "field": {
+          "ground": 6,
+          "farmland": 0,
+          "step": 1,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "40,32",
+        "reasons": [
+          "developed_field"
+        ],
+        "ground": 25,
+        "farmland": 25,
+        "step": 0,
+        "field": {
+          "ground": 25,
+          "farmland": 25,
+          "step": 0,
+          "leftoverLogs": 1,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "-40,-40",
+        "reasons": [
+          "field_ground",
+          "site_ground"
+        ],
+        "ground": 0,
+        "farmland": 0,
+        "siteGround": 0,
+        "field": {
+          "ground": 0,
+          "farmland": 0,
+          "step": null,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "-40,40",
+        "reasons": [
+          "field_ground",
+          "site_ground"
+        ],
+        "ground": 0,
+        "farmland": 0,
+        "siteGround": 0,
+        "field": {
+          "ground": 0,
+          "farmland": 0,
+          "step": null,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "40,-40",
+        "reasons": [
+          "field_ground",
+          "site_ground"
+        ],
+        "ground": 0,
+        "farmland": 0,
+        "siteGround": 0,
+        "field": {
+          "ground": 0,
+          "farmland": 0,
+          "step": null,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "40,40",
+        "reasons": [
+          "developed_field"
+        ],
+        "ground": 24,
+        "farmland": 24,
+        "step": 0,
+        "field": {
+          "ground": 24,
+          "farmland": 24,
+          "step": 0,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "-48,0",
+        "reasons": [
+          "field_ground",
+          "site_ground"
+        ],
+        "ground": 7,
+        "farmland": 0,
+        "step": 0,
+        "siteGround": 13,
+        "siteStep": 0,
+        "field": {
+          "ground": 7,
+          "farmland": 0,
+          "step": 0,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "0,-48",
+        "reasons": [
+          "field_ground",
+          "site_ground"
+        ],
+        "ground": 10,
+        "farmland": 0,
+        "step": 1,
+        "siteGround": 24,
+        "siteStep": 2,
+        "field": {
+          "ground": 10,
+          "farmland": 0,
+          "step": 1,
+          "leftoverLogs": 2,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "0,48",
+        "reasons": [
+          "field_ground",
+          "field_steep",
+          "site_ground"
+        ],
+        "ground": 12,
+        "farmland": 0,
+        "step": 4,
+        "siteGround": 23,
+        "siteStep": 4,
+        "field": {
+          "ground": 12,
+          "farmland": 0,
+          "step": 4,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "48,0",
+        "reasons": [
+          "field_ground",
+          "site_ground"
+        ],
+        "ground": 0,
+        "farmland": 0,
+        "siteGround": 0,
+        "field": {
+          "ground": 0,
+          "farmland": 0,
+          "step": null,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "-48,-8",
+        "reasons": [
+          "field_ground",
+          "site_ground"
+        ],
+        "ground": 0,
+        "farmland": 0,
+        "siteGround": 1,
+        "siteStep": 0,
+        "field": {
+          "ground": 0,
+          "farmland": 0,
+          "step": null,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "-48,8",
+        "reasons": [
+          "field_ground",
+          "site_ground"
+        ],
+        "ground": 2,
+        "farmland": 0,
+        "step": 0,
+        "siteGround": 2,
+        "siteStep": 0,
+        "field": {
+          "ground": 2,
+          "farmland": 0,
+          "step": 0,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "-8,-48",
+        "reasons": [
+          "field_ground",
+          "site_ground"
+        ],
+        "ground": 1,
+        "farmland": 0,
+        "step": 0,
+        "siteGround": 1,
+        "siteStep": 0,
+        "field": {
+          "ground": 1,
+          "farmland": 0,
+          "step": 0,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "-8,48",
+        "reasons": [
+          "developed_field"
+        ],
+        "ground": 25,
+        "farmland": 25,
+        "step": 0,
+        "field": {
+          "ground": 25,
+          "farmland": 25,
+          "step": 0,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "8,-48",
+        "reasons": [
+          "field_steep",
+          "site_steep"
+        ],
+        "ground": 24,
+        "farmland": 0,
+        "step": 7,
+        "siteGround": 48,
+        "siteStep": 7,
+        "field": {
+          "ground": 24,
+          "farmland": 0,
+          "step": 7,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "8,48",
+        "reasons": [
+          "developed_field"
+        ],
+        "ground": 25,
+        "farmland": 25,
+        "step": 0,
+        "field": {
+          "ground": 25,
+          "farmland": 25,
+          "step": 0,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "48,-8",
+        "reasons": [
+          "field_ground",
+          "site_ground"
+        ],
+        "ground": 0,
+        "farmland": 0,
+        "siteGround": 0,
+        "field": {
+          "ground": 0,
+          "farmland": 0,
+          "step": null,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "48,8",
+        "reasons": [
+          "field_ground",
+          "field_steep",
+          "site_ground"
+        ],
+        "ground": 9,
+        "farmland": 0,
+        "step": 4,
+        "siteGround": 21,
+        "siteStep": 4,
+        "field": {
+          "ground": 9,
+          "farmland": 0,
+          "step": 4,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "-48,-16",
+        "reasons": [
+          "field_ground",
+          "site_ground"
+        ],
+        "ground": 0,
+        "farmland": 0,
+        "siteGround": 7,
+        "siteStep": 0,
+        "field": {
+          "ground": 0,
+          "farmland": 0,
+          "step": null,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "-48,16",
+        "reasons": [
+          "field_ground",
+          "site_ground"
+        ],
+        "ground": 0,
+        "farmland": 0,
+        "siteGround": 1,
+        "siteStep": 0,
+        "field": {
+          "ground": 0,
+          "farmland": 0,
+          "step": null,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "-16,-48",
+        "reasons": [
+          "field_ground",
+          "site_ground"
+        ],
+        "ground": 5,
+        "farmland": 0,
+        "step": 0,
+        "siteGround": 7,
+        "siteStep": 0,
+        "field": {
+          "ground": 5,
+          "farmland": 0,
+          "step": 0,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "-16,48",
+        "reasons": [
+          "field_ground",
+          "site_ground"
+        ],
+        "ground": 8,
+        "farmland": 0,
+        "step": 1,
+        "siteGround": 21,
+        "siteStep": 1,
+        "field": {
+          "ground": 8,
+          "farmland": 0,
+          "step": 1,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "16,-48",
+        "reasons": [
+          "developed_field"
+        ],
+        "ground": 25,
+        "farmland": 25,
+        "step": 0,
+        "field": {
+          "ground": 25,
+          "farmland": 25,
+          "step": 0,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "16,48",
+        "reasons": [
+          "reserved"
+        ],
+        "ground": 0,
+        "farmland": 0,
+        "field": {
+          "ground": 0,
+          "farmland": 0,
+          "step": null,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "48,-16",
+        "reasons": [
+          "field_ground",
+          "site_ground"
+        ],
+        "ground": 0,
+        "farmland": 0,
+        "siteGround": 0,
+        "field": {
+          "ground": 0,
+          "farmland": 0,
+          "step": null,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "48,16",
+        "reasons": [
+          "field_ground",
+          "field_steep",
+          "site_ground"
+        ],
+        "ground": 16,
+        "farmland": 0,
+        "step": 5,
+        "siteGround": 30,
+        "siteStep": 5,
+        "field": {
+          "ground": 16,
+          "farmland": 0,
+          "step": 5,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "-48,-24",
+        "reasons": [
+          "field_ground",
+          "site_ground"
+        ],
+        "ground": 0,
+        "farmland": 0,
+        "siteGround": 0,
+        "field": {
+          "ground": 0,
+          "farmland": 0,
+          "step": null,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "-48,24",
+        "reasons": [
+          "field_ground",
+          "site_ground"
+        ],
+        "ground": 0,
+        "farmland": 0,
+        "siteGround": 0,
+        "field": {
+          "ground": 0,
+          "farmland": 0,
+          "step": null,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "-24,-48",
+        "reasons": [
+          "field_ground",
+          "site_ground"
+        ],
+        "ground": 0,
+        "farmland": 0,
+        "siteGround": 0,
+        "field": {
+          "ground": 0,
+          "farmland": 0,
+          "step": null,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "-24,48",
+        "reasons": [
+          "field_ground",
+          "site_ground"
+        ],
+        "ground": 1,
+        "farmland": 0,
+        "step": 0,
+        "siteGround": 11,
+        "siteStep": 0,
+        "field": {
+          "ground": 1,
+          "farmland": 0,
+          "step": 0,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "24,-48",
+        "reasons": [
+          "reserved"
+        ],
+        "ground": 0,
+        "farmland": 0,
+        "field": {
+          "ground": 0,
+          "farmland": 0,
+          "step": null,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "24,48",
+        "reasons": [
+          "reserved"
+        ],
+        "ground": 0,
+        "farmland": 0,
+        "field": {
+          "ground": 0,
+          "farmland": 0,
+          "step": null,
+          "leftoverLogs": 3,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "48,-24",
+        "reasons": [
+          "field_ground",
+          "site_ground"
+        ],
+        "ground": 0,
+        "farmland": 0,
+        "siteGround": 0,
+        "field": {
+          "ground": 0,
+          "farmland": 0,
+          "step": null,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "48,24",
+        "reasons": [
+          "developed_field",
+          "field_protected_only"
+        ],
+        "ground": 21,
+        "farmland": 21,
+        "step": 3,
+        "blockers": [
+          "protected coal_ore at 72,71,-15",
+          "protected coal_ore at 72,71,-14"
+        ],
+        "field": {
+          "ground": 21,
+          "farmland": 21,
+          "step": 3,
+          "leftoverLogs": 0,
+          "levelWork": false,
+          "blockers": [
+            "protected coal_ore at 72,71,-15",
+            "protected coal_ore at 72,71,-14"
+          ]
+        },
+        "deferral": {
+          "plot": "48,24",
+          "retryAt": 1795561847306,
+          "version": 1,
+          "reason": "protected coal_ore at 72,71,-15",
+          "attempts": 9,
+          "fingerprint": "0568734f07b621041171b04ccdb7c3ae4279cbce0587d74e7e59b054670a3a21",
+          "currentFingerprint": "0568734f07b621041171b04ccdb7c3ae4279cbce0587d74e7e59b054670a3a21",
+          "matches": true
+        }
+      },
+      {
+        "plot": "-48,-32",
+        "reasons": [
+          "field_ground",
+          "site_ground"
+        ],
+        "ground": 0,
+        "farmland": 0,
+        "siteGround": 3,
+        "siteStep": 0,
+        "field": {
+          "ground": 0,
+          "farmland": 0,
+          "step": null,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "-48,32",
+        "reasons": [
+          "field_ground",
+          "site_ground"
+        ],
+        "ground": 0,
+        "farmland": 0,
+        "siteGround": 0,
+        "field": {
+          "ground": 0,
+          "farmland": 0,
+          "step": null,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "-32,-48",
+        "reasons": [
+          "field_ground",
+          "site_ground"
+        ],
+        "ground": 0,
+        "farmland": 0,
+        "siteGround": 0,
+        "field": {
+          "ground": 0,
+          "farmland": 0,
+          "step": null,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "-32,48",
+        "reasons": [
+          "field_ground",
+          "site_ground"
+        ],
+        "ground": 0,
+        "farmland": 0,
+        "siteGround": 0,
+        "field": {
+          "ground": 0,
+          "farmland": 0,
+          "step": null,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "32,-48",
+        "reasons": [
+          "field_ground",
+          "site_ground"
+        ],
+        "ground": 0,
+        "farmland": 0,
+        "siteGround": 1,
+        "siteStep": 0,
+        "field": {
+          "ground": 0,
+          "farmland": 0,
+          "step": null,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "32,48",
+        "reasons": [
+          "developed_field"
+        ],
+        "ground": 24,
+        "farmland": 24,
+        "step": 0,
+        "field": {
+          "ground": 24,
+          "farmland": 24,
+          "step": 0,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "48,-32",
+        "reasons": [
+          "field_ground",
+          "site_ground"
+        ],
+        "ground": 0,
+        "farmland": 0,
+        "siteGround": 0,
+        "field": {
+          "ground": 0,
+          "farmland": 0,
+          "step": null,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "48,32",
+        "reasons": [
+          "reserved"
+        ],
+        "ground": 0,
+        "farmland": 0,
+        "field": {
+          "ground": 0,
+          "farmland": 0,
+          "step": null,
+          "leftoverLogs": 3,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "-48,-40",
+        "reasons": [
+          "field_ground",
+          "site_ground"
+        ],
+        "ground": 0,
+        "farmland": 0,
+        "siteGround": 0,
+        "field": {
+          "ground": 0,
+          "farmland": 0,
+          "step": null,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "-48,40",
+        "reasons": [
+          "field_ground",
+          "site_ground"
+        ],
+        "ground": 0,
+        "farmland": 0,
+        "siteGround": 0,
+        "field": {
+          "ground": 0,
+          "farmland": 0,
+          "step": null,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "-40,-48",
+        "reasons": [
+          "field_ground",
+          "site_ground"
+        ],
+        "ground": 0,
+        "farmland": 0,
+        "siteGround": 0,
+        "field": {
+          "ground": 0,
+          "farmland": 0,
+          "step": null,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "-40,48",
+        "reasons": [
+          "field_ground",
+          "site_ground"
+        ],
+        "ground": 0,
+        "farmland": 0,
+        "siteGround": 0,
+        "field": {
+          "ground": 0,
+          "farmland": 0,
+          "step": null,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "40,-48",
+        "reasons": [
+          "field_ground",
+          "site_ground"
+        ],
+        "ground": 0,
+        "farmland": 0,
+        "siteGround": 0,
+        "field": {
+          "ground": 0,
+          "farmland": 0,
+          "step": null,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "40,48",
+        "reasons": [
+          "developed_field"
+        ],
+        "ground": 25,
+        "farmland": 25,
+        "step": 0,
+        "field": {
+          "ground": 25,
+          "farmland": 25,
+          "step": 0,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "48,-40",
+        "reasons": [
+          "field_ground",
+          "site_ground"
+        ],
+        "ground": 0,
+        "farmland": 0,
+        "siteGround": 1,
+        "siteStep": 0,
+        "field": {
+          "ground": 0,
+          "farmland": 0,
+          "step": null,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "48,40",
+        "reasons": [
+          "field_ground",
+          "site_ground"
+        ],
+        "ground": 0,
+        "farmland": 0,
+        "siteGround": 3,
+        "siteStep": 2,
+        "field": {
+          "ground": 0,
+          "farmland": 0,
+          "step": null,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "-48,-48",
+        "reasons": [
+          "field_ground",
+          "site_ground"
+        ],
+        "ground": 0,
+        "farmland": 0,
+        "siteGround": 0,
+        "field": {
+          "ground": 0,
+          "farmland": 0,
+          "step": null,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "-48,48",
+        "reasons": [
+          "field_ground",
+          "site_ground"
+        ],
+        "ground": 0,
+        "farmland": 0,
+        "siteGround": 0,
+        "field": {
+          "ground": 0,
+          "farmland": 0,
+          "step": null,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "48,-48",
+        "reasons": [
+          "field_ground",
+          "site_ground"
+        ],
+        "ground": 0,
+        "farmland": 0,
+        "siteGround": 0,
+        "field": {
+          "ground": 0,
+          "farmland": 0,
+          "step": null,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      },
+      {
+        "plot": "48,48",
+        "reasons": [
+          "developed_field"
+        ],
+        "ground": 25,
+        "farmland": 25,
+        "step": 0,
+        "field": {
+          "ground": 25,
+          "farmland": 25,
+          "step": 0,
+          "leftoverLogs": 0,
+          "levelWork": false
+        },
+        "deferral": null
+      }
+    ]
+  },
+  "journal": [
+    {
+      "level": 30,
+      "time": 1795570052427,
+      "pid": 2182464,
+      "hostname": "maia",
+      "runId": "eccb40fa-47fb-4dcb-b3f1-075ed4ce7c5d",
+      "gitSha": "a9bcb972f1b890aab50eb972716182b4c4a515ab",
+      "configHash": "e3382db57879",
+      "mode": "live",
+      "msg": "run started"
+    },
+    {
+      "level": 30,
+      "time": 1795570083625,
+      "pid": 2182464,
+      "hostname": "maia",
+      "levels": {
+        "wood": 298,
+        "food": 69,
+        "fuel": 145,
+        "torches": 77
+      },
+      "targets": {
+        "wood": 64,
+        "food": 64,
+        "fuel": 64,
+        "torches": 64
+      },
+      "msg": "stockpile check"
+    },
+    {
+      "level": 30,
+      "time": 1795604285873,
+      "pid": 2182464,
+      "hostname": "maia",
+      "msg": "free time; developing the land"
+    },
+    {
+      "level": 30,
+      "time": 1795604286413,
+      "pid": 2182464,
+      "hostname": "maia",
+      "taskId": "f79ffd9c-06ab-4f77-98ef-9fba2e3c8c12",
+      "type": "develop_land",
+      "msg": "task activated"
+    },
+    {
+      "level": 30,
+      "time": 1795604313197,
+      "pid": 2182464,
+      "hostname": "maia",
+      "plot": {
+        "dx": -16,
+        "dz": 0
+      },
+      "cleared": 0,
+      "planted": 22,
+      "tilled": 22,
+      "msg": "develop: field done"
+    },
+    {
+      "level": 30,
+      "time": 1795604313255,
+      "pid": 2182464,
+      "hostname": "maia",
+      "taskId": "f79ffd9c-06ab-4f77-98ef-9fba2e3c8c12",
+      "msg": "task completed"
+    },
+    {
+      "level": 30,
+      "time": 1795631198323,
+      "pid": 2182464,
+      "hostname": "maia",
+      "kind": "wood",
+      "msg": "directed maintenance for a full stockpile; skipping"
+    },
+    {
+      "level": 30,
+      "time": 1795631198329,
+      "pid": 2182464,
+      "hostname": "maia",
+      "msg": "stockpiles healthy; checking for tool upgrades"
+    },
+    {
+      "level": 30,
+      "time": 1795631198592,
+      "pid": 2182464,
+      "hostname": "maia",
+      "taskId": "2fcbc81a-2bc9-4618-9f73-c1cfa52edc85",
+      "type": "upgrade_equipment",
+      "msg": "task activated"
+    },
+    {
+      "level": 30,
+      "time": 1795631198682,
+      "pid": 2182464,
+      "hostname": "maia",
+      "taskId": "2fcbc81a-2bc9-4618-9f73-c1cfa52edc85",
+      "msg": "task completed"
+    }
+  ],
+  "currentRunTasks": [
+    {
+      "id": "f79ffd9c-06ab-4f77-98ef-9fba2e3c8c12",
+      "type": "develop_land",
+      "status": "completed",
+      "source": "background",
+      "parameters_json": "{\"plot\":\"-16,0\",\"kind\":\"field\"}",
+      "last_error": null,
+      "created_at": "2026-11-25T10:58:05.890Z",
+      "completed_at": "2026-11-25T10:58:33.199Z"
+    },
+    {
+      "id": "2fcbc81a-2bc9-4618-9f73-c1cfa52edc85",
+      "type": "upgrade_equipment",
+      "status": "completed",
+      "source": "background",
+      "parameters_json": "{}",
+      "last_error": null,
+      "created_at": "2026-11-25T18:26:38.360Z",
+      "completed_at": "2026-11-25T18:26:38.614Z"
+    }
+  ],
+  "traceCounts": [
+    {
+      "kind": "llm",
+      "name": "complete",
+      "status": "ok",
+      "reason_code": null,
+      "n": 100
+    },
+    {
+      "kind": "llm",
+      "name": "decide:background_director",
+      "status": "ok",
+      "reason_code": null,
+      "n": 100
+    },
+    {
+      "kind": "movement",
+      "name": "travel",
+      "status": "ok",
+      "reason_code": null,
+      "n": 5
+    },
+    {
+      "kind": "movement",
+      "name": "travel_home",
+      "status": "ok",
+      "reason_code": null,
+      "n": 1
+    },
+    {
+      "kind": "skill",
+      "name": "develop_land",
+      "status": "ok",
+      "reason_code": null,
+      "n": 1
+    },
+    {
+      "kind": "task",
+      "name": "develop_land",
+      "status": "ok",
+      "reason_code": null,
+      "n": 1
+    }
+  ],
+  "activeWatchdogBlocks": [],
+  "maintenanceBudget": [
+    {
+      "action": "development:1:maintenance-budget",
+      "failed_at": 1795555316111,
+      "retry_at": 1795469481085,
+      "reason": "{\"startedAt\":1795555312275,\"failures\":2,\"retryAt\":1795469481085}"
+    }
+  ],
+  "stockpileChest": [
+    {
+      "id": 2,
+      "world_id": 1,
+      "dimension": "overworld",
+      "category": "general",
+      "label": "home_main_chest",
+      "x": 24,
+      "y": 59,
+      "z": -42,
+      "protected": 1,
+      "last_seen_at": "2026-11-24T00:04:34.992Z",
+      "metadata_json": "{\"contents\":{\"torch\":77,\"coal\":145,\"bread\":51,\"oak_log\":239,\"apple\":4,\"cobblestone\":4}}"
+    }
+  ],
+  "runtimeSourceHashes": {
+    "src/skills/develop-land.ts": "5740cf5931ba348004ee0bb910f6ed6445295ceb3de9c3104082ed0d431b68d8",
+    "src/agent/background.ts": "7e777ae02876da34065e7bc155d872d11eb2a07fe97f705dc1da2d13a90da028"
+  },
+  "validation": {
+    "check": {
+      "exitCode": 0,
+      "tests": 1463,
+      "passed": 1463
+    },
+    "focusedEval": {
+      "exitCode": 1,
+      "report": "eval/reports/20261125T190103-p27599-a9bcb972-dirty.json",
+      "passes": {
+        "_sanity-pass": 5,
+        "_sanity-fail": 0,
+        "building-site-protected-column": 4,
+        "clear-field-remnants": 5,
+        "field-level-protected-column": 5
+      },
+      "attemptsPerScenario": 5
+    },
+    "mainControl": {
+      "exitCode": 0,
+      "report": "eval/reports/20261125T205945-p27599-unknown.json",
+      "passes": 5,
+      "attempts": 5
+    },
+    "fullSuiteRun": false,
+    "gateRun": false
+  }
+}

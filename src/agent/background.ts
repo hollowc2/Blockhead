@@ -1,4 +1,7 @@
 import { randomUUID } from "node:crypto";
+import { developmentExclusions, type DevelopmentDiagnostics } from "../skills/develop-land.js";
+import { activeTracer } from "../trace/span.js";
+import type { ReasonCode } from "../trace/reasons.js";
 import type { Bot } from "mineflayer";
 import type { Logger } from "pino";
 import type { MinecraftConfig } from "../config/schema.js";
@@ -104,7 +107,7 @@ export interface BackgroundManagerOptions {
   /** Home lighting: dark spots around home are torched before ordinary restores. */
   lightHome?: { darkSpots(): unknown[] };
   /** Idle-time land development: clear fields and plant them. */
-  developLand?: { hasWork(): boolean; nextWork?(accepts?: (work: { plot: string; kind: string }) => boolean): { plot: string; kind: string } | null };
+  developLand?: { workDiagnostics?(): DevelopmentDiagnostics; hasWork(): boolean; nextWork?(accepts?: (work: { plot: string; kind: string }) => boolean): { plot: string; kind: string } | null };
   logger: Logger;
   /** Injectable wall clock (tests advance it to exercise the restore cooldown). */
   now?: () => number;
@@ -626,17 +629,46 @@ export class BackgroundManager {
     }
   }
 
+  private lastIdleNotice: { key: string; at: number } | null = null;
+
+  /** Emit state transitions at most once a minute; repeated ticks never become log/trace volume.
+   * Read only the evidence captured by the deciding planner pass, including its memoized answer.
+   */
+  private idleDeclined(gate: string, detail: Record<string, unknown> = {}, code: ReasonCode = "scheduler.idle_locked_out"): false {
+    const key = JSON.stringify({ gate, code, ...detail });
+    const now = this.now();
+    if (this.lastIdleNotice?.key !== key && (this.lastIdleNotice === null || now - this.lastIdleNotice.at >= 60_000)) {
+      this.lastIdleNotice = { key, at: now };
+      this.opts.logger.info({ gate, reasonCode: code, ...detail }, "idle development declined");
+      try { activeTracer()?.start("step", "idle:development", null, { gate, ...detail }).end("ok", { code, detail: { gate, ...detail } }); }
+      catch { /* Observability cannot change scheduling. */ }
+    }
+    return false;
+  }
+
+  private idlePlannerDeclined(gate: string, buildCooldown: boolean, rejected: Record<string, string[]> = {}): false {
+    const diagnostics = this.opts.developLand?.workDiagnostics?.();
+    const exclusions = diagnostics === undefined ? {} : developmentExclusions(diagnostics);
+    const locked = buildCooldown || diagnostics === undefined || diagnostics.unavailable !== undefined || diagnostics.rejected.length > 0
+      || ["deferred", "level_skip", "tidy_skip", "maintenance_cooldown", "sapling_cooldown", "build_busy", "unloaded", "site_unloaded"].some(reason => exclusions[reason] !== undefined);
+    return this.idleDeclined(gate, { exclusions, unavailable: diagnostics?.unavailable, buildBusy: diagnostics?.buildBusy, buildingDue: diagnostics?.buildingDue, buildCooldown, rejected }, locked ? "scheduler.idle_locked_out" : "scheduler.idle_no_work");
+  }
+
   /** Enqueue base repair or one land-development step when the bot is free. True when it enqueued. */
   private async developWhenIdle(snapshot: StockpileSnapshot): Promise<boolean> {
     const develop = this.opts.developLand;
     // A shortage waiting out its restore cooldown does not hold the land up:
     // with wood short and no oak left near home (development had cleared it)
     // the bot stood idle in daylight for 15 minutes (2026-10-06 00:32).
-    if (develop === undefined || snapshot.deficits.some((deficit) => !this.kindBlocked(deficit.kind))) return false;
-    if (this.opts.state.timePhase === "night" || isThundering(this.opts.bot)) return false;
+    if (develop === undefined) return this.idleDeclined("disabled");
+    const deficit = snapshot.deficits.find((candidate) => !this.kindBlocked(candidate.kind));
+    if (deficit !== undefined) return this.idleDeclined("stockpile_deficit", { deficit: deficit.kind });
+    if (this.opts.state.timePhase === "night") return this.idleDeclined("night");
+    if (isThundering(this.opts.bot)) return this.idleDeclined("thunder");
     const scheduler = this.opts.scheduler;
-    if (scheduler.active !== null || scheduler.queued.some((task) => task.status === TaskStatus.QUEUED)) return false;
-    if (!this.kindBlocked("build")) {
+    if (scheduler.active !== null || scheduler.queued.some((task) => task.status === TaskStatus.QUEUED)) return this.idleDeclined("queue_busy");
+    const buildCooldown = this.kindBlocked("build");
+    if (!buildCooldown) {
       const buildCheck = await this.worldProbe(() => this.opts.buildBase.needsAttention());
       if (buildCheck.needsWork) {
         this.opts.logger.info({ reason: buildCheck.reason }, "base structure incomplete; starting build");
@@ -645,22 +677,29 @@ export class BackgroundManager {
         return true;
       }
     }
-    if (this.kindBlocked("develop")) return false;
+    if (this.kindBlocked("develop")) return this.idleDeclined("develop_cooldown");
     const work = await this.worldProbe(async () => develop.hasWork());
-    if (!work) return false;
+    if (!work) return this.idlePlannerDeclined("has_work_false", buildCooldown);
     const blocked = new Set(scheduler.blockedActions().map(block => block.action));
-    const accepts = (candidate: { plot: string; kind: string }): boolean => !this.kindBlocked(`develop:${candidate.plot}`)
-      && !blocked.has(actionFingerprint("develop_land", candidate));
+    const rejected: Record<string, string[]> = {};
+    const accepts = (candidate: { plot: string; kind: string }): boolean => {
+      const cause = this.kindBlocked(`develop:${candidate.plot}`) ? "plot_cooldown"
+        : blocked.has(actionFingerprint("develop_land", candidate)) ? "watchdog" : null;
+      if (cause === null) return true;
+      const plots = rejected[cause] ??= [];
+      if (!plots.includes(candidate.plot)) plots.push(candidate.plot);
+      return false;
+    };
     const planned = develop.nextWork === undefined ? null : await this.worldProbe(async () => develop.nextWork!(accepts));
-    if (develop.nextWork !== undefined && planned === null) return false;
+    if (develop.nextWork !== undefined && planned === null) return this.idlePlannerDeclined("next_work_null", buildCooldown, rejected);
     if (planned?.kind === "survey_home") {
-      if (blocked.has(actionFingerprint("go_home", {}))) return false;
+      if (blocked.has(actionFingerprint("go_home", {}))) return this.idleDeclined("survey_home_watchdog");
       scheduler.enqueue({ type: "go_home", priority: TaskPriority.BACKGROUND, source: "background", objective: "Return home to survey eligible development work.", parameters: {}, workKey: "develop-land:survey-home" });
       scheduler.claim();
       return true;
     }
     // Defensive for integrations without the predicate-aware planner.
-    if (planned !== null && !accepts(planned)) return false;
+    if (planned !== null && !accepts(planned)) return this.idleDeclined("accepts_rejected", { planned, rejected });
     this.opts.logger.info({}, "free time; developing the land");
     scheduler.enqueue({ type: "develop_land", priority: TaskPriority.BACKGROUND, source: "background", objective: "Clear and plant the next field around home.", parameters: planned ?? {}, workKey: planned === null ? "develop-land" : `develop-land:${planned.kind}:${planned.plot}` });
     scheduler.claim();
