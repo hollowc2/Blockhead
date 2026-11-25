@@ -1,0 +1,119 @@
+# Fix: village buildings are abandoned at the door phase
+
+A fix-loop prompt (written 2026-11-25). Follow
+[`agent-fix-loop.md`](agent-fix-loop.md) for everything procedural:
+- the hard rules;
+- the worktree;
+- the scenario that must be red on main;
+- the fix with unit tests;
+- the full suite against `eval/baselines/main.json`;
+- the proposal.
+
+Branch: `agent/fix-door-phase-resume`. **Never run `npm run gate`.** Check
+that your `EVAL_PORT` is free first. A reviewer gate may be running on 25599.
+
+This isn't a daily triage group. It's history from
+`docs/research/idle-2026-11-25.md` (branch `agent/idle-plot-audit`). In the
+proposal, put the production numbers below in place of the group line.
+
+## Production evidence (DB snapshot on Maia, 2026-11-25)
+
+The bot has started 14 `village:*` builds since 2026-10-22. **1 completed,
+13 cancelled.** The cancelled builds still reserve their sites, which is a
+big part of why development is out of land.
+
+11 of the 13 were cancelled in the **last phase, `doors_windows`**, at 95–99%
+verified. Each was cancelled with
+`still blocked after 6 retries: design completed prefix no longer matches the world (…)`.
+In every case the mismatching operations are **the doorway cells**:
+
+| project | type | verified | mismatch |
+| --- | --- | --- | --- |
+| c8c7bfa1 | storage_shed | 96/97 | op-00009, op-00029: expected cobblestone, observed oak_door |
+| 02801ce1 | windmill | 124/125 | op-00009, op-00026: expected cobblestone, observed oak_door |
+| 41e5376b, 85ca534e | cottage | 180/183 | op-00011: expected oak_planks, observed oak_door; op-00031/35: observed air |
+| d295c76a, 51e65018 | storage_shed | 95/97 | op-00009: expected cobblestone, observed air |
+| dc743dbd, ab7bf2d3 | barn | 179/183 | op-00009: expected birch_planks, observed air |
+| d7ac61f3 | cottage | 179/183 | op-00011: expected oak_planks, observed air |
+| 3d03ee1e | watchtower | 50/52 | op-00003: expected oak_planks, observed air |
+
+The remaining two: `f8195148` was blocked on
+`could not reach design anchor: failed` in its roof phase, and `2ea4e35c` /
+`39ac6aed` give `unknown` as the cause. Note them, but they are out of
+scope.
+
+In shed `c8c7bfa1`'s frozen blueprint, `structural_shell` op-00009 and
+op-00029 place cobblestone at (3,0,0) and (3,1,0). Then `doors_windows`
+op-00095 and op-00096 place `oak_door` at **the same cells** with
+`replaceExisting`. The runner cuts the bot's own wall block and places the
+door (`src/skills/base.ts` ~1226).
+
+## Suspected cause (verify it, don't trust it)
+
+`runDesignSliceWork` (`src/skills/base.ts` ~1180) re-verifies the completed
+prefix `[0, resumeCursor)` before any resume, and fails with
+`PROJECT_WORLD_CHANGED`, `retryable: false`.
+
+`verifyDesignOperations` (`src/skills/base.ts:1084`) skips an op only when a
+*later op inside the same range* targets its cell. The door ops sit at or
+after `resumeCursor`, so the shell ops they will replace are still checked
+against the wall material.
+
+Once a `doors_windows` slice has started, the doorway reads `air` (cut, not
+yet placed) or `oak_door` (placed). Any retry of that phase then trips the
+prefix guard. That covers a door that didn't verify, a two-block door whose
+upper op fails because the lower placement already filled it, an
+interruption, or a slice yield.
+
+`BuildProjectManager.retryBlocked` (`src/agent/build-projects.ts:266`)
+retries six times and then gives up. The one completed cottage presumably
+ran its door phase in a single pass.
+
+Things to establish:
+1. **Why the door phase didn't finish the first time.** For example: door
+   verification against two door halves and state, or placing the upper half
+   when the lower placement already made both.
+2. **Why the resume guard then refuses.** A pending `replaceExisting` op
+   that targets a prefix cell should make that cell acceptable as the old
+   material, `air`, or the new material. Only that cell, and only for ops
+   this blueprint owns. Owner fixtures elsewhere in a finished wall must
+   still block.
+
+Fix both if both are real. The guard fix alone would just re-run a door
+phase that fails again.
+
+## Scenario
+
+Add `eval/scenarios/village-door-phase-resume.yaml`. Its `origin` must say
+`production`, e.g. `"production: 11 of 13 village builds cancelled at
+doors_windows, prefix mismatch on doorway cells (2026-10-22..11-02)"`. Tags:
+`[build, building]`.
+
+Rebuild the failing situation: a village shed (the smallest design) whose
+shell and roof are complete and whose doorway is in the half-done state. Do
+it once with the doorway cut to air and once with the door already placed,
+as two scenarios or one parameterized scenario. Use `setup.commands` from
+the real blueprint, plus whatever the harness needs to resume the project at
+its `doors_windows` phase.
+
+If the harness can't seed a project at a given phase without editing
+`eval/` internals, stop and report what it would need. Don't edit the
+harness. The alternative is to run the whole shed build and interrupt it at
+the door phase, if the harness supports interruption.
+
+Judge it by server truth:
+- the doorway holds `oak_door` (both halves);
+- the shed's blocks are unchanged elsewhere (`blocks_unchanged`, or
+  `blocks_count` over the shell);
+- the task completes.
+
+It must be red on main: 0–2 of 5, failing for the production reason
+(`PROJECT_WORLD_CHANGED`, prefix mismatch on the doorway).
+
+## Also propose, don't do
+
+The 13 cancelled projects are still in the production DB. In the proposal,
+describe how they could be reopened once the fix is deployed (which status,
+which phase cursor, whether the bot then finishes each one), plus the risk.
+Anything that changes production state is the owner's call. Don't write to
+it.
