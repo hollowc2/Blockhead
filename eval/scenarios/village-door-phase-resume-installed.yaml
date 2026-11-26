@@ -1,0 +1,35 @@
+id: village-door-phase-resume-installed
+origin: "production: 11 of 13 village builds cancelled at doors_windows, prefix mismatch on doorway cells (2026-10-22..11-02)"
+description: Resume a production shed's door phase with an already-installed oak door; require both door halves, the linked slice's completion, and preservation of every other shell and roof cell.
+tags: [build, building]
+llm: off
+budgets: { wall_seconds: 90, deaths: 0 }
+repeat: 5
+setup:
+  project:
+    structure: village:storage_shed
+    origin: { x: 10, y: 0, z: 8 }
+    resume_phase: doors_windows
+  commands:
+    - fill ~13 ~ ~8 ~13 ~1 ~8 air
+    - setblock ~13 ~ ~8 oak_door[half=lower,facing=north,hinge=left,open=false,powered=false]
+    - setblock ~13 ~1 ~8 oak_door[half=upper,facing=north,hinge=left,open=false,powered=false]
+  home: { x: 0, y: 0, z: -20, protected_size: 10 }
+  bot:
+    spawn: { x: 8, y: 0, z: 6 }
+    inventory:
+      - { item: oak_door, count: 3 }
+      - { item: bread, count: 16 }
+      - { item: iron_pickaxe, count: 1 }
+goal:
+  task: { type: build_project_slice }
+success:
+  - block_is: { x: 13, y: 0, z: 8, block: "oak_door[half=lower]" }
+  - block_is: { x: 13, y: 1, z: 8, block: "oak_door[half=upper]" }
+  - task_completed: {}
+invariants:
+  - blocks_unchanged: { from: { x: 11, y: 0, z: 9 }, to: { x: 15, y: 3, z: 14 } }
+  - blocks_unchanged: { from: { x: 11, y: 0, z: 8 }, to: { x: 12, y: 3, z: 8 } }
+  - blocks_unchanged: { from: { x: 14, y: 0, z: 8 }, to: { x: 15, y: 3, z: 8 } }
+  - blocks_unchanged: { from: { x: 13, y: 2, z: 8 }, to: { x: 13, y: 3, z: 8 } }
+  - deaths_at_most: 0

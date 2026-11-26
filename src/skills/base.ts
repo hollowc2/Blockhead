@@ -1180,9 +1180,24 @@ export class BaseBuilderRunner {
       // matches it. Refuse drift before making new changes, especially when
       // an owner has installed fixtures in a previously completed wall.
       if (resumeCursor > 0) {
-        const previous = this.verifyDesignOperations(blueprint, 0, resumeCursor);
+        // A later operation in THIS slice may already have cut or replaced
+        // its own structural cell before an interruption. Permit only those
+        // exact cells in the old/air/new transition. Keep final verification
+        // strict, and inspect every mismatch before filtering so a fixture
+        // beyond the sample limit cannot be hidden by allowed transitions.
+        const previous = this.verifyDesignOperations(blueprint, 0, resumeCursor, blueprint.operations.length);
+        const replacements = blueprint.operations.slice(resumeCursor, operationEnd).filter((operation) => operation.replaceExisting);
+        previous.mismatches = previous.mismatches.filter((mismatch) => {
+          const original = blueprint.operations.find((operation) => operation.id === mismatch.operationId);
+          if (original === undefined || !original.structural || original.replaceExisting || mismatch.actual === undefined) return true;
+          const cell = new Vec3(original.absolute?.x ?? blueprint.origin.x + original.x, original.absolute?.y ?? blueprint.origin.y + original.y, original.absolute?.z ?? blueprint.origin.z + original.z);
+          const transitioning = replacements.some((replacement) => sameOperationCell(blueprint, replacement, cell)
+            && (["air", "cave_air", "void_air"].includes(mismatch.actual!) || materialMatches(mismatch.actual!, replacement.material)));
+          if (transitioning) previous.verified += 1;
+          return !transitioning;
+        });
         if (previous.verified !== previous.inspected) {
-          data.mismatchSamples.push(...previous.mismatches);
+          data.mismatchSamples.push(...previous.mismatches.slice(0, 32));
           data.firstUnresolvedOperationId = previous.mismatches[0]?.operationId;
           return { ok: false, status: "blocked", errorCode: "PROJECT_WORLD_CHANGED", retryable: false,
             message: `design completed prefix no longer matches the world (${previous.verified}/${previous.inspected}); inspect ${previous.mismatches.map((m) => `${m.operationId}: expected ${m.expected}, observed ${m.actual ?? "unloaded"}`).join("; ")}; preserve fixtures and reconcile before resuming`, data };
@@ -1204,6 +1219,21 @@ export class BaseBuilderRunner {
         const cell = new Vec3(operation.absolute?.x ?? blueprint.origin.x + operation.x, operation.absolute?.y ?? blueprint.origin.y + operation.y, operation.absolute?.z ?? blueprint.origin.z + operation.z);
         this.checkInterrupt({ phase: operation.phase, placed: data.placed, total: operationEnd - operationStart });
         if (this.stopRequested) return { ok: false, status: "interrupted", retryable: true, message: "design slice paused", data };
+        // Placing the lower door fills both cells, but its acknowledgement
+        // can reach Mineflayer before the upper block update. Wait for that
+        // paired operation instead of provisioning/placing a second door on
+        // the interactable lower half (which has no valid placement face).
+        const below = cell.offset(0, -1, 0);
+        const pairedLower = operation.material.endsWith("_door")
+          && blueprint.operations.slice(0, index).some((candidate) => candidate.material.endsWith("_door") && materialMatches(candidate.material, operation.material) && sameOperationCell(blueprint, candidate, below))
+          && materialMatches(bareName(this.opts.bot.blockAt(below)?.name ?? ""), operation.material);
+        const beforeHalf = pairedLower ? this.opts.bot.blockAt(cell) : null;
+        if (pairedLower && (beforeHalf === null || isAir(beforeHalf)) && !await this.waitForDesignDoorHalf(cell, operation.material)) {
+          data.firstUnresolvedOperationId = operation.id;
+          data.mismatchSamples.push({ operationId: operation.id, expected: operation.material, actual: bareName(this.opts.bot.blockAt(cell)?.name ?? "") || undefined });
+          data.remaining = operationEnd - index;
+          return { ok: false, status: "partial", errorCode: "PLACEMENT_FAILED", retryable: true, message: `design slice could not observe paired door half ${operation.id}`, data };
+        }
         const existing = this.opts.bot.blockAt(cell);
         if (materialMatches(bareName(existing?.name ?? ""), operation.material)) {
           data.verified += 1;
@@ -1347,6 +1377,18 @@ export class BaseBuilderRunner {
       this.running = false;
       this.signals = null;
     }
+  }
+
+  /** Bounded authoritative observation; a lower-half acknowledgement is not proof of the upper half. */
+  private async waitForDesignDoorHalf(cell: Vec3, material: string): Promise<boolean> {
+    for (let attempt = 0; attempt < 6; attempt += 1) {
+      if (this.signals?.signal.aborted || this.stopRequested) return false;
+      const block = this.opts.bot.blockAt(cell);
+      if (materialMatches(bareName(block?.name ?? ""), material)) return true;
+      if (block !== null && !isAir(block)) return false;
+      if (attempt < 5) await new Promise<void>((resolve) => setTimeout(resolve, 150));
+    }
+    return false;
   }
 
   /** Get within reach of a cell (natural-terrain digging allowed on the way). */

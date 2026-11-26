@@ -64,7 +64,9 @@ live world, or a checkout's `data/` and `logs/`.
 
 An attempt **passes** when every `success` and `invariants` predicate holds
 and deaths stayed within budget. The goal task's own status and reason are
-recorded (`agentStatus`, `finalReason`) but never decide pass/fail.
+recorded (`agentStatus`, `finalReason`). Status affects pass/fail only when
+the scenario explicitly includes `task_completed: {}`; legacy scenarios
+retain their original behavior.
 
 ## Writing a scenario
 
@@ -169,10 +171,17 @@ Predicates (all coordinates relative to the origin):
 | `blocks_unchanged: {from, to}` | the region matches its setup snapshot |
 | `deaths_at_most: n` | the `deathCount` scoreboard |
 | `sheltered: {}` | no air or liquid beside the feet and head, or above the head |
+| `task_completed: {}` | the persisted watched goal task has status `completed`; requires accompanying server-truth success predicates |
 | `final_reason_in: [prefix, ...]` | the agent's final reason code starts with one; only allowed as an `any_of` alternative to a server-judged predicate |
 | `any_of: [p, p, ...]` | any alternative holds |
 
-`final_reason_in` is the one exception to server truth: some scenarios'
+`task_completed` is an optional additional check of the persisted goal task,
+useful when the requested blocks may already exist even though the task is
+blocked. It does not assert final verification of an entire project; the
+watched goal may be one slice. It cannot be the only success condition,
+including through `any_of`. Existing scenarios do not opt into this check.
+
+`final_reason_in` also consults the agent's record: some scenarios'
 acceptable outcome is "fails, and says why" (e.g. `home-entrance-blocked`).
 A success list made only of it is rejected.
 

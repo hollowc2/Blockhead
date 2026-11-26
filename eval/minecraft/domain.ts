@@ -207,7 +207,7 @@ async function runAttempt(input: AttemptInput): Promise<AttemptResult> {
     task = ("task" in goal ? agent.goalTask() : agent.latestUserTask(chatSince)) ?? task;
 
     // 8. Judge (the bot is still online), then stop the agent.
-    const ctx: PredicateContext = { command, player: PLAYER, origin, deathsObjective: DEATHS, finalReason: task?.reasonCode ?? null, snapshots };
+    const ctx: PredicateContext = { command, player: PLAYER, origin, deathsObjective: DEATHS, finalReason: task?.reasonCode ?? null, finalTaskStatus: task?.status ?? null, snapshots };
     const success: PredicateResult[] = [];
     for (const predicate of scenario.success) success.push(await evaluate(predicate, ctx));
     const invariants: PredicateResult[] = [];
