@@ -5,8 +5,8 @@ import type { Predicate, RelVec } from "./spec.js";
 /**
  * Server-truth predicates. Everything is asked of the server over RCON
  * (positions, inventory, blocks, the death scoreboard); the agent's own
- * record is consulted only by `final_reason_in`, and only as an
- * alternative inside `any_of`.
+ * record supplies optional `task_completed` and `final_reason_in` checks;
+ * neither can replace all server-truth success predicates.
  */
 
 export interface PredicateContext {
@@ -16,6 +16,8 @@ export interface PredicateContext {
   deathsObjective: string;
   /** The agent's final reason code for the goal task (for `final_reason_in`). */
   finalReason: string | null;
+  /** Persisted goal task status; omitted by legacy callers. */
+  finalTaskStatus?: string | null;
   /** Where `blocks_unchanged` regions were copied at setup, by region key. */
   snapshots: Map<string, RelVec>;
 }
@@ -31,6 +33,8 @@ export function regionKey(from: RelVec, to: RelVec): string {
 export async function evaluate(predicate: Predicate, ctx: PredicateContext): Promise<PredicateResult> {
   const abs = (v: RelVec): RelVec => ({ x: ctx.origin.x + v.x, y: ctx.origin.y + v.y, z: ctx.origin.z + v.z });
   const at = (v: RelVec): string => { const a = abs(v); return `${a.x} ${a.y} ${a.z}`; };
+
+  if ("task_completed" in predicate) return { name: "task_completed", ok: ctx.finalTaskStatus === "completed", observed: ctx.finalTaskStatus ?? "none" };
 
   if ("any_of" in predicate) {
     const parts = [];

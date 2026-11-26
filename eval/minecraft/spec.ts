@@ -83,6 +83,8 @@ const LeafPredicate = z.union([
   z.object({ blocks_unchanged: Region }).strict(),
   /** Solid (not air, not liquid) cells on all four sides at feet and head height and above the head. */
   z.object({ sheltered: z.object({}).strict() }).strict(),
+  /** Optional persisted goal-task check, used alongside server-truth predicates. */
+  z.object({ task_completed: z.object({}).strict() }).strict(),
   /**
    * The one predicate judged from the agent's own record: its final reason
    * code starts with one of these prefixes. Only for scenarios whose
@@ -124,6 +126,7 @@ export function parseMinecraftParts(spec: CoreScenario): MinecraftScenario {
 }
 
 function onlyReasonBased(predicate: Predicate): boolean {
+  if ("task_completed" in predicate) return true;
   if ("final_reason_in" in predicate) return true;
   if ("any_of" in predicate) return predicate.any_of.every(onlyReasonBased);
   return false;
