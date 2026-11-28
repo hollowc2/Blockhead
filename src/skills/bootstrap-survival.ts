@@ -1376,6 +1376,28 @@ export class BootstrapRunner {
   // --- storage / furnace / fuel / torches (Phase 5.5) ---
 
   /**
+   * Normal operation's bed repair. Bootstrap defers WOOL/BED when no sheep
+   * are near and never re-runs them, so a world can go weeks without a bed:
+   * CobbleBob walled himself in on the surface every night from 2026-10-22
+   * to 2026-11-28. Reuses both stages under the background task's signal;
+   * a standing bed at home completes immediately.
+   */
+  async obtainBed(signal: AbortSignal): Promise<StageOutcome> {
+    if (this.running) return { ok: false, reason: "bootstrap is running" };
+    const previous = this.signal;
+    this.signal = signal;
+    try {
+      const placed = await this.stageBed();
+      if (placed.ok || !placed.reason.startsWith("bed deferred")) return placed;
+      const wool = await this.stageWool();
+      if (!wool.ok) return wool;
+      return await this.stageBed();
+    } finally {
+      this.signal = previous;
+    }
+  }
+
+  /**
    * Re-establish the home chest (spec 7.1 item 12, spec 22): travel home
    * (claiming the bot's position as home when the configured coordinate is
    * unreachable), adopt a chest already standing there (re-registering it),

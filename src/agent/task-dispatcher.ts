@@ -19,6 +19,7 @@ import {
 } from "../minecraft/movement.js";
 import { normalizeDimension } from "../minecraft/protection.js";
 import { checkDimensionEntry, checkHealthRetreat, checkLavaEntry, lavaAvoidanceRadius } from "../policy/safety.js";
+import type { BootstrapRunner } from "../skills/bootstrap-survival.js";
 import type { CollectResourceRunner, CollectResumeState } from "../skills/collect-resource.js";
 import type { DeathRecoveryParams, DeathRecoveryRunner } from "../skills/death-recovery.js";
 import type { DefenseRunner } from "../skills/defense.js";
@@ -106,6 +107,8 @@ export interface TaskDispatcherOptions {
   utility: UtilityRunner;
   /** Night without a bed: dig in and wait for day (`night_shelter`). */
   nightShelter?: NightShelterRunner;
+  /** Normal-operation bed repair (`obtain_bed`) through the bootstrap wool/bed stages. */
+  bootstrap?: Pick<BootstrapRunner, "obtainBed">;
   /** Phase 13: give_item / store_items / retrieve_items. */
   delivery: DeliveryRunner;
   buildProjects?: WorldProjectManager;
@@ -656,6 +659,13 @@ export class TaskDispatcher {
         return this.runInterrupt(task, signals);
       case "go_home":
         return this.runGoHome(task, signals);
+      case "obtain_bed": {
+        if (this.opts.bootstrap === undefined) return this.invalidParams("obtain_bed");
+        const outcome = await this.opts.bootstrap.obtainBed(signals.signal);
+        return outcome.ok
+          ? { ok: true, status: "completed", message: outcome.message }
+          : { ok: false, status: "failed", errorCode: "NOT_READY", message: outcome.reason, retryable: true };
+      }
       case "light_home":
         if (this.opts.lightHome === undefined) {
           return { ok: false, status: "failed", errorCode: "NOT_READY", message: "home lighting is not wired", retryable: false };

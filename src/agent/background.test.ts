@@ -23,7 +23,7 @@ import { Scheduler } from "./scheduler.js";
 import { WorkSafetyCoordinator } from "./work-safety.js";
 import { TaskPriority, TaskStatus, type NewTask, type Task } from "./task.js";
 import { BootstrapStage } from "./bootstrap.js";
-import { BackgroundManager, homeChestRepairDeferred, ownerLogsDelivered, type BackgroundManagerOptions } from "./background.js";
+import { BackgroundManager, homeChestRepairDeferred, homeLacksBed, ownerLogsDelivered, type BackgroundManagerOptions } from "./background.js";
 
 /**
  * Phase 7.1 regression: a stockpile restore that cannot succeed used to
@@ -1438,4 +1438,43 @@ test("the home-chest repair keeps the logs the owner just had gathered (owner-lo
   await h.manager.tick();
   assert.deepEqual(repairs, [{ keepLogs: 3 }]);
   h.manager.stop();
+});
+
+test("homeLacksBed reports a missing bed only when the bot is near home", () => {
+  const home = { x: 0, y: 64, z: 0, dimension: "overworld" } as AgentState["home"];
+  let found: unknown[] = [];
+  const bot = { entity: { position: { x: 3, y: 64, z: -2 } }, findBlocks: () => found } as unknown as Bot;
+  assert.equal(homeLacksBed(bot, home), true);
+  found = [{ x: 1, y: 64, z: 1 }];
+  assert.equal(homeLacksBed(bot, home), false, "a standing bed at home");
+  found = [];
+  (bot as unknown as { entity: { position: { x: number } } }).entity.position.x = 200;
+  assert.equal(homeLacksBed(bot, home), false, "far from home the chunks may be unloaded");
+  assert.equal(homeLacksBed(bot, null), false);
+});
+
+test("an idle day near a bedless home gets a bed, and a failure backs off", async () => {
+  const h = newHarness(20, 19);
+  h.crisis = null;
+  h.shortage = null;
+  (h.config as unknown as { behavior: Record<string, unknown> }).behavior = { auto_upgrade_tools: false };
+  h.options.state = { worldId: null, home: { x: 0, y: 64, z: 0, dimension: "overworld" }, timePhase: "day" } as unknown as AgentState;
+  (h.options.bot as unknown as { entity: unknown }).entity = { position: { x: 2, y: 64, z: 2 } };
+  (h.options.bot as unknown as { time: unknown }).time = { isDay: true };
+  const manager = new BackgroundManager(h.options);
+  manager.start();
+  h.manager.stop();
+
+  await manager.tick();
+  const bed = h.enqueued.find((task) => task.type === "obtain_bed");
+  assert.ok(bed, "obtain_bed was enqueued");
+  assert.equal(bed.source, "background");
+  assert.equal(bed.workKey, "obtain-bed");
+
+  h.bus.emit("task.failed", { task: { ...bed, status: TaskStatus.FAILED, lastError: "only 0/3 wool found nearby" } as Task });
+  h.queued.length = 0;
+  h.advance(1_000);
+  await manager.tick();
+  assert.equal(h.enqueued.filter((task) => task.type === "obtain_bed").length, 1, "the bed hunt waits out its cooldown");
+  manager.stop();
 });

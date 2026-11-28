@@ -3,6 +3,7 @@ import { developmentExclusions, type DevelopmentDiagnostics } from "../skills/de
 import { activeTracer } from "../trace/span.js";
 import type { ReasonCode } from "../trace/reasons.js";
 import type { Bot } from "mineflayer";
+import { Vec3 } from "vec3";
 import type { Logger } from "pino";
 import type { MinecraftConfig } from "../config/schema.js";
 import type { EventBus } from "../events/bus.js";
@@ -36,6 +37,8 @@ import { bareName } from "../minecraft/inventory.js";
 import { isCreativeMode } from "../minecraft/mode.js";
 import { actionFingerprint } from "./watchdog.js";
 import { workReadiness } from "./work-readiness.js";
+import { findBlocksNearPoint } from "../minecraft/world.js";
+import { isBedBlock } from "../skills/utility.js";
 import { taskSafeToRun } from "./work-safety.js";
 
 /**
@@ -569,6 +572,24 @@ export class BackgroundManager {
         source: "background",
         objective: "Make and put on a shield and iron armor.",
         parameters: {},
+      });
+      scheduler.claim();
+      return;
+    }
+
+    // No bed at home means walling in on the surface every night: bootstrap
+    // deferred the bed for want of sheep and never retried (2026-10-22 to
+    // 11-28). By day, near home, hunt sheep and place one; failures back off.
+    if (!this.kindBlocked("bed") && this.opts.state.timePhase !== "night" && !isThundering(bot)
+      && homeLacksBed(bot, this.opts.state.home)) {
+      logger.info("no bed at home; getting wool and placing one");
+      scheduler.enqueue({
+        type: "obtain_bed",
+        priority: TaskPriority.BACKGROUND,
+        source: "background",
+        objective: "Get three wool and place a bed at home.",
+        parameters: {},
+        workKey: "obtain-bed",
       });
       scheduler.claim();
       return;
@@ -1510,6 +1531,23 @@ function goalStepLabel(type: string, args: Record<string, unknown>): string {
   }
 }
 
+/** How close the bot must be for home's chunks to be trusted as loaded. */
+const BED_CHECK_HOME_RADIUS = 32;
+/** The sleep skill's bed search radius around home. */
+const HOME_BED_RADIUS = 16;
+
+/**
+ * True when the bot is near home and no bed stands within the sleep skill's
+ * reach of it. Far from home the chunks may be unloaded, so it says false.
+ */
+export function homeLacksBed(bot: Bot, home: AgentState["home"]): boolean {
+  const self = bot.entity?.position;
+  if (home === null || self === undefined || self === null) return false;
+  if (Math.hypot(self.x - home.x, self.z - home.z) > BED_CHECK_HOME_RADIUS) return false;
+  const point = new Vec3(home.x, home.y, home.z);
+  return findBlocksNearPoint(bot, point, isBedBlock, HOME_BED_RADIUS, 1).length === 0;
+}
+
 /** Longest a failing background restore waits before trying again. */
 const MAX_RESTORE_COOLDOWN_MS = 30 * 60_000;
 
@@ -1543,7 +1581,7 @@ export function ownerLogsDelivered(task: Task): number {
 
 /** Only the restore manager may expire these shared-repository records. */
 function isRestoreFailureKey(action: string): boolean {
-  return ["wood", "food", "fuel", "torches", "upgrade", "build", "light", "develop"].includes(action)
+  return ["wood", "food", "fuel", "torches", "upgrade", "build", "light", "develop", "bed"].includes(action)
     || /^(resource|develop|rearm):/.test(action);
 }
 
@@ -1561,6 +1599,7 @@ function failureKey(task: Task): string | null {
   if (task.type === "upgrade_equipment") return "upgrade";
   if (task.type === "build_base") return "build";
   if (task.type === "light_home") return "light";
+  if (task.type === "obtain_bed") return "bed";
   if (task.type === "develop_land") return task.parameters.plot === undefined ? "develop" : `develop:${String(task.parameters.plot)}`;
   if (task.type === "ensure_item") return `rearm:${String(task.parameters.item ?? "")}`;
   return null;

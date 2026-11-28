@@ -100,6 +100,8 @@ export function jobForTask(task: TaskLike): { job: ReadinessJob; subject: string
       return p.kind === "fuel" || p.kind === "torches" ? { job: "mining", subject: `Restocking ${words(p.kind)}` } : { job: "gathering", subject: `Restocking ${words(p.kind)}` };
     case "gather_food": case "hunt":
       return { job: "gathering", subject: "Gathering food" };
+    case "obtain_bed":
+      return { job: "gathering", subject: "Getting a bed" };
     case "travel_to": case "explore": case "go_home": case "death_recovery": case "recover_death_items":
       return { job: "travelling", subject: task.type === "go_home" ? "Travelling home" : task.type === "explore" ? "Exploring" : task.type === "travel_to" ? "Travelling" : "Recovering dropped items" };
     case "build_base": case "build_design": case "build_structure": case "build_project_acquire": case "build_project_slice": case "build_project_verify": case "light_home": case "create_storage":

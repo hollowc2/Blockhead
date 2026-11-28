@@ -103,7 +103,7 @@ const STEP: Record<string, string> = {
   build_project_acquire: "Gathering building materials", build_project_verify: "Checking the build",
   world_project_slice: "Working on a project", world_project_acquire: "Gathering project materials", world_project_verify: "Checking the work",
   world_project_return: "Heading back to the project", world_project_deposit: "Dropping off supplies", world_project_replace_tool: "Fetching a fresh tool",
-  light_home: "Lighting up with torches", create_storage: "Setting up storage", organize_storage: "Sorting storage",
+  light_home: "Lighting up with torches", obtain_bed: "Getting a bed", create_storage: "Setting up storage", organize_storage: "Sorting storage",
   store_items: "Storing items", retrieve_items: "Fetching supplies", develop_land: "Shaping the land", clear_area: "Clearing an area",
   sleep: "Sleeping", night_shelter: "Sheltering for the night", wait: "Waiting",
   death_recovery: "Recovering lost items", recover_death_items: "Recovering lost items", defend_self: "Defending himself", defend_player: "Defending a friend",

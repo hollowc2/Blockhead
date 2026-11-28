@@ -41,6 +41,7 @@ const HOSTILE_SIGHTING_RANGE = 16;
 const TASK_STORIES: Partial<Record<string, { icon: StoryIcon; text: string }>> = {
   night_shelter: { icon: "home", text: "Made it to shelter for the night" },
   light_home: { icon: "home", text: "Lit up home with torches" },
+  obtain_bed: { icon: "home", text: "Placed a bed at home" },
   gather_food: { icon: "gather", text: "Gathered food" },
   upgrade_equipment: { icon: "tool", text: "Upgraded equipment" },
   build_base: { icon: "build", text: "Worked on the base" },
