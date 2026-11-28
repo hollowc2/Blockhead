@@ -1,0 +1,68 @@
+#!/bin/sh
+# Reopen a village build cancelled in its doors_windows phase by the
+# pre-77a64a5 resume-prefix bug (eval/proposals/agent-fix-door-phase-resume.md).
+#
+# Usage: scripts/reopen-door-phase-project <db> <full-project-id>
+#
+# Stop blockhead.service first and run it on Maia; the next start's
+# BuildProjectManager.rehydrate schedules one fresh slice at the phase's
+# operationStart. Earlier phases, cancelled child tasks, the frozen
+# blueprint, and the site reservation are left untouched.
+
+set -eu
+
+db=$1
+project=$2
+
+sqlite3 -bail "$db" <<SQL
+.parameter set @id '$project'
+BEGIN IMMEDIATE;
+
+CREATE TEMP TABLE target AS
+SELECT p.id AS project_id, ph.id AS phase_id, ph.operation_start AS start,
+       json_extract(p.blueprint_json, '\$.operations[' || (ph.operation_start - 1) || '].id') AS prev_op
+FROM build_projects p
+JOIN build_project_phases ph ON ph.id = p.current_phase_id
+WHERE p.id = @id
+  AND p.status = 'cancelled'
+  AND ph.label LIKE 'doors_windows%'
+  AND ph.status = 'blocked'
+  AND NOT EXISTS (SELECT 1 FROM build_project_phases later
+                  WHERE later.project_id = p.id AND later.ordinal > ph.ordinal)
+  AND NOT EXISTS (SELECT 1 FROM tasks t
+                  WHERE t.project_id = p.id AND t.status IN ('queued','active','paused','blocked'));
+
+-- Fails the transaction unless exactly one reopenable door-phase project matched.
+CREATE TEMP TABLE guard (reopenable_door_phase_projects INTEGER CHECK (reopenable_door_phase_projects = 1));
+INSERT INTO guard SELECT count(*) FROM target;
+
+UPDATE build_project_phases
+   SET status = 'active', verified_operations = 0, last_error = NULL
+ WHERE id = (SELECT phase_id FROM target);
+
+UPDATE build_projects
+   SET status = 'active',
+       last_error = NULL,
+       shortages_json = '[]',
+       resume_state_json = json_object(
+         'currentOperationIndex', (SELECT start FROM target),
+         'completedRanges', json('[]'),
+         'interruptedCount', 0,
+         'lastVerifiedOperationId', (SELECT prev_op FROM target),
+         'blockedRetries', 0),
+       verification_state_json = json_set(verification_state_json,
+         '\$.verifiedOperations', (SELECT start FROM target),
+         '\$.finalVerificationPassed', json('false')),
+       updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+ WHERE id = (SELECT project_id FROM target);
+
+INSERT INTO build_project_events (project_id, phase_id, task_id, kind, details_json, created_at)
+SELECT project_id, phase_id, NULL, 'door_phase_recovery',
+       json_object('reason', 'reopened after 77a64a5 door-phase resume fix',
+                   'operationStart', start, 'lastVerifiedOperationId', prev_op),
+       strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+FROM target;
+
+COMMIT;
+SELECT id, status, resume_state_json FROM build_projects WHERE id = @id;
+SQL
