@@ -686,15 +686,31 @@ export class BootstrapRunner {
       const { location } = registeredHome;
       const distance = Math.hypot(location.x - home.x, location.z - home.z);
       if (distance > ARRIVE_RANGE) {
-        const aligned: HomeLocation = {
-          dimension: location.dimension,
-          x: location.x,
-          y: location.y,
-          z: location.z,
-        };
-        this.opts.state.setHome(aligned);
-        home = aligned;
-        this.opts.logger.info({ from: previousHome, to: aligned, chest: location }, "home aligned to registered chest");
+        // Beside the chest, never in it: 2026-11-28 home was set to the
+        // chest's own cell, every return then ended path.entrance_blocked,
+        // and the Y snap climbed the station column 59 -> 66.
+        const anchor = homeAnchorNear(bot, location);
+        if (anchor === null) {
+          this.opts.logger.warn({ home, chest: location }, "registered chest has no standing cell beside it; keeping persisted home");
+        } else {
+          const aligned: HomeLocation = { dimension: location.dimension, x: anchor.x, y: anchor.y, z: anchor.z };
+          this.opts.state.setHome(aligned);
+          home = aligned;
+          this.opts.logger.info({ from: previousHome, to: aligned, chest: location }, "home aligned to registered chest");
+        }
+      }
+    }
+
+    // A station placed on the home cell (a table on the chest column) leaves
+    // home inside a block no route can end in; stand beside it instead.
+    const homeCell = bot.blockAt(new Vec3(Math.floor(home.x), Math.floor(home.y), Math.floor(home.z)));
+    if (homeCell !== null && isProtectedFixture(homeCell.name)) {
+      const anchor = homeAnchorNear(bot, home);
+      if (anchor !== null) {
+        const moved: HomeLocation = { dimension: home.dimension, x: anchor.x, y: anchor.y, z: anchor.z };
+        this.opts.state.setHome(moved);
+        this.opts.logger.info({ from: home, to: moved, fixture: homeCell.name }, "home moved off a station block");
+        home = moved;
       }
     }
 
@@ -2759,9 +2775,16 @@ export const MAX_COVERED_HOME_DROP = 6;
  * Raising home, small adjustments, and drops onto open sky still pass.
  */
 export function homeSnapAllowed(bot: Bot, home: { x: number; y: number; z: number }, candidateY: number, logger?: { warn: (o: object, m: string) => void }): boolean {
+  const x = Math.floor(home.x), z = Math.floor(home.z);
+  // The sky scan skips stations, so on a table-over-planks column it lands
+  // in the table's own cell: never snap home's feet into a block.
+  const feet = bot.blockAt(new Vec3(x, candidateY, z));
+  if (feet !== null && feet.boundingBox === "block") {
+    logger?.warn({ from: Math.floor(home.y), to: candidateY, occupiedBy: feet.name }, "home Y snap refused: the new level is inside a block");
+    return false;
+  }
   const drop = Math.floor(home.y) - candidateY;
   if (drop <= MAX_COVERED_HOME_DROP) return true;
-  const x = Math.floor(home.x), z = Math.floor(home.z);
   for (let y = candidateY + 2; y <= 319; y++) {
     const block = bot.blockAt(new Vec3(x, y, z));
     if (block === null) return true; // above the loaded height
@@ -2771,6 +2794,31 @@ export function homeSnapAllowed(bot: Bot, home: { x: number; y: number; z: numbe
     }
   }
   return true;
+}
+
+/**
+ * The nearest cell within `range` of `center` (and three blocks up or down)
+ * the bot can stand in: open feet and head over a solid, non-hazard floor
+ * that is not itself a station.
+ * Home anchors here rather than on a chest or station it cannot occupy.
+ */
+export function homeAnchorNear(bot: Bot, center: { x: number; y: number; z: number }, range = ARRIVE_RANGE): Vec3 | null {
+  const cx = Math.floor(center.x), cy = Math.floor(center.y), cz = Math.floor(center.z);
+  let best: { cell: Vec3; score: number } | null = null;
+  for (let dx = -range; dx <= range; dx++) for (let dz = -range; dz <= range; dz++) {
+    const horizontal = Math.hypot(dx, dz);
+    if (horizontal > range) continue;
+    for (let dy = -3; dy <= 3; dy++) {
+      const feet = new Vec3(cx + dx, cy + dy, cz + dz);
+      const floor = bot.blockAt(feet.offset(0, -1, 0));
+      if (floor === null || floor.boundingBox !== "block" || /water|lava|magma|campfire|_leaves$|_log$/.test(floor.name)) continue;
+      if (isProtectedFixture(floor.name)) continue; // on top of the chest is not beside it
+      if (!isOpenSpace(bot.blockAt(feet)) || !isOpenSpace(bot.blockAt(feet.offset(0, 1, 0)))) continue;
+      const score = horizontal + Math.abs(dy) * 0.75;
+      if (best === null || score < best.score) best = { cell: feet, score };
+    }
+  }
+  return best?.cell ?? null;
 }
 
 function hasOpenSkyAbove(bot: Bot, feet: Vec3): boolean {

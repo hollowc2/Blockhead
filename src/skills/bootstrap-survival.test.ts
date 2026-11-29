@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { BootstrapRunner, groundLevelAt, homeSnapAllowed, isNearAnySite, isNearSurfaceElevation, isUsableStoneRelocation, logsForSticks, maxWoolColorCount, stoneExplorationSites } from "./bootstrap-survival.js";
+import { BootstrapRunner, groundLevelAt, homeAnchorNear, homeSnapAllowed, isNearAnySite, isNearSurfaceElevation, isUsableStoneRelocation, logsForSticks, maxWoolColorCount, stoneExplorationSites } from "./bootstrap-survival.js";
 import { BootstrapStage, nextBootstrapStage } from "../agent/bootstrap.js";
 import { Vec3 } from "vec3";
 
@@ -122,10 +122,78 @@ test("an odd plank cannot make sticks, so a log is gathered", () => {
 test("a home Y snap cannot drag home down into the bot's own shaft", () => {
   // 2026-11-06: home y=63 slid to y=50 under a plank roof and fill.
   const home = { x: 0, y: 63, z: 0 };
-  const covered = { 64: "oak_planks", 65: "oak_planks", 58: "dirt" };
+  const covered: Record<number, string> = { 64: "oak_planks", 65: "oak_planks", 58: "dirt" };
+  for (const y of [50, 51, 59, 60, 61, 62, 63, 70, 71]) covered[y] = "air"; // the candidate levels are open cells
   const bot = columnBot(covered);
   assert.equal(homeSnapAllowed(bot, home, 50), false, "a 13 block drop under cover");
   assert.equal(homeSnapAllowed(bot, home, 59), true, "a small adjustment still passes");
   assert.equal(homeSnapAllowed(bot, home, 70), true, "raising home always passes");
   assert.equal(homeSnapAllowed(columnBot({}), { x: 0, y: 100, z: 0 }, 90), true, "a real lower surface under open sky passes");
+});
+
+/** Flat ground (solid below y=65) with named blocks placed at "x,y,z". */
+function gridBot(placed: Record<string, string>, feet: { x: number; y: number; z: number } | null = null) {
+  const block = (name: string) => ({ name, boundingBox: name === "air" ? "empty" : "block", hardness: 1 });
+  const position = feet && { ...feet, floored: () => new Vec3(feet.x, feet.y, feet.z) };
+  return {
+    entity: position && { position },
+    blockAt: (v: Vec3) => block(placed[`${v.x},${v.y},${v.z}`] ?? (v.y < 65 ? "dirt" : "air")),
+  } as never;
+}
+
+test("home anchors beside a chest or station, never inside it", () => {
+  // 2026-11-28: home aligned onto the chest's own cell; every return ended path.entrance_blocked.
+  const station = { "0,65,0": "chest", "0,66,0": "crafting_table" };
+  const anchor = homeAnchorNear(gridBot(station), { x: 0, y: 65, z: 0 });
+  assert.ok(anchor !== null);
+  assert.equal(anchor.y, 65);
+  assert.equal(Math.hypot(anchor.x, anchor.z), 1, "the nearest standing cell beside the chest");
+  const walled: Record<string, string> = { ...station };
+  for (let x = -2; x <= 2; x++) for (let z = -2; z <= 2; z++) for (let y = 62; y <= 69; y++) walled[`${x},${y},${z}`] ??= "stone";
+  assert.equal(homeAnchorNear(gridBot(walled), { x: 0, y: 65, z: 0 }), null, "no standing cell, no anchor");
+});
+
+test("a home Y snap never puts home's feet inside a station", () => {
+  // The sky scan skips the table and lands in its cell over the plank pillar: 59 -> 62 -> 66.
+  const bot = columnBot({ 95: "dirt", 96: "oak_planks", 97: "crafting_table" });
+  assert.equal(homeSnapAllowed(bot, { x: 0, y: 96, z: 0 }, 97), false);
+  assert.equal(homeSnapAllowed(bot, { x: 0, y: 96, z: 0 }, 98), true);
+});
+
+function anchorRunner(bot: unknown, home: { x: number; y: number; z: number }, chest: { x: number; y: number; z: number } | null) {
+  type Home = { dimension: string; x: number; y: number; z: number };
+  const state: { worldId: number; home: Home; setHome(next: Home): void } = {
+    worldId: 1,
+    home: { dimension: "overworld", ...home },
+    setHome(next) { state.home = next; },
+  };
+  const logs: string[] = [];
+  const log = (_: unknown, msg: string) => { logs.push(msg); };
+  const runner = new BootstrapRunner({
+    bot,
+    state,
+    storage: { listByCategory: () => chest === null ? [] : [{ dimension: "overworld", ...chest }] },
+    logger: { info: log, warn: log, debug: log, error: log },
+    stages: { get: () => BootstrapStage.NORMAL_OPERATION, getState: () => null },
+  } as never);
+  return { runner: runner as unknown as { ensureReachableHome(scope: string): Promise<boolean> }, state, logs };
+}
+
+test("realigning home to the registered chest stands beside the chest", async () => {
+  const bot = gridBot({ "0,65,0": "chest" }, { x: 1, y: 65, z: 0 });
+  const { runner, state, logs } = anchorRunner(bot, { x: 3, y: 65, z: 3 }, { x: 0, y: 65, z: 0 });
+  assert.equal(await runner.ensureReachableHome("bed"), true);
+  assert.ok(logs.includes("home aligned to registered chest"));
+  assert.notDeepEqual([state.home.x, state.home.z], [0, 0], "not the chest's own cell");
+  assert.ok(Math.hypot(state.home.x, state.home.z) <= 2);
+  assert.equal(state.home.y, 65);
+});
+
+test("a home that ended up inside a station block moves beside it", async () => {
+  const bot = gridBot({ "0,65,0": "crafting_table", "0,64,0": "oak_planks" }, { x: 1, y: 65, z: 0 });
+  const { runner, state, logs } = anchorRunner(bot, { x: 0, y: 65, z: 0 }, null);
+  assert.equal(await runner.ensureReachableHome("bed"), true);
+  assert.ok(logs.includes("home moved off a station block"));
+  assert.notDeepEqual([state.home.x, state.home.z], [0, 0]);
+  assert.equal(state.home.y, 65);
 });
