@@ -731,7 +731,10 @@ export class BackgroundManager {
     if (this.opts.config.behavior?.auto_sleep === false || (this.opts.state.timePhase !== "night" && !isThundering(this.opts.bot))) return false;
     const home = this.opts.state.home;
     const self = this.opts.bot.entity?.position;
-    return home !== null && self != null && Math.hypot(self.x - home.x, self.z - home.z) <= AUTO_SLEEP_HOME_RADIUS;
+    if (home === null || self == null || Math.hypot(self.x - home.x, self.z - home.z) > AUTO_SLEEP_HOME_RADIUS) return false;
+    // With no bed the sleep task can only fail; the night shelter covers the
+    // night instead. 144 such failures raised a stuck alert (2026-11-30).
+    return !homeLacksBed(this.opts.bot, home);
   }
 
   private async worldProbe<T>(work: (signal: AbortSignal) => Promise<T>): Promise<T> {

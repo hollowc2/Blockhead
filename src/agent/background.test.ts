@@ -1162,6 +1162,10 @@ test("automatic home sleep handles daytime thunderstorms and respects auto_sleep
   h.options.bot.thunderState = 1;
   assert.equal(shouldSleep(), false, "thunder level without rain is no storm");
   h.options.bot.isRaining = true;
+  const bot = h.options.bot as unknown as { findBlocks: () => unknown[] };
+  bot.findBlocks = () => [];
+  assert.equal(shouldSleep(), false, "no bed at home: the night shelter covers the storm");
+  bot.findBlocks = () => [{ x: 1, y: 64, z: 1 }];
   assert.equal(shouldSleep(), true);
   h.config.behavior = { auto_sleep: false } as never;
   assert.equal(shouldSleep(), false);
