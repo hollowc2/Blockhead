@@ -30,6 +30,12 @@ import { withTravel } from "./reasons.js";
 export const SHELTER_START_TICK = 12_500;
 /** How far around the bot to look for a diggable spot. */
 const SPOT_SEARCH_RADIUS = 6;
+/**
+ * The second, wider search when nothing near qualifies. Home's plank roof and
+ * cobblestone floors left no spot within 6 blocks; ground 8-10 blocks out
+ * would have done (2026-11-30, 30 failed shelters in one night).
+ */
+const WIDE_SPOT_SEARCH_RADIUS = 12;
 /** How far above/below the bot's feet the surface of a candidate column may be. */
 const SPOT_SEARCH_HEIGHT = 2;
 /** Shaft depth below the surface feet level. */
@@ -375,9 +381,13 @@ export class NightShelterRunner {
     const bot = this.opts.bot;
     const signal = this.signals?.signal;
     const hasPickaxe = TOOL_FAMILIES.pickaxe.some((name) => bot.inventory.items().some((item) => bareName(item.name) === name));
-    const spot = findShelterSpot(cell, this.feet(), hasPickaxe);
+    const origin = this.feet();
+    const blocks = this.fillCount();
+    let spot = findShelterSpot(cell, origin, hasPickaxe);
+    const nearHut = spot === null ? findHutSite(cell, origin, blocks) : null;
+    if (spot === null && nearHut === null) spot = findShelterSpot(cell, origin, hasPickaxe, WIDE_SPOT_SEARCH_RADIUS);
     if (spot === null) {
-      const hut = findHutSite(cell, this.feet(), this.fillCount());
+      const hut = nearHut ?? findHutSite(cell, origin, blocks, WIDE_SPOT_SEARCH_RADIUS);
       if (hut === null) return { ...this.fail(data, "RESOURCE_NOT_FOUND", "no safe ground to dig a night shelter in nearby"), reason: "world.no_safe_ground" };
       return this.buildHut(data, hut.feet);
     }
