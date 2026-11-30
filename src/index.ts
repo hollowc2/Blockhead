@@ -1,6 +1,7 @@
 import { assessPublicPhysicalState, assessPublicThreatState, bindPublicOwnerChatInterrupt, bindPublicSafetyInterrupts, PublicSafetyObservations } from "./agent/public-action-safety.js";
 import { createPublicAdmission, gestureSafety } from "./agent/public-admission-wiring.js";
 import { PublicProtocolObservations } from "./agent/public-protocol-observations.js";
+import { StallWatch } from "./agent/stall-watch.js";
 import { PublicActionController } from "./agent/public-actions.js";
 import { PublicInteractions } from "./dashboard/public-interactions.js";
 import { homedir } from "node:os";
@@ -474,6 +475,29 @@ sampleBroadcast();
 const broadcastSampler = setInterval(sampleBroadcast, VITALS_INTERVAL_MS);
 broadcastSampler.unref();
 bus.on("chat.command", ({ from }) => broadcastTracker.noteNames([from]));
+// A bot standing still for most of an hour is stuck on a stale world; the
+// reconnect loop brings it back with fresh chunks (see stall-watch.ts).
+const stallWatch = new StallWatch();
+const stallSampler = setInterval(() => {
+  const bot = session?.bot;
+  const self = bot?.entity?.position;
+  if (bot === undefined || self === undefined || self === null || connectionState.state !== "READY") {
+    stallWatch.reset();
+    return;
+  }
+  // Company is a reason to stand still: the owner may have said to wait.
+  const company = Object.values(bot.players ?? {}).some((player) => player.username !== bot.username
+    && player.entity?.position !== undefined && player.entity.position.distanceTo(self) <= 32);
+  if (company || bot.isSleeping) {
+    stallWatch.reset();
+    return;
+  }
+  if (!stallWatch.check(Date.now(), self)) return;
+  logger.error({ position: { x: Math.floor(self.x), y: Math.floor(self.y), z: Math.floor(self.z) }, active: scheduler.active?.type ?? null },
+    "stall: no movement for 45 minutes; reconnecting to resync the world");
+  try { bot.quit("resyncing after a stall"); } catch { /* socket may already be gone */ }
+}, 60_000);
+stallSampler.unref();
 const dashboardTelemetry = new DashboardTelemetryCollector({
   config,
   startedAtMs: processStartedAt,
@@ -671,6 +695,7 @@ const shutdownCoordinator = new ShutdownCoordinator({
           // would otherwise claim the next queued task.
           publicInteractions.shutdown();
           clearInterval(broadcastSampler);
+          clearInterval(stallSampler);
           scheduler.halt();
           viewerManager.stop();
           viewerAdapter.close();
