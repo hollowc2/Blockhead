@@ -312,6 +312,8 @@ export interface NightShelterData {
   sheltered: boolean;
   spot: ShelterSpot | null;
   interruptions: number;
+  /** Blocks this run placed for a surface hut, taken down again on the way out. */
+  hutCells?: Cell[];
 }
 
 /** Deterministic runner for the `night_shelter` task. One run at a time. */
@@ -471,6 +473,7 @@ export class NightShelterRunner {
         throwIfAborted(signal);
         await equipItem(bot, item, signal);
         await placeBlock(bot, reference, new Vec3(c.x - r.x, c.y - r.y, c.z - r.z), signal, c, bareName(item.name));
+        (data.hutCells ??= []).push(c);
       } catch (err) {
         if (signal?.aborted === true) return this.interrupted(data);
         this.opts.logger.warn({ at: c, err: String(err) }, "night shelter: could not place a hut block");
@@ -530,6 +533,15 @@ export class NightShelterRunner {
 
   /** Out of a surface hut: walk two cells out, digging through the wall, onto open ground if there is some. */
   private async leaveHut(data: NightShelterData): Promise<SkillResult<NightShelterData> | null> {
+    // Take the hut down: its walls left at home walled the home cell off and
+    // every trip home failed beside it (2026-11-30). Walls before the roof,
+    // so nothing is left hanging; a block that will not break stays.
+    for (const c of [...(data.hutCells ?? [])].sort((a, b) => a.y - b.y)) {
+      const failure = await this.dig(data, c);
+      if (failure?.status === "interrupted") return failure;
+      if (failure !== null) this.opts.logger.warn({ at: c, reason: failure.message }, "night shelter: could not take down a hut block");
+    }
+    data.hutCells = [];
     const cell = this.lookup();
     const feet = this.feet();
     const outside = DIRS.map((d) => ({ x: feet.x + 2 * d.dx, y: feet.y, z: feet.z + 2 * d.dz }));
