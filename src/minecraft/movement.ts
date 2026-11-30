@@ -1726,19 +1726,31 @@ export function walledOffFromHome(bot: Bot, home: Location, from: Location): boo
   const hx = Math.floor(home.x), hz = Math.floor(home.z);
   const fx = Math.floor(from.x), fz = Math.floor(from.z);
   if (fx === hx && fz === hz) return false;
-  const tx = hx + 0.5, tz = hz + 0.5;
-  const steps = Math.max(1, Math.ceil(Math.hypot(tx - from.x, tz - from.z) / 0.1));
-  const blockedAt = (y: number): boolean => {
-    for (let i = 1; i < steps; i++) {
-      const x = Math.floor(from.x + (tx - from.x) * i / steps), z = Math.floor(from.z + (tz - from.z) * i / steps);
-      if ((x === fx && z === fz) || (x === hx && z === hz)) continue;
-      const block = bot.blockAt(new Vec3(x, y, z));
-      if (block !== null && block.boundingBox === "block" && !HOME_PASSAGE.test(block.name)) return true;
-    }
-    return false;
-  };
   const feetY = Math.floor(from.y);
-  return blockedAt(feetY) && blockedAt(feetY + 1);
+  const solid = (x: number, y: number, z: number): boolean => {
+    const block = bot.blockAt(new Vec3(x, y, z));
+    return block !== null && block.boundingBox === "block" && !HOME_PASSAGE.test(block.name);
+  };
+  // A wall fills both feet and head height. Walk open columns from the bot
+  // to the home column, one block around the pair at most: a straight ray
+  // clipped the corner of a block and walled off home from a cell diagonal
+  // to it, so every trip home failed beside it (2026-11-30).
+  const minX = Math.min(fx, hx) - 1, maxX = Math.max(fx, hx) + 1;
+  const minZ = Math.min(fz, hz) - 1, maxZ = Math.max(fz, hz) + 1;
+  const seen = new Set<string>([`${fx},${fz}`]);
+  const queue: [number, number][] = [[fx, fz]];
+  while (queue.length > 0) {
+    const [x, z] = queue.shift()!;
+    for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+      const nx = x + dx, nz = z + dz;
+      if (nx < minX || nx > maxX || nz < minZ || nz > maxZ || seen.has(`${nx},${nz}`)) continue;
+      if (nx === hx && nz === hz) return false;
+      seen.add(`${nx},${nz}`);
+      if (solid(nx, feetY, nz) && solid(nx, feetY + 1, nz)) continue;
+      queue.push([nx, nz]);
+    }
+  }
+  return true;
 }
 
 /**

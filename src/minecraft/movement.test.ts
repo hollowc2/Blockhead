@@ -1305,5 +1305,22 @@ test("furniture or a door between the bot and the home column is not a wall", ()
   assert.equal(walledOffFromHome(bot, home, { x: 0.5, y: 64, z: 2.5 }), false, "a chest blocks only the feet ray");
   assert.equal(walledOffFromHome(bot, home, { x: 2.5, y: 64, z: 0.5 }), false, "a closed door is the way in");
   blocks.set("0,65,1", "chest");
-  assert.equal(walledOffFromHome(bot, home, { x: 0.5, y: 64, z: 2.5 }), true, "two high is a wall");
+  assert.equal(walledOffFromHome(bot, home, { x: 0.5, y: 64, z: 2.5 }), false, "a lone pillar is walked around");
+  for (const x of [-1, 1]) for (const y of [64, 65]) blocks.set(`${x},${y},1`, "cobblestone");
+  assert.equal(walledOffFromHome(bot, home, { x: 0.5, y: 64, z: 2.5 }), true, "two high across the way is a wall");
+});
+
+test("a cell diagonal to home past a block's corner is not walled off (2026-11-30)", () => {
+  // Home at 24,67,-43 with granite at 23,67 and a chest at 23,68 to its west:
+  // the ray from 23.3,-43.5 clipped that column and every trip home failed.
+  const blocks = new Map<string, string>([["23,67,-43", "granite"], ["23,68,-43", "chest"], ["25,67,-43", "cobblestone"]]);
+  const bot = {
+    blockAt: (at: Vec3) => {
+      const name = blocks.get(`${at.x},${at.y},${at.z}`) ?? "air";
+      return { position: at, name, boundingBox: name === "air" ? "empty" : "block" };
+    },
+  } as any;
+  const home = { x: 24, y: 67, z: -43 };
+  assert.equal(walledOffFromHome(bot, home, { x: 23.31, y: 67, z: -43.48 }), false);
+  assert.equal(walledOffFromHome(bot, home, { x: 22.5, y: 67, z: -43.46 }), false);
 });
