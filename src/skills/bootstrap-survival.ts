@@ -50,7 +50,7 @@ import {
   withPathfinderDigging,
   type HomeLocation,
 } from "../minecraft/movement.js";
-import { chestOpenableAt } from "../minecraft/containers.js";
+import { chestOpenableAt, withdrawFromHomeChest } from "../minecraft/containers.js";
 import {
   collectBlocks,
   findBlockNear,
@@ -137,6 +137,8 @@ const LOOT_ITEM_NAMES: Record<string, true> = {
   leather: true,
   feather: true,
   egg: true,
+  // Spiders' string crafts white wool for the bed.
+  string: true,
 };
 /** Radius around the kill site that dropped items are swept for. */
 const LOOT_RADIUS = 24;
@@ -169,6 +171,12 @@ const CHEST_PLANK_COST = 8;
 const CHEST_REPAIR_LOGS = 3;
 /** Wool blocks the WOOL stage aims to carry; three make one bed (spec 7.1 items 8-10). */
 const WOOL_TARGET = 3;
+/** String one white wool takes (a 2x2 recipe, no table needed). */
+const STRING_PER_WOOL = 4;
+/** Daylight spiders one wool run hunts for string when sheep are gone. */
+const SPIDER_HUNT_LIMIT = 8;
+/** How far from the bot a daylight spider is worth walking to. */
+const SPIDER_SEARCH_RADIUS = 48;
 /** Scan radius when looking for an already-placed bed at home. */
 const BED_SCAN_RADIUS = 10;
 /** Placement attempts for the bed, each on a different cell near home. */
@@ -1245,6 +1253,13 @@ export class BootstrapRunner {
     let home = this.opts.state.home;
     if (home === null) return { ok: false, reason: "no home coordinate configured" };
 
+    // String from spiders makes white wool. The food hunt had eaten every
+    // sheep near home, so the bed waited from 2026-11-28 while two white
+    // wool and a few string were lost to deaths.
+    await this.woolFromString(target);
+    have = maxWoolColorCount(bot);
+    if (have >= target) return { ok: true, message: `Crafted ${have} white wool from string.` };
+
     const travel = await travelHomeAndWait(bot, home, {
       dimension: home.dimension,
       timeoutMs: TRAVEL_TIMEOUT_MS,
@@ -1322,8 +1337,68 @@ export class BootstrapRunner {
     }
 
     have = maxWoolColorCount(bot);
-    if (have < target) return { ok: false, reason: `only ${have}/${target} wool found nearby` };
+    if (have < target && bot.time.isDay) {
+      const spiders = await this.huntSpidersForString(target);
+      if (spiders > 0) this.announce(`No sheep around; hunted ${spiders} spider${spiders === 1 ? "" : "s"} for string.`);
+      await this.woolFromString(target);
+      have = maxWoolColorCount(bot);
+    }
+    if (have < target) {
+      const string = countItem(bot, "string");
+      return { ok: false, reason: `only ${have}/${target} wool found nearby${string > 0 ? ` (${string} string carried)` : ""}` };
+    }
     return { ok: true, message: `Hunted ${kills} sheep; ${have} wool ready.` };
+  }
+
+  /**
+   * Craft white wool from carried string (topped up from the home chests)
+   * until `target` white wool is carried or the string runs out. White is
+   * the only color string makes, so only white wool counts toward the bed.
+   */
+  private async woolFromString(target: number): Promise<number> {
+    const bot = this.opts.bot;
+    const missing = target - countItem(bot, "white_wool");
+    if (missing <= 0) return 0;
+    const short = missing * STRING_PER_WOOL - countItem(bot, "string");
+    const worldId = this.opts.state.worldId;
+    const stored = worldId === null ? 0
+      : this.opts.storage.list(worldId).reduce((sum, chest) => sum + (chest.lastContents?.string ?? 0), 0);
+    if (short > 0 && stored > 0) {
+      await withdrawFromHomeChest(bot, this.opts.state, this.opts.storage, "string", short, this.opts.logger, this.signal ?? undefined);
+    }
+    const times = Math.min(missing, Math.floor(countItem(bot, "string") / STRING_PER_WOOL));
+    if (times <= 0) return 0;
+    const crafted = await craftItem(bot, "white_wool", { times, signal: this.signal ?? undefined });
+    if (!crafted.ok) {
+      this.opts.logger.warn({ reason: crafted.reason, string: countItem(bot, "string") }, "wool: could not craft white wool from string");
+      return 0;
+    }
+    this.opts.logger.info({ crafted: times, whiteWool: countItem(bot, "white_wool") }, "wool: crafted white wool from string");
+    return times;
+  }
+
+  /**
+   * Hunt daylight spiders near the bot for string. By day a spider is
+   * neutral and alone on the surface, an easy kill with a sword; one
+   * guarded by other hostiles is skipped. Returns the kills made.
+   */
+  private async huntSpidersForString(target: number): Promise<number> {
+    const bot = this.opts.bot;
+    let kills = 0;
+    for (let tries = 0; tries < SPIDER_HUNT_LIMIT; tries++) {
+      const needed = (target - countItem(bot, "white_wool")) * STRING_PER_WOOL - countItem(bot, "string");
+      if (needed <= 0 || !bot.time.isDay || bot.health <= HUNT_MIN_HEALTH) break;
+      const spider = nearestLoneSpider(bot, SPIDER_SEARCH_RADIUS, this.failedMobIds);
+      if (spider === null) break;
+      const kill = await this.killMob(spider);
+      if (!kill.ok) {
+        this.failedMobIds.add(spider.id);
+        this.opts.logger.warn({ entityId: spider.id, target: spider.position, reason: kill.reason }, "wool: spider hunt target skipped");
+        continue;
+      }
+      kills += 1;
+    }
+    return kills;
   }
 
   /**
@@ -3004,6 +3079,27 @@ export function maxWoolColorCount(bot: Bot): number {
     counts.set(name, (counts.get(name) ?? 0) + item.count);
   }
   return Math.max(0, ...counts.values());
+}
+
+/**
+ * Nearest spider (not a cave spider) within `maxDistance` of the bot with no
+ * other hostile within `HUNT_HOSTILE_CLEARANCE` of it, or null.
+ */
+function nearestLoneSpider(bot: Bot, maxDistance: number, failedIds?: Set<number>): Entity | null {
+  const self = bot.entity;
+  if (self === null) return null;
+  const hostiles = Object.values(bot.entities).filter((entity) => isLiveMob(entity) && HOSTILE_MOB_NAMES.has(canonicalMobName(entity)));
+  let best: Entity | null = null;
+  let bestDistance = Infinity;
+  for (const entity of hostiles) {
+    if (canonicalMobName(entity) !== "spider" || failedIds?.has(entity.id)) continue;
+    const distance = self.position.distanceTo(entity.position);
+    if (distance > maxDistance || distance >= bestDistance) continue;
+    if (hostiles.some((other) => other.id !== entity.id && other.position.distanceTo(entity.position) <= HUNT_HOSTILE_CLEARANCE)) continue;
+    best = entity;
+    bestDistance = distance;
+  }
+  return best;
 }
 
 /** Nearest sheep within `maxDistance` of the bot, or null. */
