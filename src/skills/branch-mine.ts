@@ -144,12 +144,45 @@ const ENTRANCE_SOLID_DEPTH = 6;
 /** Feet heights searched around the start for the entrance's ground. */
 const ENTRANCE_SEARCH_DY = 10;
 
+/** Rings searched for a new entrance, nearest first. */
+const ENTRANCE_RINGS = [ENTRANCE_SHIFT, ENTRANCE_SHIFT * 2];
+/** A stair start this close to one that failed meets the same cave or base. */
+const FAILED_STAIR_RADIUS = 6;
+/** Failed stair starts remembered per bot. */
+const FAILED_STAIR_LIMIT = 32;
+
 /**
- * A spot about 16 blocks out with solid rock under it, to start a stair
- * where the last one met a cave: home sits on a cavern, and every stair from
- * it either stopped at once or bridged down into mobs (2026-10-28).
+ * Stair starts that came back blocked, per bot. Every iron run on
+ * 2026-12-01 started at home on the crafting table or over the cave, moved
+ * 16 blocks to an entrance that also failed, and the next run did the same:
+ * 46 failed equipment upgrades in a day, each through the same three starts.
  */
-export function pickMineEntrance(blockAt: (p: Vec3) => { name: string; boundingBox: string } | null, from: Vec3): Vec3 | null {
+const failedStairs = new WeakMap<object, Vec3[]>();
+
+export function noteFailedStair(bot: object, at: Vec3): void {
+  let starts = failedStairs.get(bot);
+  if (starts === undefined) { starts = []; failedStairs.set(bot, starts); }
+  if (starts.some((s) => s.equals(at))) return;
+  starts.push(at.clone());
+  if (starts.length > FAILED_STAIR_LIMIT) starts.shift();
+}
+
+/** True when a stair from `at` would start beside one that already failed. */
+export function nearFailedStair(bot: object, at: Vec3): boolean {
+  return (failedStairs.get(bot) ?? []).some((s) => Math.hypot(s.x - at.x, s.z - at.z) <= FAILED_STAIR_RADIUS);
+}
+
+/**
+ * A spot about 16 blocks out (32 when nothing nearer qualifies) with solid
+ * rock under it, to start a stair where the last one met a cave: home sits
+ * on a cavern, and every stair from it either stopped at once or bridged
+ * down into mobs (2026-10-28). `avoid` rejects starts known to fail.
+ */
+export function pickMineEntrance(
+  blockAt: (p: Vec3) => { name: string; boundingBox: string } | null,
+  from: Vec3,
+  avoid: (p: Vec3) => boolean = () => false,
+): Vec3 | null {
   const solid = (p: Vec3): boolean => {
     const block = blockAt(p);
     return block !== null && block.boundingBox === "block" && !/water|lava|_leaves$|_log$/.test(block.name);
@@ -158,16 +191,19 @@ export function pickMineEntrance(blockAt: (p: Vec3) => { name: string; boundingB
     const block = blockAt(p);
     return block !== null && block.boundingBox !== "block" && !/water|lava/.test(block.name);
   };
-  for (const [dx, dz] of [[1, 0], [0, 1], [-1, 0], [0, -1], [1, 1], [-1, 1], [-1, -1], [1, -1]] as const) {
-    const x = from.x + dx * ENTRANCE_SHIFT;
-    const z = from.z + dz * ENTRANCE_SHIFT;
-    for (let y = from.y + ENTRANCE_SEARCH_DY; y >= from.y - ENTRANCE_SEARCH_DY; y--) {
-      const feet = new Vec3(x, y, z);
-      if (!open(feet) || !open(feet.offset(0, 1, 0)) || !solid(feet.offset(0, -1, 0))) continue;
-      let rock = true;
-      for (let d = 2; d <= ENTRANCE_SOLID_DEPTH + 1 && rock; d++) rock = solid(feet.offset(0, -d, 0));
-      if (rock) return feet;
-      break;
+  for (const shift of ENTRANCE_RINGS) {
+    for (const [dx, dz] of [[1, 0], [0, 1], [-1, 0], [0, -1], [1, 1], [-1, 1], [-1, -1], [1, -1]] as const) {
+      const x = from.x + dx * shift;
+      const z = from.z + dz * shift;
+      if (avoid(new Vec3(x, from.y, z))) continue;
+      for (let y = from.y + ENTRANCE_SEARCH_DY; y >= from.y - ENTRANCE_SEARCH_DY; y--) {
+        const feet = new Vec3(x, y, z);
+        if (!open(feet) || !open(feet.offset(0, 1, 0)) || !solid(feet.offset(0, -1, 0))) continue;
+        let rock = true;
+        for (let d = 2; d <= ENTRANCE_SOLID_DEPTH + 1 && rock; d++) rock = solid(feet.offset(0, -d, 0));
+        if (rock) return feet;
+        break;
+      }
     }
   }
   return null;

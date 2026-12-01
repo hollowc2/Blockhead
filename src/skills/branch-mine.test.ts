@@ -4,7 +4,7 @@ import type { Bot } from "mineflayer";
 import type { Block } from "prismarine-block";
 import pino from "pino";
 import { Vec3 } from "vec3";
-import { branchMine, pickMineEntrance, stepCells, type BranchMineActions } from "./branch-mine.js";
+import { branchMine, nearFailedStair, noteFailedStair, pickMineEntrance, stepCells, type BranchMineActions } from "./branch-mine.js";
 
 /** A solid stone world with a few overrides; dug cells become air. */
 function world(overrides: Record<string, string> = {}) {
@@ -194,4 +194,17 @@ test("a new mine entrance is picked over solid rock, not over the cave", () => {
   assert.equal(entrance.y, 64);
   assert.ok(entrance.x <= 4 && entrance.z <= 4, `picked ${entrance}`);
   assert.equal(Math.abs(entrance.x) + Math.abs(entrance.z) >= 16, true);
+});
+
+test("a new entrance skips stair starts that already failed, reaching 32 blocks out (2026-12-01)", () => {
+  // Flat stone at y=64 everywhere: every 16-block candidate qualifies.
+  const blockAt = (p: Vec3) => ({ name: p.y < 64 ? "stone" : "air", boundingBox: p.y < 64 ? "block" : "empty" });
+  const bot = {};
+  const from = new Vec3(0, 64, 0);
+  assert.deepEqual(pickMineEntrance(blockAt, from, (p) => nearFailedStair(bot, p))?.toArray(), [16, 64, 0]);
+  // Every 16-block start failed: the next pick is on the 32-block ring.
+  for (const [dx, dz] of [[1, 0], [0, 1], [-1, 0], [0, -1], [1, 1], [-1, 1], [-1, -1], [1, -1]]) noteFailedStair(bot, new Vec3(dx! * 16, 64, dz! * 16));
+  assert.equal(nearFailedStair(bot, new Vec3(14, 70, 2)), true);
+  assert.equal(nearFailedStair(bot, new Vec3(8, 64, 0)), false);
+  assert.deepEqual(pickMineEntrance(blockAt, from, (p) => nearFailedStair(bot, p))?.toArray(), [32, 64, 0]);
 });

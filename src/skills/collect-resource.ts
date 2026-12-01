@@ -16,7 +16,7 @@ import { countStoredItems, deliverCarried, describeDeliveryFailure, withdrawFrom
 import { shedJunk } from "../minecraft/primitives.js";
 import { craftPickaxeInField } from "./field-craft.js";
 import { travelHomeAndWait, travelAndWait } from "../minecraft/movement.js";
-import { branchMine, BRANCH_MINE_DEPTH, pickMineEntrance } from "./branch-mine.js";
+import { branchMine, BRANCH_MINE_DEPTH, nearFailedStair, noteFailedStair, pickMineEntrance } from "./branch-mine.js";
 import { collectBlocks, findBlockNear, findBlocksNear, findBlocksNearPointRefined, findBlocksNearRefined, hasAirNeighbor, isRawLog, isHarvestableLog } from "../minecraft/world.js";
 import { normalizeDimension, regionContains } from "../minecraft/protection.js";
 import { checkLavaEntry, digsNearHome, isStraightDownTarget, lavaAvoidanceRadius } from "../policy/safety.js";
@@ -462,7 +462,23 @@ export class CollectResourceRunner {
     if (depth !== undefined && abort === null && countItem(bot, carriedName) < quantity) {
       this.announce(`No more exposed ${stem} nearby; branch mining for it.`);
       const deadline = Date.now() + BRANCH_MINE_BUDGET_MS;
+      // Walk to fresh solid rock away from every stair start that failed.
+      const relocate = async (why: string): Promise<boolean> => {
+        const here = bot.entity?.position.floored();
+        const entrance = here === undefined ? null : pickMineEntrance((p) => bot.blockAt(p), here, (p) => nearFailedStair(bot, p));
+        if (entrance === null) return false;
+        this.opts.logger.info({ from: here, entrance, why }, "branch mine: moving the stair to solid rock");
+        const moved = await travelAndWait(bot, entrance.offset(0.5, 0, 0.5), { range: 1, timeoutMs: 60_000, signal: this.signals?.signal });
+        return moved.status === "arrived" || moved.status === "already_there";
+      };
       for (let attempt = 0; attempt <= BRANCH_MINE_RELOCATIONS; attempt++) {
+        const start = bot.entity?.position.floored();
+        if (start !== undefined && nearFailedStair(bot, start)) {
+          const moved = await relocate("a stair from here already failed");
+          if (this.stopped()) return this.interrupted(data);
+          if (!moved) break;
+        }
+        const from = bot.entity?.position.floored();
         const branch = await branchMine({
           bot,
           logger: this.opts.logger,
@@ -479,13 +495,10 @@ export class CollectResourceRunner {
         if (this.stopped()) return this.interrupted(data);
         // A stair that met a cave near the surface starts over on solid rock nearby.
         if (branch.mined > 0 || !branch.reason.startsWith("stair blocked") || Date.now() > deadline) break;
-        const here = bot.entity?.position.floored();
-        const entrance = here === undefined ? null : pickMineEntrance((p) => bot.blockAt(p), here);
-        if (entrance === null) break;
-        this.opts.logger.info({ from: here, entrance, why: branch.reason }, "branch mine: moving the stair to solid rock");
-        const moved = await travelAndWait(bot, entrance.offset(0.5, 0, 0.5), { range: 1, timeoutMs: 60_000, signal: this.signals?.signal });
+        if (from !== undefined) noteFailedStair(bot, from);
+        const moved = await relocate(branch.reason);
         if (this.stopped()) return this.interrupted(data);
-        if (moved.status !== "arrived" && moved.status !== "already_there") break;
+        if (!moved) break;
       }
     }
 
