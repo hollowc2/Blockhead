@@ -193,6 +193,8 @@ const WOOL_EXPEDITION_SCAN = 96;
 const WOOL_EXPEDITION_START_BEFORE = 8000;
 /** Stop walking further out after this time of day. */
 const WOOL_EXPEDITION_WALK_BEFORE = 10500;
+/** Sheep one in-view hunt may kill; wool colors are mixed, so more than the target. */
+const WOOL_KILL_LIMIT = 8;
 const COMPASS_NAMES: Record<string, string> = { "1,0": "east", "0,1": "south", "-1,0": "west", "0,-1": "north" };
 /** Scan radius when looking for an already-placed bed at home. */
 const BED_SCAN_RADIUS = 10;
@@ -1279,6 +1281,14 @@ export class BootstrapRunner {
     have = maxWoolColorCount(bot);
     if (have >= target) return { ok: true, message: `Crafted ${have} white wool from string.` };
 
+    // A retry that finds sheep in view (the herd an expedition stopped
+    // beside, 400 blocks out) hunts them before walking home.
+    if (bot.time.isDay && nearestSheep(bot, WOOL_EXPEDITION_SCAN, this.failedMobIds) !== null) {
+      const kills = await this.huntSheepInView(target);
+      have = maxWoolColorCount(bot);
+      if (have >= target) return { ok: true, message: `Hunted ${kills} sheep in view; ${have} wool ready.` };
+    }
+
     const travel = await travelHomeAndWait(bot, home, {
       dimension: home.dimension,
       timeoutMs: TRAVEL_TIMEOUT_MS,
@@ -1450,21 +1460,35 @@ export class BootstrapRunner {
       const arrived = leg.status === "arrived" || leg.status === "already_there";
       if (arrived) reached = Math.round(Math.hypot(stop.x - home.x, stop.z - home.z));
       else this.opts.logger.warn({ stop, travel: leg }, "wool expedition: stop unreachable; scanning here and turning back");
-      for (let tries = 0; tries < target * 2 && maxWoolColorCount(bot) < target; tries++) {
-        const sheep = nearestSheep(bot, WOOL_EXPEDITION_SCAN, this.failedMobIds);
-        if (sheep === null) break;
-        const kill = await this.killMob(sheep);
-        if (!kill.ok) {
-          this.failedMobIds.add(sheep.id);
-          this.opts.logger.warn({ entityId: sheep.id, target: sheep.position, reason: kill.reason }, "wool expedition: sheep skipped");
-          continue;
-        }
-        kills += 1;
-      }
+      kills += await this.huntSheepInView(target);
       if (!arrived) break;
     }
     this.opts.logger.info({ heading, reached, kills, wool: maxWoolColorCount(bot) }, "wool expedition finished");
     if (kills > 0) this.announce(`Found sheep ${reached} blocks ${heading}; ${maxWoolColorCount(bot)}/${target} wool.`);
+    return kills;
+  }
+
+  /**
+   * Kill the sheep in view until `target` wool of one color is carried or
+   * none is left in reach. Colors are mixed (2026-12-01: four kills gave two
+   * white, one gray, one black), so the kill cap leaves room for that, and a
+   * sheep that cannot be reached is skipped without spending it.
+   */
+  private async huntSheepInView(target: number): Promise<number> {
+    const bot = this.opts.bot;
+    let kills = 0;
+    while (kills < WOOL_KILL_LIMIT && maxWoolColorCount(bot) < target && bot.health > HUNT_MIN_HEALTH) {
+      throwIfAborted(this.signal ?? undefined);
+      const sheep = nearestSheep(bot, WOOL_EXPEDITION_SCAN, this.failedMobIds);
+      if (sheep === null) break;
+      const kill = await this.killMob(sheep);
+      if (!kill.ok) {
+        this.failedMobIds.add(sheep.id);
+        this.opts.logger.warn({ entityId: sheep.id, target: sheep.position, reason: kill.reason }, "wool expedition: sheep skipped");
+        continue;
+      }
+      kills += 1;
+    }
     return kills;
   }
 
