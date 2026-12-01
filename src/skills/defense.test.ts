@@ -283,6 +283,15 @@ test("deathSiteDanger flags an archer covering the site or a hurt bot", () => {
   assert.match(deathSiteDanger(5, site, []) ?? "", /health 5/);
 });
 
+test("deathSiteDanger flags the kind of mob that killed the bot still at the site (2026-12-01)", () => {
+  const site = { x: 35, y: 10, z: -1 };
+  const zombie = { type: "hostile", name: "zombie", position: { x: 37, y: 9, z: 2 } };
+  assert.equal(deathSiteDanger(20, site, [zombie]), null, "an unknown killer leaves a lone zombie to the site scan");
+  assert.match(deathSiteDanger(20, site, [zombie], "zombie") ?? "", /zombie that killed the bot/);
+  assert.equal(deathSiteDanger(20, site, [zombie], "skeleton"), null);
+  assert.equal(deathSiteDanger(20, site, [{ ...zombie, position: { x: 35, y: 10, z: 30 } }], "zombie"), null, "a far zombie is not the killer");
+});
+
 test("deathSiteDanger flags a pack of melee mobs or a creeper at the site", () => {
   const site = { x: 0, y: 64, z: 0 };
   const zombie = (x: number) => ({ type: "hostile", name: "zombie", position: { x, y: 64, z: 0 } });

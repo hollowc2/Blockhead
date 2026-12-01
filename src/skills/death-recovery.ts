@@ -112,6 +112,8 @@ export interface DeathRecoveryParams {
   x: number;
   y: number;
   z: number;
+  /** The mob that killed the bot, when known. */
+  killer?: string;
 }
 
 export interface DeathRecoveryData {
@@ -227,7 +229,7 @@ export class DeathRecoveryRunner {
         timeoutMs: RECOVERY_TRAVEL_TIMEOUT_MS,
         shouldAbort: () => {
           if (!signals.checkpoint()) return true;
-          guarded = deathSiteDanger(bot.health, params, Object.values(bot.entities));
+          guarded = deathSiteDanger(bot.health, params, Object.values(bot.entities), params.killer);
           return guarded !== null;
         },
       });
@@ -247,7 +249,7 @@ export class DeathRecoveryRunner {
       }
       logger.warn({ reason: guarded, secondsLeft: Math.round((giveUpAt - Date.now()) / 1000) }, "death site is guarded; waiting for it to clear");
       const waited = await waitForClearSite(
-        () => deathSiteDanger(bot.health, params, Object.values(bot.entities)) ?? (this.hostileMobNear(bot, DANGER_PROXIMITY) ? "hostile mob at the drops" : null),
+        () => deathSiteDanger(bot.health, params, Object.values(bot.entities), params.killer) ?? (this.hostileMobNear(bot, DANGER_PROXIMITY) ? "hostile mob at the drops" : null),
         giveUpAt,
         () => signals.checkpoint(),
       );
@@ -621,6 +623,7 @@ export function deathSiteDanger(
   health: number,
   site: { x: number; y: number; z: number },
   entities: ReadonlyArray<{ type?: string | null; name?: string | null; position: { x: number; y: number; z: number } }>,
+  killer?: string | null,
 ): string | null {
   if (health < RECOVERY_MIN_HEALTH) return `health ${health} is below ${RECOVERY_MIN_HEALTH}`;
   let crowd = 0;
@@ -628,6 +631,10 @@ export function deathSiteDanger(
     if (!isMobEntity(entity) || !HOSTILE_MOB_NAMES.has(entity.name ?? "")) continue;
     const distance = Math.hypot(entity.position.x - site.x, entity.position.y - site.y, entity.position.z - site.z);
     if (distance > RANGED_GUARD_RADIUS) continue;
+    // The killer still at the site kills again: on 2026-12-01 a respawned,
+    // unarmed bot walked 60 blocks back down to the zombie that had just
+    // killed it in a cave and died there 48 seconds after the first death.
+    if (killer != null && entity.name === killer) return `the ${killer} that killed the bot is within ${Math.round(distance)} blocks of the site`;
     if (RANGED_MOB_NAMES.has(entity.name ?? "") || (entity.name === "creeper" && distance <= CREEPER_GUARD_RADIUS)) return `${entity.name} within ${Math.round(distance)} blocks of the site`;
     if (entity.name === "creeper") continue;
     crowd += 1;

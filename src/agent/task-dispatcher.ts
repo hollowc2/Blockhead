@@ -616,7 +616,10 @@ export class TaskDispatcher {
           return this.invalidParams("recover_death_items");
         }
         return this.opts.deathRecovery.run(
-          { deathId: params.deathId as number, dimension: params.dimension, x: params.x as number, y: params.y as number, z: params.z as number },
+          {
+            deathId: params.deathId as number, dimension: params.dimension, x: params.x as number, y: params.y as number, z: params.z as number,
+            ...(typeof params.killer === "string" ? { killer: params.killer } : {}),
+          },
           signals,
         );
       }

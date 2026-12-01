@@ -112,6 +112,8 @@ export class DeathRecoveryManager {
   private readonly policy: ItemPolicy;
   /** Death awaiting respawn, whose recovery is not yet queued. */
   private pendingDeathId: number | null = null;
+  /** What killed the pending death, so the recovery trip can tell its killer is still at the site. */
+  private pendingKiller: string | null = null;
   /** Death whose recovery task is currently queued or active. */
   private activeDeathId: number | null = null;
   /** Same-site deaths inside the rapid window, oldest first. */
@@ -202,6 +204,7 @@ export class DeathRecoveryManager {
     // enqueued on respawn for a skipped death.
     const verdict = corpseVerdict(death.inventory, this.policy);
     this.pendingDeathId = death.id;
+    this.pendingKiller = killer?.name ?? null;
     if (!verdict.worthRecovering) {
       this.pendingDeathId = null;
       this.opts.deaths.markSkipped(death.id, verdict.skipReason ?? "nothing_carried");
@@ -363,6 +366,7 @@ export class DeathRecoveryManager {
         x: death.x,
         y: death.y,
         z: death.z,
+        ...(this.pendingKiller === null ? {} : { killer: this.pendingKiller }),
       },
     });
     this.activeDeathId = death.id;
