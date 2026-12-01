@@ -310,7 +310,7 @@ export class BootstrapRunner {
   /** Failed block targets are retained across retries of the current stage. */
   private readonly failedTargets = new Set<string>();
   private readonly failedMobIds = new Set<number>();
-  /** Which compass direction the next wool expedition walks. */
+  /** Which compass direction the next wool expedition walks; it turns only after an empty one. */
   private woolExpeditionTurn = 0;
   /** Exact cells this deterministic controller has authorized for digging. */
   private readonly authorizedDigCells = new Set<string>();
@@ -1443,7 +1443,7 @@ export class BootstrapRunner {
     const bot = this.opts.bot;
     const home = this.opts.state.home;
     if (home === null || !(bot.time.timeOfDay < WOOL_EXPEDITION_START_BEFORE) || bot.health <= HUNT_MIN_HEALTH) return 0;
-    const dir = HUNT_OUTWARD_DIRS[this.woolExpeditionTurn++ % HUNT_OUTWARD_DIRS.length]!;
+    const dir = HUNT_OUTWARD_DIRS[this.woolExpeditionTurn % HUNT_OUTWARD_DIRS.length]!;
     const heading = COMPASS_NAMES[dir.join(",")] ?? dir.join(",");
     this.announce(`No sheep near home; walking up to ${WOOL_EXPEDITION_REACH} blocks ${heading} to find some.`);
     let kills = 0;
@@ -1463,6 +1463,10 @@ export class BootstrapRunner {
       kills += await this.huntSheepInView(target);
       if (!arrived) break;
     }
+    // A direction that found sheep is walked again: the 2026-12-01 herd
+    // 320 blocks east still had four sheep when other work called the bot
+    // home at 2/3 wool.
+    if (kills === 0) this.woolExpeditionTurn += 1;
     this.opts.logger.info({ heading, reached, kills, wool: maxWoolColorCount(bot) }, "wool expedition finished");
     if (kills > 0) this.announce(`Found sheep ${reached} blocks ${heading}; ${maxWoolColorCount(bot)}/${target} wool.`);
     return kills;
