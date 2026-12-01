@@ -89,6 +89,8 @@ export class StreamHealth {
    * @param s.encoder     { ok, reason }
    * @param s.exhausted   encoder restart budget exhausted
    * @param s.holdingMissing  holding card names that fell back
+   * @param s.youtube     public playback from youtube-watch.mjs: "live" | "offline" | "unknown" (or absent)
+   * @param s.youtubeReason   its reason code
    */
   observe(s) {
     const b = this.book;
@@ -99,6 +101,8 @@ export class StreamHealth {
     // The operator's maintenance latch is a choice, not an outage.
     b.update("not-live", s.state !== "LIVE" && s.state !== "MAINTENANCE", { state: String(s.state ?? "").toLowerCase() });
     b.update("holding-assets-missing", (s.holdingMissing?.length ?? 0) > 0, { missing: s.holdingMissing ?? [] });
+    // Only meaningful while we are sending: a stalled encoder is output-stalled's incident.
+    b.update("youtube-not-live", s.youtube === "live" ? false : s.youtube === "offline" && s.encoder?.ok ? true : null, { reason: s.youtubeReason });
     const live = s.state === "LIVE" && s.live;
     this.frames.observe(live, s.frame ?? null);
     const fs = this.frames.status();

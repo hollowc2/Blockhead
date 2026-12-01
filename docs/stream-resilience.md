@@ -87,8 +87,10 @@ Health questions and their evidence:
 - **Encoder:** ffmpeg's own `-progress` frame counter advancing (not bytes
   Node accepted), plus `stdin` backpressure. Writes are dropped, never queued,
   while ffmpeg isn't draining.
-- **YouTube playback:** not observable from Maia without new credentials; the
-  status always says `"playback": "unknown"`. Check it by watching.
+- **YouTube playback:** with `STREAM_YOUTUBE_CHANNEL` set (see
+  [YouTube check](#youtube-check)), `youtube-watch.mjs` polls the channel's
+  public `/live` page every 5 min and `"playback"` says `live`, `offline` or
+  `unknown`. It is advisory: it never changes the scene or restarts anything.
 
 ## The page the stream renders
 
@@ -283,6 +285,14 @@ $ctl reconnect-encoder      # restart ffmpeg only (brief interruption)
 journalctl --user -u cobblebob-stream -n 100 --no-pager
 ```
 
+**`youtube-not-live` / the channel's `/live` page shows no live broadcast.**
+If `youtube.reason` is `no-live-broadcast`, YouTube ended the broadcast and
+made no new one; restarting the encoder alone does nothing (2026-12-01). Open
+YouTube Studio → Create → Go live: the control room creates a new broadcast
+from the default key (it was already Public). Then stop the unit, wait 60 s,
+start it; it went live about 30 s later. If `youtube.reason` is
+`broadcast-not-playing`, skip Studio and go straight to the stop/wait/start.
+
 **YouTube shows "Preparing stream" but Studio says "Excellent".** Check
 `$ctl status`: if `encoder.health` is `ok` and `encoder.frame` advances, the
 problem is downstream. First reload the Studio preview / watch page in a fresh
@@ -321,9 +331,11 @@ does nothing. The stream doesn't depend on any of it.
 | `picture-frozen` | while LIVE, every frame sample for 15 min matches the first (≤ 0.2 % of thumbnail pixels moved more than 6 grey levels) | changed, or not live, for 2 min |
 | `picture-black` | while LIVE, for 3 min: the whole frame uniform (any colour), dark and flat, or the game area pure black | the same, 2 min |
 | `holding-assets-missing` | a holding card fell back to the embedded card | the assets load (next start) |
+| `youtube-not-live` | the public `/live` page says offline for 15 min while `encoder.health` is `ok` (an `unknown` answer or a stalled encoder changes nothing) | live for 1 min |
 
 YouTube ingest itself isn't observable from Maia (no credentials); ffmpeg
-progress is the closest local signal, and an uplink loss shows up as
+progress is the closest local signal, and `youtube-not-live` checks the far
+end from the public page, and an uplink loss shows up as
 `encoder-exhausted`, then `service-restarting` (the encoder budget runs out
 in about 3 min, the service exits 1 and systemd restarts it).
 
@@ -402,6 +414,37 @@ An event looks like:
 ```json
 {"time":"…","kind":"alert","condition":"not-live","id":"not-live-20261103T045046","summary":"The broadcast has not shown the live world for 10 minutes.","sinceSeconds":600,"detail":{"state":"holding"}}
 ```
+
+### YouTube check
+
+Added after 2026-11-28, when YouTube ended the 628 h broadcast and created no
+new one: the channel was dark for three days while every local signal was
+green. `youtube-watch.mjs` fetches `https://www.youtube.com/channel/<id>/live`
+(no credentials, about 1.2 MB, one at a time, 20 s timeout, body capped at
+4 MB), first 60 s after start, then every 5 min:
+
+| Page | `playback` | `reason` |
+|---|---|---|
+| canonical `watch?v=…`, `"isLive":true`, `playabilityStatus` `OK` | `live` | `live` |
+| canonical is the channel page | `offline` | `no-live-broadcast` |
+| canonical `watch?v=…` but not live and playable (stuck "Preparing stream", a replay) | `offline` | `broadcast-not-playing` |
+| fetch error, HTTP error, consent or bot-check page | `unknown` | `fetch-failed`, `timeout`, `http-<n>`, `unrecognized-page` |
+
+An `unknown` answer keeps the last real one; an answer older than 30 min
+counts as `unknown`. `status.json` → `youtube` has the answer, its age, the
+public video id and the last attempt's reason, so a check that keeps failing
+shows up as a growing `checkedAgoSeconds` with `playback: "unknown"`. The
+journal logs `youtube playback` only when the answer changes. It's off unless
+the unit sets the channel, and only for YouTube output:
+
+```ini
+# ~/.config/systemd/user/cobblebob-stream.service.d/youtube.conf
+[Service]
+Environment=STREAM_YOUTUBE_CHANNEL=UCgON_yo3QDAdrALt_b8gj5Q
+```
+
+The Telegram message for `youtube-not-live` carries the fix (below) instead
+of "Check: streamctl status".
 
 **Privacy.** Summaries are fixed strings. `detail` passes an allowlist:
 known keys only, holding finite numbers, booleans, lowercase reason codes
@@ -544,7 +587,7 @@ music and clips `music.mjs` and `clips.mjs`:
 ```sh
 scripts/deploy-maia                                     # bot: adds serverObservationAgeMs
 ssh maia 'cp -a ~/.local/share/cobblebob-stream ~/.local/share/cobblebob-stream.rollback-$(date +%F)'
-cd tools/stream && scp stream.mjs viewer-health.mjs broadcast-state.mjs bot-health.mjs encoder.mjs holding.mjs holding-fallback.mjs publisher.mjs redact.mjs renderer.mjs streamctl.mjs soak-sample.mjs alerts.mjs frame-watch.mjs stream-health.mjs music.mjs clips.mjs alert-telegram.mjs maia:.local/share/cobblebob-stream/
+cd tools/stream && scp stream.mjs viewer-health.mjs broadcast-state.mjs bot-health.mjs encoder.mjs holding.mjs holding-fallback.mjs publisher.mjs redact.mjs renderer.mjs streamctl.mjs soak-sample.mjs alerts.mjs frame-watch.mjs stream-health.mjs music.mjs clips.mjs alert-telegram.mjs youtube-watch.mjs maia:.local/share/cobblebob-stream/
 ssh maia 'mkdir -p ~/.local/share/cobblebob-stream/assets'
 scp assets/holding-{starting,reconnecting,break}.jpg maia:.local/share/cobblebob-stream/assets/
 scp cobblebob-stream.service maia:.config/systemd/user/

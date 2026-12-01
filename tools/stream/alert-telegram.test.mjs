@@ -28,3 +28,7 @@ test("send posts to sendMessage and reports Telegram's refusal without the token
   const refused = async () => ({ ok: false, status: 400, json: async () => ({ description: "Bad Request: chat not found" }) });
   await assert.rejects(send({ token: "123:secret", chat: "42" }, "hi", refused), error => /chat not found/.test(error.message) && !/secret/.test(error.message));
 });
+
+test("a YouTube alert says how to fix it", () => {
+  assert.match(formatAlert({ kind: "alert", condition: "youtube-not-live", sinceSeconds: 900 }), /YouTube shows no live broadcast \(for 15 min\)\nFix: Studio → Create → Go live/);
+});

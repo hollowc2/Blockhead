@@ -26,6 +26,7 @@ export const CONDITIONS = Object.freeze({
   "picture-frozen": { forMs: 0, clearMs: 120_000, summary: "The live picture has not changed for a long time." },
   "picture-black": { forMs: 0, clearMs: 120_000, summary: "The live picture is black or blank." },
   "holding-assets-missing": { forMs: 0, clearMs: 0, summary: "A holding card is missing; the plain fallback card is in use." },
+  "youtube-not-live": { forMs: 900_000, clearMs: 60_000, summary: "YouTube shows no live broadcast while the encoder is sending." },
 });
 
 const CODE = /^[a-z0-9][a-z0-9-]{0,47}$/;

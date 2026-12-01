@@ -174,3 +174,18 @@ test("createStreamHealth never throws into the stream", async () => {
     try { assert.doesNotThrow(() => live.observe({ ...healthy, exhausted: true })); } finally { chmodSync(dir, 0o700); }
   }
 });
+
+test("youtube-not-live: offline while sending for 15 min alerts; unknown and a stalled encoder change nothing", () => {
+  const m = machine(), h = m.start();
+  const yt = (youtube, extra = {}) => h.observe({ ...healthy, youtube, youtubeReason: youtube === "offline" ? "no-live-broadcast" : undefined, ...extra });
+  for (let i = 0; i < 14; i++) { yt("offline"); m.advance(MIN); }
+  yt("unknown"); m.advance(MIN);
+  yt(undefined, { encoder: { ok: false, reason: "no-progress" } });
+  assert.equal(m.alerts().filter(e => e.condition === "youtube-not-live").length, 0, "14 min, then no answer");
+  m.advance(MIN); yt("offline");
+  const [alert] = m.alerts().filter(e => e.condition === "youtube-not-live");
+  assert.equal(alert.kind, "alert");
+  assert.deepEqual(alert.detail, { reason: "no-live-broadcast" });
+  yt("live"); m.advance(MIN); yt("live");
+  assert.equal(m.alerts().filter(e => e.condition === "youtube-not-live").at(-1).kind, "recovered");
+});

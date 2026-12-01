@@ -30,6 +30,8 @@
 //   STREAM_CLIPS       "on" records rolling segments and cuts clips around event banners (default off)
 //   STREAM_CLIPS_DIR   saved clips (default <state dir>/clips)
 //   STREAM_CLIPS_MAX_COUNT / STREAM_CLIPS_MAX_MB  retention caps (default 30 clips / 600 MB)
+//   STREAM_YOUTUBE_CHANNEL  channel id (UC...): poll its public /live page to confirm YouTube
+//                      is actually showing the broadcast (default off; YouTube output only)
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync, appendFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
@@ -43,6 +45,7 @@ import { MusicLibrary } from "./music.mjs";
 import { FramePublisher } from "./publisher.mjs";
 import { Renderer } from "./renderer.mjs";
 import { createStreamHealth } from "./stream-health.mjs";
+import { YouTubeWatch } from "./youtube-watch.mjs";
 
 const env = process.env;
 const here = dirname(fileURLToPath(import.meta.url));
@@ -117,6 +120,11 @@ const renderer = new Renderer({
 renderer.start();
 
 // 4. Health and scene selection.
+let youtube = null;
+if (out.label === "youtube" && env.STREAM_YOUTUBE_CHANNEL) {
+  try { youtube = new YouTubeWatch({ channelId: env.STREAM_YOUTUBE_CHANNEL.trim(), now, log }); }
+  catch (error) { log("youtube check unavailable", { error: error?.message }); }
+}
 const bot = new BotHealthMonitor();
 let maintenance = existsSync(latchFile);
 let lastHealth = {};
@@ -154,7 +162,7 @@ function evaluate() {
   publisher.select(state.sourceKind, state.variant ? holding.frames[state.variant] : null);
 
   const encoderHealth = encoder.health(publisher.blockedFor());
-  alerts.observe({ state: state.state, live: publisher.kind === "live", frame: publisher.live?.frame ?? null, encoder: encoderHealth, exhausted: encoder.exhausted, holdingMissing: holding.missing });
+  alerts.observe({ state: state.state, live: publisher.kind === "live", frame: publisher.live?.frame ?? null, encoder: encoderHealth, exhausted: encoder.exhausted, holdingMissing: holding.missing, youtube: youtube?.playback(), youtubeReason: youtube?.known?.reason });
   if (encoder.exhausted) { log("encoder keeps failing; exiting for systemd to restart the service"); void shutdown(1); return; }
   if (!encoderHealth.ok && encoder.proc) { log("encoder unhealthy", { reason: encoderHealth.reason }); encoder.restart(encoderHealth.reason); }
 }
@@ -172,8 +180,9 @@ function writeStatus() {
     publisher: { ...publisher.stats, liveFrameAgeSeconds: publisher.liveFrameAt() === null ? null : Math.round((t - publisher.liveFrameAt()) / 1000) },
     renderer: { generation: renderer.generation, opens: renderer.relaunches, frames: renderer.frames, viewerState: typeof renderer.viewerState === "string" ? renderer.viewerState.slice(0, 24) : null },
     totals: { liveSeconds: Math.round(totals.liveMs / 1000), holdingSeconds: Math.round(totals.holdingMs / 1000), outages: totals.outages, lastOutageSeconds: totals.lastOutageMs === null ? null : Math.round(totals.lastOutageMs / 1000) },
-    // Only a human (or a separate authorized checker) can verify YouTube playback.
-    playback: "unknown",
+    // From the public /live page when STREAM_YOUTUBE_CHANNEL is set; otherwise only a human can tell.
+    playback: youtube?.playback() ?? "unknown",
+    youtube: youtube?.status() ?? { enabled: false },
     memory: { rssMB: Math.round(process.memoryUsage().rss / 1048576) },
     alerts: alerts.status(),
     music: music.status(),
@@ -189,6 +198,7 @@ const timers = [
   setInterval(() => void bot.poll(healthUrl, now), 2000),
   setInterval(writeStatus, 2000),
   setInterval(() => void music.refresh(), 600_000),  // new tracks join at the next encoder start
+  ...(youtube ? [setTimeout(() => void youtube.check(), youtube.o.firstDelayMs), setInterval(() => void youtube.check(), youtube.o.intervalMs)] : []),
   setInterval(() => log("stats", { state: state.state, ...publisher.stats, encoderFrame: encoder.progress?.frame ?? null, encoderFps: encoder.progress?.fps ?? null, interruptions: encoder.interruptions, rendererGeneration: renderer.generation }), 60_000),
 ];
 void bot.poll(healthUrl, now);

@@ -20,6 +20,11 @@ const LABELS = {
   "picture-frozen": "Live picture frozen",
   "picture-black": "Live picture black",
   "holding-assets-missing": "Holding card missing",
+  "youtube-not-live": "YouTube shows no live broadcast",
+};
+
+const HINTS = {
+  "youtube-not-live": "Fix: Studio → Create → Go live, then stop the stream unit 60 s and start it",
 };
 
 export function parseConfig(text) {
@@ -42,7 +47,7 @@ export function formatAlert(event) {
   if (event?.kind === "test") return "🔔 CobbleBob stream alerts are connected.";
   const since = Number.isFinite(event?.sinceSeconds) && event.sinceSeconds >= 60 ? ` (for ${Math.round(event.sinceSeconds / 60)} min)` : "";
   // Only fixed labels and a number leave Maia; event text (summary, detail) is never forwarded.
-  return `⚠️ CobbleBob stream: ${label}${since}\nCheck: streamctl status`;
+  return `⚠️ CobbleBob stream: ${label}${since}\n${HINTS[condition] ?? "Check: streamctl status"}`;
 }
 
 export async function send({ token, chat }, text, fetchImpl = fetch, timeoutMs = 8000) {
