@@ -186,10 +186,13 @@ const WOOL_EXPEDITION_STEP = 64;
 const WOOL_EXPEDITION_REACH = 320;
 /** Scan radius at each stop; the server tracks animals within its 128-block view. */
 const WOOL_EXPEDITION_SCAN = 96;
-/** Set out only before this time of day (ticks), so the trip has daylight; dusk is 12000. */
-const WOOL_EXPEDITION_START_BEFORE = 6000;
+/** Set out only before this time of day (ticks), so the trip has daylight; dusk is 12000.
+ * The shelter holds the bot until 1500-4000 and the iron upgrade goes first,
+ * so a narrower window was rarely reached. Night caught out there is dug
+ * into where the bot stands, and the wool carried home the next day. */
+const WOOL_EXPEDITION_START_BEFORE = 8000;
 /** Stop walking further out after this time of day. */
-const WOOL_EXPEDITION_WALK_BEFORE = 10000;
+const WOOL_EXPEDITION_WALK_BEFORE = 10500;
 const COMPASS_NAMES: Record<string, string> = { "1,0": "east", "0,1": "south", "-1,0": "west", "0,-1": "north" };
 /** Scan radius when looking for an already-placed bed at home. */
 const BED_SCAN_RADIUS = 10;
