@@ -927,7 +927,7 @@ const developLand = new DevelopLandRunner({ bot, state, logger, reservedCells: (
   // to `task.activated`, so the preemption cascade starts the next task the
   // moment the previous one settles.
   const terrainProjects = new TerrainProjectRunner(bot, { logger });
-  const workSafety = new WorkSafetyCoordinator({ bot, bus, scheduler, logger });
+  const workSafety = new WorkSafetyCoordinator({ bot, bus, scheduler, logger, ready: () => connectionState.state === "READY" });
   workSafety.attach();
   const dispatcher = new TaskDispatcher({ bus, scheduler, state, bot, config, maintenance, storage, collect, food, torches, lightHome, developLand, deathRecovery, organizeStorage, buildBase, ensureItem, defense, utility, nightShelter: nightShelterRunner, bootstrap, delivery, buildProjects: buildProjectManager, terrainProjects, destructiveAuthorizations, watchdog, logger });
 

@@ -104,3 +104,20 @@ test("an ACTIVE crash checkpoint is parked when the session guard binds before d
     } finally { safety.detach(); }
   } finally { h.close(); }
 });
+test("a scan between login and spawn claims no work (2026-12-01)", () => {
+  const db = new AppDatabase(":memory:"); db.runMigrations(MIGRATIONS);
+  const bus = new EventBus();
+  const scheduler = new Scheduler({ bus, tasks: new TasksRepository(db) });
+  // mineflayer has created bot.entity at login; the world has not loaded.
+  const bot = { health: 20, entity: { position: new Vec3(0, 0, 0) }, entities: {} } as unknown as Bot;
+  let ready = false;
+  const safety = new WorkSafetyCoordinator({ bot, scheduler, bus, logger: pino({ level: "silent" }), ready: () => ready });
+  try {
+    scheduler.enqueue({ type: "night_shelter", source: "maintenance", priority: TaskPriority.EMERGENCY, objective: "shelter", parameters: {} });
+    safety.scan();
+    assert.equal(scheduler.active, null);
+    ready = true;
+    safety.scan();
+    assert.equal((scheduler.active as { type: string } | null)?.type, "night_shelter");
+  } finally { db.close(); }
+});

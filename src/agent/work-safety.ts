@@ -20,7 +20,13 @@ export class WorkSafetyCoordinator {
   private timer: NodeJS.Timeout | null = null;
   private readonly unsubscribe: Array<() => void> = [];
   private shelterRetryAt = 0;
-  constructor(private readonly opts: { bot: Bot; scheduler: Scheduler; bus: EventBus; logger: Logger }) {}
+  /**
+   * `ready` reports a spawned bot with its world loaded. mineflayer sets
+   * `bot.entity` at login, before spawn: on 2026-12-01 the one-second scan
+   * claimed a rehydrated night shelter between login and spawn, and it
+   * failed "no safe ground" scanning chunks that had not arrived.
+   */
+  constructor(private readonly opts: { bot: Bot; scheduler: Scheduler; bus: EventBus; logger: Logger; ready?: () => boolean }) {}
   attach(): void {
     if (this.timer !== null) return;
     this.opts.scheduler.setActivationGuard(task => taskSafeToRun(this.opts.bot, task));
@@ -32,7 +38,7 @@ export class WorkSafetyCoordinator {
   }
   scan(): void {
     const { bot, scheduler, logger } = this.opts;
-    if (bot.entity === null || bot.health <= 0 || scheduler.isHalted || isCreativeMode(bot)) return;
+    if (bot.entity == null || bot.health <= 0 || scheduler.isHalted || this.opts.ready?.() === false || isCreativeMode(bot)) return;
     const active = scheduler.active;
     if (active !== null && !taskSafeToRun(bot, active) && !scheduler.interruptPending) {
       logger.warn({ taskId: active.id, health: bot.health }, "unsafe autonomous work paused; preserving checkpoint");
