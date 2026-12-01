@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { BootstrapRunner, groundLevelAt, homeAnchorNear, homeSnapAllowed, isNearAnySite, isNearSurfaceElevation, isUsableStoneRelocation, logsForSticks, maxWoolColorCount, stoneExplorationSites } from "./bootstrap-survival.js";
+import { BootstrapRunner, groundLevelAt, homeAnchorNear, homeSnapAllowed, isNearAnySite, isNearSurfaceElevation, isUsableStoneRelocation, logsForSticks, maxWoolColorCount, stoneExplorationSites, woolExpeditionStops } from "./bootstrap-survival.js";
 import { BootstrapStage, nextBootstrapStage } from "../agent/bootstrap.js";
 import { Vec3 } from "vec3";
 
@@ -25,6 +25,14 @@ test("bed bootstrap requires three wool of one color", () => {
     ])),
     3,
   );
+});
+
+test("a wool expedition walks out from home to sheep hundreds of blocks away (2026-12-01)", () => {
+  // Home 24,-43; the nearest herd stood near 0,250, 290 blocks south.
+  const stops = woolExpeditionStops({ x: 24, z: -43 }, [0, 1]);
+  assert.deepEqual(stops.map((s) => s.z), [21, 85, 149, 213, 277]);
+  assert.ok(stops.every((s) => s.x === 24));
+  assert.ok(stops.some((s) => Math.hypot(s.x - 0, s.z - 250) <= 96), "a stop scans the herd");
 });
 
 test("core survival stages precede optional wool and bed stages", () => {

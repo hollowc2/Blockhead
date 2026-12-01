@@ -177,6 +177,20 @@ const STRING_PER_WOOL = 4;
 const SPIDER_HUNT_LIMIT = 8;
 /** How far from the bot a daylight spider is worth walking to. */
 const SPIDER_SEARCH_RADIUS = 48;
+/** Sheep do not respawn, so once the food hunt has eaten the herds near
+ * home the next wool is hundreds of blocks out (2026-12-01: the nearest of
+ * 39 sheep stood 267 blocks from home, and spiders near home were one a
+ * day). A wool expedition walks one direction from home in these steps,
+ * scanning at each stop, and turns to the next direction on the next try. */
+const WOOL_EXPEDITION_STEP = 64;
+const WOOL_EXPEDITION_REACH = 320;
+/** Scan radius at each stop; the server tracks animals within its 128-block view. */
+const WOOL_EXPEDITION_SCAN = 96;
+/** Set out only before this time of day (ticks), so the trip has daylight; dusk is 12000. */
+const WOOL_EXPEDITION_START_BEFORE = 6000;
+/** Stop walking further out after this time of day. */
+const WOOL_EXPEDITION_WALK_BEFORE = 10000;
+const COMPASS_NAMES: Record<string, string> = { "1,0": "east", "0,1": "south", "-1,0": "west", "0,-1": "north" };
 /** Scan radius when looking for an already-placed bed at home. */
 const BED_SCAN_RADIUS = 10;
 /** Placement attempts for the bed, each on a different cell near home. */
@@ -291,6 +305,8 @@ export class BootstrapRunner {
   /** Failed block targets are retained across retries of the current stage. */
   private readonly failedTargets = new Set<string>();
   private readonly failedMobIds = new Set<number>();
+  /** Which compass direction the next wool expedition walks. */
+  private woolExpeditionTurn = 0;
   /** Exact cells this deterministic controller has authorized for digging. */
   private readonly authorizedDigCells = new Set<string>();
   /** Set by yieldNow(): the aborted stage is not a failure. */
@@ -1343,6 +1359,10 @@ export class BootstrapRunner {
       await this.woolFromString(target);
       have = maxWoolColorCount(bot);
     }
+    if (have < target && kills === 0) {
+      kills += await this.woolExpedition(target);
+      have = maxWoolColorCount(bot);
+    }
     if (have < target) {
       const string = countItem(bot, "string");
       return { ok: false, reason: `only ${have}/${target} wool found nearby${string > 0 ? ` (${string} string carried)` : ""}` };
@@ -1398,6 +1418,50 @@ export class BootstrapRunner {
       }
       kills += 1;
     }
+    return kills;
+  }
+
+  /**
+   * Walk one compass direction from home looking for sheep, killing those
+   * seen, until `target` wool of one color is carried, the stops run out,
+   * daylight runs low, or health does. Returns the sheep killed.
+   */
+  private async woolExpedition(target: number): Promise<number> {
+    const bot = this.opts.bot;
+    const home = this.opts.state.home;
+    if (home === null || !(bot.time.timeOfDay < WOOL_EXPEDITION_START_BEFORE) || bot.health <= HUNT_MIN_HEALTH) return 0;
+    const dir = HUNT_OUTWARD_DIRS[this.woolExpeditionTurn++ % HUNT_OUTWARD_DIRS.length]!;
+    const heading = COMPASS_NAMES[dir.join(",")] ?? dir.join(",");
+    this.announce(`No sheep near home; walking up to ${WOOL_EXPEDITION_REACH} blocks ${heading} to find some.`);
+    let kills = 0;
+    let reached = 0;
+    for (const stop of woolExpeditionStops(home, dir)) {
+      throwIfAborted(this.signal ?? undefined);
+      if (maxWoolColorCount(bot) >= target) break;
+      if (bot.time.timeOfDay >= WOOL_EXPEDITION_WALK_BEFORE || bot.health <= HUNT_MIN_HEALTH || bot.entity === null) break;
+      const y = groundLevelAt(bot, stop.x, stop.z) ?? Math.floor(bot.entity.position.y);
+      const leg = await travelAndWait(bot, { x: stop.x, y, z: stop.z }, {
+        dimension: home.dimension,
+        timeoutMs: HUNT_OUTWARD_LEG_TIMEOUT_MS,
+      });
+      const arrived = leg.status === "arrived" || leg.status === "already_there";
+      if (arrived) reached = Math.round(Math.hypot(stop.x - home.x, stop.z - home.z));
+      else this.opts.logger.warn({ stop, travel: leg }, "wool expedition: stop unreachable; scanning here and turning back");
+      for (let tries = 0; tries < target * 2 && maxWoolColorCount(bot) < target; tries++) {
+        const sheep = nearestSheep(bot, WOOL_EXPEDITION_SCAN, this.failedMobIds);
+        if (sheep === null) break;
+        const kill = await this.killMob(sheep);
+        if (!kill.ok) {
+          this.failedMobIds.add(sheep.id);
+          this.opts.logger.warn({ entityId: sheep.id, target: sheep.position, reason: kill.reason }, "wool expedition: sheep skipped");
+          continue;
+        }
+        kills += 1;
+      }
+      if (!arrived) break;
+    }
+    this.opts.logger.info({ heading, reached, kills, wool: maxWoolColorCount(bot) }, "wool expedition finished");
+    if (kills > 0) this.announce(`Found sheep ${reached} blocks ${heading}; ${maxWoolColorCount(bot)}/${target} wool.`);
     return kills;
   }
 
@@ -3100,6 +3164,15 @@ function nearestLoneSpider(bot: Bot, maxDistance: number, failedIds?: Set<number
     bestDistance = distance;
   }
   return best;
+}
+
+/** A wool expedition's stops: every step from home toward `dir`, out to the reach. */
+export function woolExpeditionStops(home: { x: number; z: number }, dir: readonly [number, number]): { x: number; z: number }[] {
+  const stops: { x: number; z: number }[] = [];
+  for (let distance = WOOL_EXPEDITION_STEP; distance <= WOOL_EXPEDITION_REACH; distance += WOOL_EXPEDITION_STEP) {
+    stops.push({ x: Math.round(home.x + dir[0] * distance), z: Math.round(home.z + dir[1] * distance) });
+  }
+  return stops;
 }
 
 /** Nearest sheep within `maxDistance` of the bot, or null. */
