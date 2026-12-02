@@ -106,3 +106,46 @@ test("an offline viewer is told apart by whether the page shows its offline scen
     assert.equal(r.pageOffline, false);
   } finally { await r.stop(); }
 });
+
+test("a fallback to software GL relaunches the browser, at most once per 30 min", async () => {
+  const fake = fakeChromium({ probe: () => ({ state: "connected", raf: 1, gl: true }) });
+  let parts = "(gl=egl-angle,angle=vulkan)";
+  const infos = [];
+  const browser = await fake.chromium.launch({});
+  fake.calls.launch.length = 0;
+  browser.newBrowserCDPSession = async () => ({ send: async method => { infos.push(method); return { gpu: { auxAttributes: { glImplementationParts: parts } } }; } });
+  const clock = { t: 0 };
+  const logs = [];
+  const r = new Renderer({ chromium: fake.chromium, pageUrl: "http://x/broadcast", width: 1280, height: 720, log: (msg, e) => logs.push({ msg, ...e }), now: () => clock.t, onFrame: () => {}, onGeneration: () => {} });
+  await r.launch();
+  try {
+    await r.check();
+    assert.equal(r.gl, "hardware");
+    parts = "(gl=egl-angle,angle=swiftshader)";
+    clock.t = 30_000; await r.check();
+    assert.equal(r.gl, "hardware", "asked at most once a minute");
+    clock.t = 60_000; await r.check();
+    assert.equal(r.open, false, "software → relaunch");
+    assert.ok(logs.some(l => l.msg === "renderer recovery scheduled" && l.reason === "software-gl"));
+    clearTimeout(r.timer); r.timer = null;
+    await r.launch();
+    clock.t = 120_000; await r.check();
+    assert.equal(r.gl, "software");
+    assert.equal(r.open, true, "still software within 30 min: keep the picture rather than loop");
+    clock.t = 60_000 + 30 * 60_000; await r.check();
+    assert.equal(r.open, false, "30 min later it tries the GPU again");
+    assert.equal(infos.every(m => m === "SystemInfo.getInfo"), true);
+  } finally { clearTimeout(r.timer); await r.stop(); }
+});
+
+test("a browser without GPU info leaves gl unknown and the renderer healthy", async () => {
+  const fake = fakeChromium({ probe: () => ({ state: "connected", raf: 1, gl: true }) });
+  const clock = { t: 0 };
+  const { r } = renderer(fake.chromium, clock);
+  await r.launch();
+  try {
+    await r.check();
+    assert.equal(r.gl, null);
+    assert.equal(r.open, true);
+  } finally { await r.stop(); }
+});

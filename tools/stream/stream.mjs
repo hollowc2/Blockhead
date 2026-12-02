@@ -178,7 +178,7 @@ function writeStatus() {
     autonomy: bot.autonomy,
     encoder: { health: encoderHealth.ok ? "ok" : encoderHealth.reason, generation: encoder.generation, frame: encoder.progress?.frame ?? null, fps: encoder.progress?.fps ?? null, speed: encoder.progress?.speed ?? null, progressAgeSeconds: encoder.progress ? Math.round((t - encoder.progress.at) / 1000) : null, interruptions: encoder.interruptions, blockedMs: Math.round(publisher.blockedFor()) },
     publisher: { ...publisher.stats, liveFrameAgeSeconds: publisher.liveFrameAt() === null ? null : Math.round((t - publisher.liveFrameAt()) / 1000) },
-    renderer: { generation: renderer.generation, opens: renderer.relaunches, frames: renderer.frames, viewerState: typeof renderer.viewerState === "string" ? renderer.viewerState.slice(0, 24) : null },
+    renderer: { generation: renderer.generation, opens: renderer.relaunches, frames: renderer.frames, gl: renderer.gl, viewerState: typeof renderer.viewerState === "string" ? renderer.viewerState.slice(0, 24) : null },
     totals: { liveSeconds: Math.round(totals.liveMs / 1000), holdingSeconds: Math.round(totals.holdingMs / 1000), outages: totals.outages, lastOutageSeconds: totals.lastOutageMs === null ? null : Math.round(totals.lastOutageMs / 1000) },
     // From the public /live page when STREAM_YOUTUBE_CHANNEL is set; otherwise only a human can tell.
     playback: youtube?.playback() ?? "unknown",

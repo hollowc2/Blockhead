@@ -16,6 +16,8 @@ export const RENDERER_DEFAULTS = Object.freeze({
   backoffMs: 5_000,
   maxBackoffMs: 300_000,
   stableMs: 300_000,
+  gpuCheckMs: 60_000,               // how often to ask Chromium which GL it renders with
+  softwareRelaunchMs: 30 * 60_000,  // at most one relaunch per this long to get off SwiftShader
 });
 
 const withTimeout = (promise, ms, label) => {
@@ -38,6 +40,9 @@ export class Renderer {
     this.viewerHealth = new BroadcastViewerHealth();
     this.renderer = null;
     this.relaunches = 0;
+    // "hardware" | "software" | null. After GPU-process crashes (e.g. VRAM full) Chromium quietly
+    // falls back to SwiftShader, which drew the page on ~10 CPU cores until the next relaunch.
+    this.gl = null; this.gpuCheckedAt = null; this.softwareRelaunchAt = null; this.browserCdp = null;
   }
 
   start() { this.launch(); }
@@ -79,7 +84,8 @@ export class Renderer {
     this.failures++;
     this.log("renderer recovery scheduled", { reason, delayMs: delay, generation: this.generation });
     const old = { browser: this.browser };
-    this.browser = this.context = this.page = this.cdp = null;
+    this.browser = this.context = this.page = this.cdp = this.browserCdp = null;
+    this.gl = null; this.gpuCheckedAt = null;
     void this.teardown(old.browser);
     this.timer = setTimeout(() => { this.timer = null; this.launch(); }, delay);
   }
@@ -182,6 +188,7 @@ export class Renderer {
         this.recoverInPlace(stalled ? "viewer-stalled" : "scheduled-refresh");
         return;
       }
+      if (await this.checkGpu(generation, now)) return;
       // A still scene yields no screencast frames; a screenshot proves the page still paints.
       if (this.lastFrameAt === null || now - this.lastFrameAt > this.o.staleMs) {
         const shot = await page.screenshot({ type: "jpeg", quality: 85, timeout: 10_000 });
@@ -195,6 +202,25 @@ export class Renderer {
         return;
       }
     } finally { if (generation === this.generation) this.busy = false; }
+  }
+
+  /** Once a minute: which GL is Chromium using? Relaunches (rate-limited) when it fell back to software. Never throws. */
+  async checkGpu(generation, now) {
+    if (this.gpuCheckedAt !== null && now - this.gpuCheckedAt < this.o.gpuCheckMs) return false;
+    this.gpuCheckedAt = now;
+    try {
+      this.browserCdp ??= await this.browser.newBrowserCDPSession();
+      const { gpu } = await withTimeout(this.browserCdp.send("SystemInfo.getInfo"), this.o.probeTimeoutMs, "gpu info");
+      if (generation !== this.generation) return false;
+      const parts = `${gpu?.auxAttributes?.glImplementationParts ?? ""} ${gpu?.auxAttributes?.glRenderer ?? ""}`;
+      const gl = /swiftshader/i.test(parts) ? "software" : /angle=|ANGLE/.test(parts) ? "hardware" : null;
+      if (gl !== this.gl) { this.log("renderer gl", { gl, generation }); this.gl = gl; }
+    } catch { return false; }
+    if (this.gl !== "software" || (this.softwareRelaunchAt !== null && now - this.softwareRelaunchAt < this.o.softwareRelaunchMs)) return false;
+    this.softwareRelaunchAt = now;
+    this.busy = false;
+    this.recover("software-gl");
+    return true;
   }
 
   /** Reload the page inside the same browser (cheaper than a relaunch); falls back to one. */

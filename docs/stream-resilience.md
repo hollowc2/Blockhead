@@ -35,6 +35,7 @@ the stream only chooses what to show while it happens.
 | Viewer socket loss, capacity refusal, "offline", stalled UI retries | holding card + page reload after 2 min stall | same |
 | Browser launch failure, page/context crash, browser exit, stuck navigation, WebGL failure | holding card; Chromium relaunched with 5 s→5 min backoff; **encoder untouched** | same |
 | Frozen 3D frame behind a still-animating shell | rAF counter inside the 3D iframe | same |
+| GPU process crashes (e.g. VRAM full: llama-server holds ~6.3 of 8 GB) and Chromium falls back to SwiftShader, drawing on ~10 CPU cores | once a minute the renderer reads `SystemInfo.getInfo`; on `angle=swiftshader` it relaunches Chromium onto the GPU, at most once per 30 min (else it keeps the software picture). `status.json` → `renderer.gl` | holding card for the relaunch |
 | Missing/corrupt holding asset | embedded last-resort card (`holding-fallback.mjs`) | plain "CobbleBob · Back soon." |
 | ffmpeg crash, no progress, input blocked | ffmpeg restarted alone, 2 s→60 s backoff, 6 per 10 min, then the service restarts | **a short interruption** (recorded) |
 | Node process crash / OOM | systemd restart after 15 s; holding card from the first frame | an interruption |
