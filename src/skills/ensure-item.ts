@@ -20,6 +20,7 @@ import { travelHomeAndWait } from "../minecraft/movement.js";
 import { isEquipmentName } from "../policy/item-policy.js";
 import { ChatThrottle, gameChatBudgetAllows, resourceLabel, type SkillResult } from "./skill-library.js";
 import { stationSlotSpot } from "./base.js";
+import { findFarmCraftingTable } from "./farm.js";
 import type { CollectResourceRunner } from "./collect-resource.js";
 import { carriedItemName } from "./collect-resource.js";
 import type { GatherFoodRunner } from "./gather-food.js";
@@ -987,6 +988,11 @@ export class EnsureItemRunner {
     // unloaded terrain finds no table, as it found no chest (ed1fe0c).
     await waitForChunks(bot);
     existing = findBlockNear(bot, "crafting_table", TABLE_SCAN_RADIUS);
+    if (existing !== null) return existing;
+    // The new table goes beside home, so look there too: from a cave under
+    // the base or a pocket beside it the scan above missed the home tables,
+    // and the bot crafted 316 tables in one world, 44 of them around home.
+    existing = findFarmCraftingTable(bot, home);
     if (existing !== null) return existing;
 
     if (!hasItem(bot, "crafting_table")) {

@@ -525,3 +525,22 @@ test("a tool prerequisite failure also ends the equipment pass", async () => {
   assert.equal(calls.includes("iron_axe"), false);
   assert.deepEqual(result.data?.upgraded, ["shield", "iron_chestplate", "iron_helmet", "iron_boots"]);
 });
+
+test("from a cave under the base, the home crafting table is used instead of crafting another", async () => {
+  // 316 tables crafted in one world: the scan around the bot, 20 blocks
+  // under home, missed the home table, and a new one went beside home.
+  const { EnsureItemRunner } = await import("./ensure-item.js");
+  const { Vec3 } = await import("vec3");
+  const table = new Vec3(23, 66, -42);
+  const bot = {
+    entity: { position: new Vec3(24.5, 46, -42.5) },
+    inventory: { items: () => [] },
+    findBlocks: ({ point, maxDistance }: { point: InstanceType<typeof Vec3>; maxDistance: number }) =>
+      point.distanceTo(table) <= maxDistance ? [table] : [],
+    blockAt: (at: InstanceType<typeof Vec3>) => ({ name: at.equals(table) ? "crafting_table" : "air", position: at }),
+  };
+  const runner = new EnsureItemRunner({ bot, config: {}, state: { home: { x: 24, y: 66, z: -43, dimension: "overworld" } } } as never);
+  const found = await (runner as any).ensureTable();
+  assert.equal(found?.name, "crafting_table");
+  assert.ok(found.position.equals(table));
+});
