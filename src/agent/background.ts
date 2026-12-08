@@ -109,6 +109,7 @@ export interface BackgroundManagerOptions {
   buildProjects?: WorldProjectManager;
   /** Home lighting: dark spots around home are torched before ordinary restores. */
   lightHome?: { darkSpots(): unknown[] };
+  tidyHome?: { spareTables(): unknown[] };
   /** Idle-time land development: clear fields and plant them. */
   developLand?: { workDiagnostics?(): DevelopmentDiagnostics; hasWork(): boolean; nextWork?(accepts?: (work: { plot: string; kind: string }) => boolean): { plot: string; kind: string } | null };
   logger: Logger;
@@ -554,6 +555,24 @@ export class BackgroundManager {
           objective: `Light up home: ${dark} dark spots.`,
           parameters: {},
           workKey: "light-home",
+        });
+        scheduler.claim();
+        return;
+      }
+    }
+    // Spare crafting tables wall off cells around home (a pocket held the
+    // bot for 7 hours on 2026-12-08); pick them up by day.
+    if (this.opts.tidyHome !== undefined && !this.kindBlocked("tidy") && this.opts.state.timePhase !== "night") {
+      const spare = await this.worldProbe(async () => this.opts.tidyHome!.spareTables().length);
+      if (spare > 0) {
+        logger.info({ spare }, "home has spare crafting tables; tidying");
+        scheduler.enqueue({
+          type: "tidy_home",
+          priority: TaskPriority.BACKGROUND,
+          source: "background",
+          objective: `Tidy home: pick up ${spare} spare crafting tables.`,
+          parameters: {},
+          workKey: "tidy-home",
         });
         scheduler.claim();
         return;
@@ -1602,6 +1621,7 @@ function failureKey(task: Task): string | null {
   if (task.type === "upgrade_equipment") return "upgrade";
   if (task.type === "build_base") return "build";
   if (task.type === "light_home") return "light";
+  if (task.type === "tidy_home") return "tidy";
   if (task.type === "obtain_bed") return "bed";
   if (task.type === "develop_land") return task.parameters.plot === undefined ? "develop" : `develop:${String(task.parameters.plot)}`;
   if (task.type === "ensure_item") return `rearm:${String(task.parameters.item ?? "")}`;

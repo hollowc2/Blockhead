@@ -529,4 +529,18 @@ export const MIGRATIONS: readonly string[] = [
   ALTER TABLE tasks ADD COLUMN reason_detail_json TEXT;
   CREATE INDEX IF NOT EXISTS idx_tasks_reason ON tasks(reason_code);
   `,
+  // Blocks the bot placed itself: inside the protected home region it may
+  // take these back (owner decision 2026-12-08). One row per cell.
+  `
+  CREATE TABLE IF NOT EXISTS placed_blocks (
+      world_id INTEGER NOT NULL,
+      dimension TEXT NOT NULL,
+      x INTEGER NOT NULL,
+      y INTEGER NOT NULL,
+      z INTEGER NOT NULL,
+      block_name TEXT NOT NULL,
+      placed_at TEXT NOT NULL,
+      PRIMARY KEY (world_id, dimension, x, y, z)
+  );
+  `,
 ];

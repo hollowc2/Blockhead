@@ -21,7 +21,7 @@ export function revalidateAction(
   point: { x: number; y: number; z: number },
   config: MinecraftConfig,
   region: ProtectedRegion | null,
-  options: { blockName?: string; userRequested?: boolean; escape?: boolean; dimension?: string; authorization?: MutationAuthorizationContext; taskId?: string; projectId?: string; worldId?: string | number; now?: Date; ownBuildReplacement?: boolean } = {},
+  options: { blockName?: string; userRequested?: boolean; escape?: boolean; dimension?: string; authorization?: MutationAuthorizationContext; taskId?: string; projectId?: string; worldId?: string | number; now?: Date; ownBuildReplacement?: boolean; ownPlaced?: boolean; spareStation?: boolean } = {},
 ): SafetyVerdict {
   if (bot.entity === null) return { allowed: false, violation: { code: "DANGER_TOO_HIGH", reason: "bot is not spawned" } };
   if (action === "dimension") {
@@ -77,8 +77,15 @@ export function revalidateAction(
     // A build task may break a structural block it placed itself where its
     // blueprint calls for a replacement (a door or window cut into a wall).
     const ownReplacement = options.ownBuildReplacement === true && options.projectId !== undefined && classifyBlock(options.blockName) === "structural";
-    if (insideProtected && classifyBlock(options.blockName) !== "terrain" && !ownReplacement) return { allowed: false, violation: { code: "DANGER_TOO_HIGH", reason: "protected digging requires an active bounded terrain authorization" } };
-    const verdict = ownReplacement ? { allowed: true } as { allowed: boolean; reason?: string } : checkBlockDestruction(options.blockName, point, region, false);
+    // The bot may take back what it placed itself (owner decision 2026-12-08),
+    // except blocks whose loss costs more than the block: a chest or furnace
+    // spills its contents, a bed is the spawn point. A spare crafting table
+    // holds nothing, so tidying one away is allowed even from before the
+    // ledger existed.
+    const ownBlock = (options.ownPlaced === true && !holdsItemsOrSpawn(options.blockName))
+      || (options.spareStation === true && options.blockName.replace(/^minecraft:/, "") === "crafting_table");
+    if (insideProtected && classifyBlock(options.blockName) !== "terrain" && !ownReplacement && !ownBlock) return { allowed: false, violation: { code: "DANGER_TOO_HIGH", reason: "protected digging requires an active bounded terrain authorization" } };
+    const verdict = ownReplacement || ownBlock ? { allowed: true } as { allowed: boolean; reason?: string } : checkBlockDestruction(options.blockName, point, region, false);
     if (!verdict.allowed) return { allowed: false, violation: { code: "DANGER_TOO_HIGH", reason: verdict.reason ?? "protected action" } };
   }
   if (action === "place") {
@@ -93,6 +100,11 @@ export function revalidateAction(
     if (!verdict.allowed) return { allowed: false, violation: { code: "DANGER_TOO_HIGH", reason: verdict.reason ?? "protected placement" } };
   }
   return { allowed: true };
+}
+
+/** Breaking it loses more than the block: stored items spill, or the spawn point goes. */
+export function holdsItemsOrSpawn(blockName: string): boolean {
+  return /(?:chest|barrel|shulker_box|furnace|smoker|hopper|dropper|dispenser|brewing_stand|_bed|^bed|respawn_anchor|lectern|decorated_pot|jukebox|chiseled_bookshelf|crafter)$/.test(blockName.replace(/^minecraft:/, ""));
 }
 
 export function isProtectedFixture(blockName: string): boolean {

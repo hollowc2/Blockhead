@@ -8,8 +8,8 @@ import { junkToShed } from "./inventory.js";
 import type { Reason } from "../trace/reasons.js";
 import { countWorldAction, isAbort, recordWorldActionFailure } from "../trace/span.js";
 
-function beforeMutation(lease: ReturnType<typeof requireWorldActionLease>, action: string, point?: { x: number; y: number; z: number }, blockName?: string, ownBuildReplacement?: boolean): void {
-  try { lease.beforeMutation?.({ action, point, blockName, ownBuildReplacement }); }
+function beforeMutation(lease: ReturnType<typeof requireWorldActionLease>, action: string, point?: { x: number; y: number; z: number }, blockName?: string, flags: { ownBuildReplacement?: boolean; spareStation?: boolean } = {}): void {
+  try { lease.beforeMutation?.({ action, point, blockName, ...flags }); }
   catch (error) {
     recordWorldActionFailure(action, error, { code: "target.protected", detail: { error: String(error).slice(0, 300), policy: true } }, { point, blockName });
     throw error;
@@ -94,11 +94,27 @@ export async function equipToolForBlock(bot: Bot, block: Parameters<NonNullable<
   throwIfAborted(signal);
 }
 
+/** Told of each block the bot placed (`blockName`) or broke (null) at a cell. */
+export type BlockLedgerObserver = (bot: Bot, point: { x: number; y: number; z: number }, blockName: string | null) => void;
+let blockLedgerObserver: BlockLedgerObserver | null = null;
+
+/** Install the observer that keeps the record of the bot's own blocks. */
+export function setBlockLedgerObserver(observer: BlockLedgerObserver | null): void {
+  blockLedgerObserver = observer;
+}
+
+/** Report a placement (name) or a removal (null) to the ledger; never throws. */
+export function noteOwnBlock(bot: Bot, point: { x: number; y: number; z: number }, blockName: string | null): void {
+  try { blockLedgerObserver?.(bot, { x: Math.floor(point.x), y: Math.floor(point.y), z: Math.floor(point.z) }, blockName === null ? null : blockName.replace(/^minecraft:/, "")); }
+  catch { /* bookkeeping must not fail the world action */ }
+}
+
 /** Lease-bound placement adapters; callers must not invoke Bot.equip/placeBlock directly. */
 export async function placeBlock(bot: Bot, reference: Parameters<Bot["placeBlock"]>[0], face: Parameters<Bot["placeBlock"]>[1], signal?: AbortSignal, mutationPoint?: { x: number; y: number; z: number }, blockName?: string): Promise<void> {
   const lease = requireWorldActionLease(signal); signal ??= lease.signal;
   beforeMutation(lease, "place", mutationPoint ?? blockPoint(reference), blockName);
   await traced("place", { position: mutationPoint ?? blockPoint(reference), name: blockName }, () => bot.placeBlock(reference, face));
+  if (mutationPoint !== undefined && blockName !== undefined) noteOwnBlock(bot, mutationPoint, blockName);
   throwIfAborted(signal);
 }
 
@@ -127,8 +143,18 @@ function abortableDig(bot: Bot, block: Parameters<Bot["dig"]>[0], signal: AbortS
 /** Break a block the active build placed itself, for a planned replacement (door/window). */
 export async function digOwnBuildBlock(bot: Bot, block: Parameters<Bot["dig"]>[0], signal?: AbortSignal): Promise<void> {
   const lease = requireWorldActionLease(signal); signal ??= lease.signal;
-  beforeMutation(lease, "dig", blockPoint(block), block.name, true);
+  beforeMutation(lease, "dig", blockPoint(block), block.name, { ownBuildReplacement: true });
   await traced("dig", block, () => abortableDig(bot, block, signal));
+  noteOwnBlock(bot, block.position, null);
+  throwIfAborted(signal);
+}
+
+/** Pick up a crafting table that home has a spare of (see tidy-home). */
+export async function digSpareStation(bot: Bot, block: Parameters<Bot["dig"]>[0], signal?: AbortSignal): Promise<void> {
+  const lease = requireWorldActionLease(signal); signal ??= lease.signal;
+  beforeMutation(lease, "dig", blockPoint(block), block.name, { spareStation: true });
+  await traced("dig", block, () => abortableDig(bot, block, signal));
+  noteOwnBlock(bot, block.position, null);
   throwIfAborted(signal);
 }
 
@@ -136,6 +162,7 @@ export async function digBlock(bot: Bot, block: Parameters<Bot["dig"]>[0], signa
   const lease = requireWorldActionLease(signal); signal ??= lease.signal;
   beforeMutation(lease, "dig", blockPoint(block), block.name);
   await traced("dig", block, () => abortableDig(bot, block, signal));
+  noteOwnBlock(bot, block.position, null);
   throwIfAborted(signal);
 }
 

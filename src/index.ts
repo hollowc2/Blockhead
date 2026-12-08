@@ -45,6 +45,7 @@ import { DeathRecoveryRunner } from "./skills/death-recovery.js";
 import { GatherFoodRunner } from "./skills/gather-food.js";
 import { EnsureTorchesRunner } from "./skills/ensure-torches.js";
 import { LightHomeRunner } from "./skills/light-home.js";
+import { TidyHomeRunner } from "./skills/tidy-home.js";
 import { DevelopLandRunner } from "./skills/develop-land.js";
 import { VILLAGE_SITE } from "./building/village.js";
 import { withdrawFirstOfEach, withdrawFromHomeChest } from "./minecraft/containers.js";
@@ -112,6 +113,8 @@ import { enableCreativeFlight } from "./minecraft/mode.js";
 import { DestructiveAuthorizationRegistry } from "./policy/destructive-authorization.js";
 import { mineshaftExitRoute, TerrainProjectRunner } from "./skills/terrain-project.js";
 import { setEscapeRouteProvider, setPickaxeFallback, setHomingRecovery } from "./minecraft/movement.js";
+import { setBlockLedgerObserver } from "./minecraft/primitives.js";
+import { PlacedBlocksRepository } from "./memory/placed-blocks.js";
 import { craftPickaxeInField, recoverSuppliesInField } from "./skills/field-craft.js";
 import { normalizeDimension } from "./minecraft/protection.js";
 import { SurvivalInterruptCoordinator } from "./agent/survival-interrupts.js";
@@ -212,6 +215,16 @@ const buildProjectManager = new WorldProjectManager(buildProjects, scheduler, bu
 // A dig that needs a pickaxe and has none (one broke mid-climb) makes one on the spot.
 setPickaxeFallback((bot, signal) => craftPickaxeInField(bot, logger, signal));
 setHomingRecovery((bot, signal) => recoverSuppliesInField(bot, logger, signal));
+// The ledger of the bot's own blocks, which it may take back inside the
+// protected home region (see policy/action-boundary).
+const placedBlocks = new PlacedBlocksRepository(db);
+setBlockLedgerObserver((bot, cell, blockName) => {
+  const worldId = state.worldId;
+  if (worldId === null) return;
+  const dimension = normalizeDimension(bot.game?.dimension ?? "");
+  if (blockName === null) placedBlocks.forget(worldId, dimension, cell);
+  else placedBlocks.record(worldId, dimension, cell, blockName);
+});
 // Any trip that starts deep in a shaft the bot dug climbs out by its steps.
 setEscapeRouteProvider((position, dimension) => {
   for (const project of buildProjects.loadMineshafts(config.server.world_key, normalizeDimension(dimension))) {
@@ -839,6 +852,7 @@ async function runSession(): Promise<"spawned" | "never-connected"> {
   const food = new GatherFoodRunner({ bot, state, config, bus, storage, skills, logger, deaths });
   const torches = new EnsureTorchesRunner({ bot, state, config, bus, storage, skills, logger });
   const lightHome = new LightHomeRunner({ bot, state, storage, torches, logger, reservedCells: () => buildProjectManager.reservedCells() });
+  const tidyHome = new TidyHomeRunner({ bot, state, logger });
   // The bot's own buildings: one at a time, sourced as goal work (not owner work).
   const developmentBuilds = {
     busy: () => {
@@ -929,9 +943,9 @@ const developLand = new DevelopLandRunner({ bot, state, logger, reservedCells: (
   const terrainProjects = new TerrainProjectRunner(bot, { logger });
   const workSafety = new WorkSafetyCoordinator({ bot, bus, scheduler, logger, ready: () => connectionState.state === "READY" });
   workSafety.attach();
-  const dispatcher = new TaskDispatcher({ bus, scheduler, state, bot, config, maintenance, storage, collect, food, torches, lightHome, developLand, deathRecovery, organizeStorage, buildBase, ensureItem, defense, utility, nightShelter: nightShelterRunner, bootstrap, delivery, buildProjects: buildProjectManager, terrainProjects, destructiveAuthorizations, watchdog, logger });
+  const dispatcher = new TaskDispatcher({ bus, scheduler, state, bot, config, maintenance, storage, collect, food, torches, lightHome, tidyHome, developLand, deathRecovery, organizeStorage, buildBase, ensureItem, defense, utility, nightShelter: nightShelterRunner, bootstrap, delivery, buildProjects: buildProjectManager, terrainProjects, destructiveAuthorizations, placedBlocks, watchdog, logger });
 
-  const background = new BackgroundManager({ bot, state, config, bus, scheduler, maintenance, collect, decider, bootstrap, organizeStorage, buildBase, storage, tasks: taskStore, backgroundFailures, goals, blockers, buildProjects: buildProjectManager, lightHome, developLand, logger, inDeathLoop: () => deathManager.inDeathLoop, recentDeathTimes: () => (state.worldId === null ? [] : deaths.list(state.worldId, 8).map((death) => Date.parse(death.createdAt))) });
+  const background = new BackgroundManager({ bot, state, config, bus, scheduler, maintenance, collect, decider, bootstrap, organizeStorage, buildBase, storage, tasks: taskStore, backgroundFailures, goals, blockers, buildProjects: buildProjectManager, lightHome, tidyHome, developLand, logger, inDeathLoop: () => deathManager.inDeathLoop, recentDeathTimes: () => (state.worldId === null ? [] : deaths.list(state.worldId, 8).map((death) => Date.parse(death.createdAt))) });
   background.start();
 
   // Phase 12: the session's hostile sensor emits `hostile.detected` (spec 33

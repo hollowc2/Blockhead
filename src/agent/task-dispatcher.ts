@@ -28,6 +28,7 @@ import type { EnsureItemRunner } from "../skills/ensure-item.js";
 import { runEquipmentUpgrade } from "../skills/ensure-item.js";
 import type { EnsureTorchesRunner } from "../skills/ensure-torches.js";
 import type { LightHomeRunner } from "../skills/light-home.js";
+import type { TidyHomeRunner } from "../skills/tidy-home.js";
 import type { DevelopLandRunner, DevelopmentWork } from "../skills/develop-land.js";
 import { expeditionThreshold } from "../skills/expedition.js";
 import type { GatherFoodRunner, GatherFoodResumeState } from "../skills/gather-food.js";
@@ -50,6 +51,7 @@ import { deliverCarriedItems } from "../minecraft/containers.js";
 import { itemsSummary } from "../minecraft/inventory.js";
 import type { StockpileDeficit, StockpileKind, StockpileManager } from "./maintenance.js";
 import type { StorageRepository } from "../memory/storage.js";
+import type { PlacedBlocksRepository } from "../memory/placed-blocks.js";
 import type { WorldProjectManager } from "./world-projects.js";
 import type { ProjectTaskSettlement, ProjectVerificationData } from "./build-projects.js";
 import { DestructiveAuthorizationRegistry } from "../policy/destructive-authorization.js";
@@ -93,6 +95,7 @@ export interface TaskDispatcherOptions {
   food: GatherFoodRunner;
   torches: EnsureTorchesRunner;
   lightHome?: LightHomeRunner;
+  tidyHome?: TidyHomeRunner;
   developLand?: DevelopLandRunner;
   deathRecovery: DeathRecoveryRunner;
   /** Phase 11: storage organization / creation (spec 14.4, 22). */
@@ -114,6 +117,8 @@ export interface TaskDispatcherOptions {
   buildProjects?: WorldProjectManager;
   /** Bounded grants for terrain child tasks; absent until terrain projects are enabled. */
   destructiveAuthorizations?: DestructiveAuthorizationRegistry;
+  /** The bot's own placed blocks, which it may dig inside the protected region. */
+  placedBlocks?: PlacedBlocksRepository;
   terrainProjects?: TerrainProjectRunner;
   /**
    * Anti-loop watchdog: records every settled skill-run outcome per action
@@ -199,6 +204,15 @@ export class TaskDispatcher {
     }
   }
 
+  /** A dig of a block the bot placed itself, per the placement ledger. */
+  private placedByBot(mutation: WorldMutation, dimension: string): boolean {
+    const worldId = this.opts.state.worldId;
+    if (mutation.action !== "dig" || mutation.point === undefined || mutation.blockName === undefined || worldId === null || this.opts.placedBlocks === undefined) return false;
+    const cell = { x: Math.floor(mutation.point.x), y: Math.floor(mutation.point.y), z: Math.floor(mutation.point.z) };
+    try { return this.opts.placedBlocks.placedHere(worldId, dimension, cell, mutation.blockName); }
+    catch { return false; }
+  }
+
   private async executeOnce(task: Task): Promise<void> {
     const signals = this.opts.scheduler.signalsFor(task);
     const dimension = normalizeDimension(this.opts.bot.game.dimension ?? this.opts.state.self.dimension ?? "");
@@ -215,6 +229,8 @@ export class TaskDispatcher {
             blockName: mutation.blockName,
             escape: isEscapeMove(),
             ownBuildReplacement: mutation.ownBuildReplacement === true && (task.type === "build_project_slice" || task.type === "build_structure" || task.type === "build_design"),
+            ownPlaced: this.placedByBot(mutation, dimension),
+            spareStation: mutation.spareStation === true && task.type === "tidy_home",
             authorization: authorization ?? undefined,
             taskId: task.id,
             projectId: task.projectId,
@@ -674,6 +690,11 @@ export class TaskDispatcher {
           return { ok: false, status: "failed", errorCode: "NOT_READY", message: "home lighting is not wired", retryable: false };
         }
         return this.opts.lightHome.run({ signals });
+      case "tidy_home":
+        if (this.opts.tidyHome === undefined) {
+          return { ok: false, status: "failed", errorCode: "NOT_READY", message: "home tidying is not wired", retryable: false };
+        }
+        return this.opts.tidyHome.run({ signals });
       case "develop_land":
         if (this.opts.developLand === undefined) {
           return { ok: false, status: "failed", errorCode: "NOT_READY", message: "land development is not wired", retryable: false };

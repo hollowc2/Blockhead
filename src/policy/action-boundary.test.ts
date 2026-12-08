@@ -17,3 +17,22 @@ test("critical health stops ordinary digs but not an escape move", async () => {
   assert.equal(isEscapeMove(), false);
   assert.equal(await asEscapeMove(async () => isEscapeMove()), true);
 });
+
+test("inside home the bot may dig blocks it placed, but not storage or beds, and spare tables only via tidying", async () => {
+  // Owner decision 2026-12-08: protection guards the owner's structures,
+  // not the bot's own fill, pillars and duplicate tables.
+  const { createProtectedRegion } = await import("../minecraft/protection.js");
+  const region = createProtectedRegion({ name: "home", dimension: "overworld", center: { x: 0, z: 0 }, sizeX: 100, sizeZ: 100 });
+  const dig = (blockName: string, options: { ownPlaced?: boolean; spareStation?: boolean } = {}) =>
+    revalidateAction(bot(20), "dig", point, config, region, { blockName, ...options }).allowed;
+  assert.equal(dig("oak_planks"), false, "someone else's planks stay protected");
+  assert.equal(dig("oak_planks", { ownPlaced: true }), true);
+  assert.equal(dig("cobblestone", { ownPlaced: true }), true);
+  assert.equal(dig("crafting_table", { ownPlaced: true }), true);
+  assert.equal(dig("chest", { ownPlaced: true }), false, "a chest spills its contents");
+  assert.equal(dig("furnace", { ownPlaced: true }), false);
+  assert.equal(dig("white_bed", { ownPlaced: true }), false, "the bed is the spawn point");
+  assert.equal(dig("crafting_table"), false);
+  assert.equal(dig("crafting_table", { spareStation: true }), true);
+  assert.equal(dig("oak_planks", { spareStation: true }), false, "tidying takes tables, nothing else");
+});

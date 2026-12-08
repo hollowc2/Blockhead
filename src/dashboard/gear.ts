@@ -104,7 +104,7 @@ export function jobForTask(task: TaskLike): { job: ReadinessJob; subject: string
       return { job: "gathering", subject: "Getting a bed" };
     case "travel_to": case "explore": case "go_home": case "death_recovery": case "recover_death_items":
       return { job: "travelling", subject: task.type === "go_home" ? "Travelling home" : task.type === "explore" ? "Exploring" : task.type === "travel_to" ? "Travelling" : "Recovering dropped items" };
-    case "build_base": case "build_design": case "build_structure": case "build_project_acquire": case "build_project_slice": case "build_project_verify": case "light_home": case "create_storage":
+    case "build_base": case "build_design": case "build_structure": case "build_project_acquire": case "build_project_slice": case "build_project_verify": case "light_home": case "tidy_home": case "create_storage":
       return { job: "building", subject: "Building" };
     case "develop_land": case "world_project_acquire": case "world_project_slice": case "world_project_verify": case "world_project_return": case "world_project_deposit": case "world_project_replace_tool":
       return { job: "building", subject: "Working on the land" };

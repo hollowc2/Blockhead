@@ -21,6 +21,8 @@ export interface WorldMutation {
   userRequested?: boolean;
   /** A builder replacing a block it placed itself (door/window cut-in). */
   ownBuildReplacement?: boolean;
+  /** Picking up a crafting table home has a spare of. */
+  spareStation?: boolean;
 }
 
 const worldActionContext = new AsyncLocalStorage<WorldActionLease>();

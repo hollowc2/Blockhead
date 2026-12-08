@@ -26,7 +26,7 @@ const DETAIL: Record<PublicActivity, string> = {
 const BY_TASK: Record<string, PublicActivity> = {
   death_recovery: "recovering", recover_death_items: "recovering", defend_self: "recovering",
   build_base: "building", build_design: "building", build_structure: "building", build_project_acquire: "building",
-  build_project_slice: "building", build_project_verify: "building", light_home: "building", obtain_bed: "gathering", create_storage: "building",
+  build_project_slice: "building", build_project_verify: "building", light_home: "building", tidy_home: "building", obtain_bed: "gathering", create_storage: "building",
   develop_land: "building", clear_area: "building", world_project_acquire: "building", world_project_slice: "building",
   world_project_verify: "building", world_project_return: "building", world_project_deposit: "building", world_project_replace_tool: "building",
   collect_resource: "gathering", stockpile_maintenance: "gathering", gather_food: "gathering", hunt: "gathering", ensure_item: "gathering", farm: "gathering",
