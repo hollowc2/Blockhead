@@ -408,9 +408,13 @@ export async function withOwnFillDigging<T>(bot: Bot, action: () => Promise<T>):
  * someone's wall.
  */
 async function digOutThroughOwnFill(bot: Bot, result: TravelWaitResult, options: TravelWaitOptions, retry: () => Promise<TravelWaitResult>): Promise<TravelWaitResult> {
-  if (!isNoPath(result) || options.signal?.aborted === true || options.shouldAbort?.() === true) return result;
+  // Beside home the home route reports a blocked entrance, not NoPath. Boxed
+  // into one cell there, no entrance repair can help: 2026-12-08 the bot sat
+  // 7 hours in a 1x1 pocket two blocks from home, cobblestone fill between.
+  if ((!isNoPath(result) && !entranceBlocked(result)) || options.signal?.aborted === true || options.shouldAbort?.() === true) return result;
   const self = bot.entity?.position;
   if (self === undefined || !hasRoof(bot, self)) return result;
+  if (!isNoPath(result) && !boxedInByOwnFill(bot, self)) return result;
   logger.warn({ at: { x: Math.floor(self.x), y: Math.floor(self.y), z: Math.floor(self.z) }, error: result.status === "failed" ? result.error : undefined }, "no route out from under cover; retrying through the bot's own cobblestone fill");
   return withOwnFillDigging(bot, () => withPathfinderDigging(bot, true, retry));
 }
@@ -2219,6 +2223,18 @@ function movedSince(bot: Bot, start: Vec3, minimum: number): boolean {
 
 function isNoPath(result: TravelWaitResult): boolean {
   return result.status === "failed" && /NoPath|no progress/i.test(result.error);
+}
+
+function entranceBlocked(result: TravelWaitResult): boolean {
+  return result.status === "failed" && result.reason === "path.entrance_blocked";
+}
+
+/** No step out of the bot's cell, but one side opens once its own fill is dug. */
+function boxedInByOwnFill(bot: Bot, position: Vec3): boolean {
+  const feet = position.floored();
+  const sides = ([[1, 0], [-1, 0], [0, 1], [0, -1]] as const).map(([dx, dz]) =>
+    [0, 1].map(dy => bot.blockAt(feet.offset(dx, dy, dz))).filter(block => block?.boundingBox === "block"));
+  return sides.every(solid => solid.length > 0) && sides.some(solid => solid.every(block => isOwnFillBlock(block!.name)));
 }
 
 /** Known way up from where the bot stands (a dug mineshaft), or null. */

@@ -1216,6 +1216,47 @@ test("a trip walled in under cover retries once through the bot's own cobbleston
   assert.equal(movements.blocksCantBreak.has(cobblestone), true, "cobblestone is protected again afterwards");
 });
 
+test("boxed into one cell beside home, the trip home digs out through the bot's own cobblestone fill", async () => {
+  // 2026-12-08: a 1x1 pocket at 22,66,-42, two blocks from a 24,66,-43 home,
+  // walled by planks, crafting tables and cobblestone under a plank roof.
+  // The home route reported a blocked entrance, never NoPath, for 7 hours.
+  const registry = minecraftData("1.21.4");
+  const cobblestone = registry.blocksByName.cobblestone!.id;
+  const position = new Vec3(22.5, 66, -41.5);
+  const walls: Record<string, string> = {
+    "21,-42": "oak_planks", "23,-42": "crafting_table", "22,-41": "crafting_table", "22,-43": "cobblestone",
+  };
+  let movements: any;
+  const fillDiggable: boolean[] = [];
+  const bot = {
+    registry, game: { dimension: "overworld" }, collectBlock: {}, health: 20, entity: { position, onGround: true },
+    blockAt: (at: Vec3) => {
+      const p = at.floored();
+      const wall = (p.y === 66 || p.y === 67) ? walls[`${p.x},${p.z}`] : undefined;
+      const name = p.y <= 65 || p.y === 68 ? "oak_planks" : wall ?? "air";
+      return { position: p, name, boundingBox: name === "air" ? "empty" : "block", hardness: 2, getProperties: () => ({}) };
+    },
+    inventory: { items: () => [] },
+    clearControlStates: () => {}, setControlState: () => {},
+    pathfinder: {
+      setMovements: (m: any) => { movements = m; }, stop: () => {}, setGoal: () => {},
+      goto: async () => {
+        const diggable = !movements.blocksCantBreak.has(cobblestone) && movements.canDig;
+        fillDiggable.push(diggable);
+        if (!diggable) throw new Error("NoPath: No path to the goal!");
+        position.set(23.5, 66, -42.5);
+      },
+    },
+  } as any;
+  const signal = new AbortController().signal;
+  const result = await new WorldActionExecutor().run("boxed-in-home", signal, () =>
+    travelHomeAndWait(bot, { x: 24, y: 66, z: -43, dimension: "overworld" }, { signal, timeoutMs: 5000 }));
+  assert.equal(result.status, "arrived");
+  assert.equal(fillDiggable[0], false, "the first attempt may not dig the fill");
+  assert.equal(fillDiggable.at(-1), true, "the retry digs the cobblestone between the pocket and home");
+  assert.equal(movements.blocksCantBreak.has(cobblestone), true, "cobblestone is protected again afterwards");
+});
+
 /**
  * A sealed 5x5 stone-brick hut centred on 0,0: shell from `floorY` to
  * `floorY + 4`, dirt under y=0 outside it. `loaded()` false reads as an
