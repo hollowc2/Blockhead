@@ -4,7 +4,9 @@ import type { Bot } from "mineflayer";
 import type { Logger } from "pino";
 import { craftItem, craftPlanks, craftSticks, syncInventory } from "../minecraft/crafting.js";
 import { countItem, countLogs, countPlanks, countSticks, findItem } from "../minecraft/inventory.js";
-import { collectBlocks, diggingStanceBlocker, groundDigApproaches, isTrunkBase, findBlockNear, findPlacementSpot, placeItemAt } from "../minecraft/world.js";
+import { collectBlocks, diggingStanceBlocker, groundDigApproaches, isTrunkBase, findBlockNear, findPlacementSpot, pickUpDropsNear, placeItemAt } from "../minecraft/world.js";
+import { digBlock, equipToolForBlock } from "../minecraft/primitives.js";
+import type { Block } from "prismarine-block";
 
 const TABLE_PLANK_COST = 4;
 /** A table this close is used where it stands. */
@@ -81,9 +83,27 @@ export async function craftPickaxeInField(bot: Bot, logger: Logger, signal?: Abo
     if (table === null || table.name !== "crafting_table") return fail(logger, "could not place the table");
   }
   const made = await craftItem(bot, plan.tool, { craftingTable: table, signal });
+  if (table !== nearTable) await takeTableBack(bot, table, logger, signal);
   if (!made.ok) return fail(logger, made.reason);
   logger.info({ tool: plan.tool, at: table.position }, "field craft: made a pickaxe on the spot");
   return plan.tool;
+}
+
+/**
+ * Pick the table just set down back up. Left behind, one went down per
+ * broken pickaxe: 316 tables crafted in one world, 12 ever picked up.
+ */
+async function takeTableBack(bot: Bot, table: Block, logger: Logger, signal?: AbortSignal): Promise<void> {
+  const block = bot.blockAt(table.position);
+  if (block?.name !== "crafting_table") return;
+  try {
+    await equipToolForBlock(bot, block, signal).catch(() => undefined);
+    await digBlock(bot, block, signal);
+    await pickUpDropsNear(bot, table.position, signal);
+  } catch (error) {
+    throwIfAborted(signal);
+    logger.info({ at: table.position, error: String(error) }, "field craft: left the table behind");
+  }
 }
 
 function fail(logger: Logger, reason: string): null {
