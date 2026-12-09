@@ -1171,6 +1171,23 @@ test("automatic home sleep handles daytime thunderstorms and respects auto_sleep
   assert.equal(shouldSleep(), false);
 });
 
+test("in the evening, before the night phase, the bot sleeps at home instead of starting errands", () => {
+  // 2026-12-09: errands started at dusk caught the bot 50-110 blocks out
+  // when night fell; it sheltered where it stood and the mobs killed it.
+  const h = newHarness(20, 20);
+  const state = h.options.state as unknown as { home: { x: number; y: number; z: number }; timePhase: string };
+  state.home = { x: 0, y: 64, z: 0 }; state.timePhase = "day";
+  h.options.bot.entity.position = { x: 0, y: 64, z: 0 } as never;
+  (h.options.bot as unknown as { findBlocks: () => unknown[] }).findBlocks = () => [{ x: 1, y: 64, z: 1 }];
+  const manager = h.manager as unknown as { shouldSleepAtHome(): boolean; nightFalling(): boolean };
+  (h.options.bot as unknown as { time: { timeOfDay: number } }).time = { timeOfDay: 6_000 };
+  assert.equal(manager.nightFalling(), false);
+  assert.equal(manager.shouldSleepAtHome(), false);
+  (h.options.bot as unknown as { time: { timeOfDay: number } }).time = { timeOfDay: 11_500 };
+  assert.equal(manager.nightFalling(), true, "no new errand this close to dark");
+  assert.equal(manager.shouldSleepAtHome(), true);
+});
+
 for (const status of [TaskStatus.QUEUED, TaskStatus.PAUSED]) {
   test(`food prerequisite runs ahead of safety-deferred ${status} re-arm work without losing it`, async () => {
     const h = newHarness(20, 11);

@@ -16,7 +16,7 @@ import type { ToolContext } from "../tools/types.js";
 import { STOCKPILE_PRIORITY_ORDER, type StockpileManager, type StockpileSnapshot } from "./maintenance.js";
 import type { OrganizeStorageRunner } from "../skills/organize-storage.js";
 import type { BaseBuilderRunner } from "../skills/base.js";
-import { isThundering } from "../skills/night-shelter.js";
+import { EVENING_TICK, isThundering } from "../skills/night-shelter.js";
 import { missingIronKitFor } from "../skills/armor.js";
 import type { Scheduler } from "./scheduler.js";
 import { TaskPriority, TaskStatus, type Task } from "./task.js";
@@ -487,7 +487,7 @@ export class BackgroundManager {
 
     // Night without owner work: go home and stay there. Background errands
     // far from home at night are how the bot dies and loses its inventory.
-    if (this.opts.state.timePhase === "night" || isThundering(this.opts.bot)) {
+    if (this.nightFalling() || isThundering(this.opts.bot)) {
       const home = this.opts.state.home;
       const self = this.opts.bot.entity?.position;
       if (home !== null && self !== undefined && self !== null && Math.hypot(self.x - home.x, self.z - home.z) > NIGHT_HOME_RADIUS) {
@@ -562,7 +562,7 @@ export class BackgroundManager {
     }
     // Spare crafting tables wall off cells around home (a pocket held the
     // bot for 7 hours on 2026-12-08); pick them up by day.
-    if (this.opts.tidyHome !== undefined && !this.kindBlocked("tidy") && this.opts.state.timePhase !== "night") {
+    if (this.opts.tidyHome !== undefined && !this.kindBlocked("tidy") && !this.nightFalling()) {
       const spare = await this.worldProbe(async () => this.opts.tidyHome!.spareTables().length);
       if (spare > 0) {
         logger.info({ spare }, "home has spare crafting tables; tidying");
@@ -583,7 +583,7 @@ export class BackgroundManager {
     // goals and land development: as the last rung of the deterministic
     // ladder the upgrade never ran in 12 hours and four deaths (2026-10-22).
     if (this.opts.config.behavior?.auto_upgrade_tools !== false && !this.kindBlocked("upgrade")
-      && this.opts.state.timePhase !== "night" && !isThundering(bot) && missingIronKitFor(bot).length > 0) {
+      && !this.nightFalling() && !isThundering(bot) && missingIronKitFor(bot).length > 0) {
       logger.info({ missing: missingIronKitFor(bot).map((piece) => piece.item) }, "shield or iron armor missing; upgrading equipment");
       scheduler.enqueue({
         type: "upgrade_equipment",
@@ -599,7 +599,7 @@ export class BackgroundManager {
     // No bed at home means walling in on the surface every night: bootstrap
     // deferred the bed for want of sheep and never retried (2026-10-22 to
     // 11-28). By day, near home, hunt sheep and place one; failures back off.
-    if (!this.kindBlocked("bed") && this.opts.state.timePhase !== "night" && !isThundering(bot)
+    if (!this.kindBlocked("bed") && !this.nightFalling() && !isThundering(bot)
       && homeLacksBed(bot, this.opts.state.home)) {
       logger.info("no bed at home; getting wool and placing one");
       scheduler.enqueue({
@@ -703,7 +703,7 @@ export class BackgroundManager {
     if (develop === undefined) return this.idleDeclined("disabled");
     const deficit = snapshot.deficits.find((candidate) => !this.kindBlocked(candidate.kind));
     if (deficit !== undefined) return this.idleDeclined("stockpile_deficit", { deficit: deficit.kind });
-    if (this.opts.state.timePhase === "night") return this.idleDeclined("night");
+    if (this.nightFalling()) return this.idleDeclined("night");
     if (isThundering(this.opts.bot)) return this.idleDeclined("thunder");
     const scheduler = this.opts.scheduler;
     if (scheduler.active !== null || scheduler.queued.some((task) => task.status === TaskStatus.QUEUED)) return this.idleDeclined("queue_busy");
@@ -746,8 +746,18 @@ export class BackgroundManager {
     return true;
   }
 
+  /**
+   * Night, or evening close enough to it that new errands would run into the
+   * dark: the bot stays home and goes to bed (the sleep skill waits for
+   * bedtime) instead of walking off at 12,000 to be caught out.
+   */
+  private nightFalling(): boolean {
+    const timeOfDay = this.opts.bot.time?.timeOfDay;
+    return this.opts.state.timePhase === "night" || (typeof timeOfDay === "number" && timeOfDay >= EVENING_TICK);
+  }
+
   private shouldSleepAtHome(): boolean {
-    if (this.opts.config.behavior?.auto_sleep === false || (this.opts.state.timePhase !== "night" && !isThundering(this.opts.bot))) return false;
+    if (this.opts.config.behavior?.auto_sleep === false || (!this.nightFalling() && !isThundering(this.opts.bot))) return false;
     const home = this.opts.state.home;
     const self = this.opts.bot.entity?.position;
     if (home === null || self == null || Math.hypot(self.x - home.x, self.z - home.z) > AUTO_SLEEP_HOME_RADIUS) return false;

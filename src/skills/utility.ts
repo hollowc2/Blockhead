@@ -57,7 +57,7 @@ const WAKE_TIMEOUT_MS = 300_000;
 const BEDTIME_TICK = 12_541;
 const DAWN_TICK = 23_458;
 /** Longest wait at the bed for bedtime once the night phase has begun. */
-const BEDTIME_WAIT_MS = 60_000;
+const BEDTIME_WAIT_MS = 75_000;
 /** Close enough to the bed's head for the click (mineflayer allows 2-3 blocks). */
 const BED_RANGE = 2;
 /** Poll cadence while waiting out sleep. */

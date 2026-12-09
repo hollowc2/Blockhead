@@ -4,7 +4,8 @@ import type { Bot } from "mineflayer";
 import { Vec3 } from "vec3";
 import pino from "pino";
 import { NightShelterRunner } from "./night-shelter.js";
-import { ownerWorkPending, shelterDecision, type ShelterDecisionInput } from "../agent/night-shelter.js";
+import { duskReturnDecision, ownerWorkPending, shelterDecision, type DuskReturnInput, type ShelterDecisionInput } from "../agent/night-shelter.js";
+import { duskReturnTick } from "./night-shelter.js";
 import { findHutSite, findShelterSpot, hutPlacements, inSurfaceHut, isSealedPocket, isShelterNight, isThundering, shelterDigCells, shelterPocketFeet, validShelterSpot, shelterCanLeave, type CellLookup } from "./night-shelter.js";
 
 /** Flat world: grass at y=63 over dirt (60-62) over stone; air above. */
@@ -227,4 +228,24 @@ test("a shelter claimed before login waits for the bot to spawn instead of faili
   setTimeout(() => { fake.entity = { position: new Vec3(0, 64, 0) }; }, 300);
   const result = await new NightShelterRunner({ bot, logger: pino({ level: "silent" }) }).run();
   assert.equal(result.status, "completed");
+});
+
+test("at dusk the bot heads home in time to sleep, leaving earlier the farther out it is", () => {
+  // 2026-12-09: two nights caught the bot 50-110 blocks from home; the
+  // shelter failed 25 times that day and the night mobs killed it.
+  const dusk: DuskReturnInput = { timeOfDay: 11_000, sameDimension: true, isSleeping: false, distance: 110, ownerWorkPending: false, returnLive: false, cooldownActive: false };
+  assert.equal(duskReturnTick(110), 10_800, "55 s on the road plus 30 s spare before 12500");
+  assert.equal(duskReturnDecision(dusk).go, true);
+  assert.equal(duskReturnDecision({ ...dusk, timeOfDay: 10_700 }).go, false, "not yet");
+  assert.equal(duskReturnDecision({ ...dusk, distance: 50, timeOfDay: 11_000 }).go, false, "closer in, it works on a while longer");
+  assert.equal(duskReturnDecision({ ...dusk, distance: 50, timeOfDay: 11_400 }).go, true);
+  assert.equal(duskReturnDecision({ ...dusk, distance: 12 }).go, false, "already home");
+  assert.equal(duskReturnTick(400), null);
+  assert.equal(duskReturnDecision({ ...dusk, distance: 400, timeOfDay: 11_900 }).go, false, "too far: shelter where it is");
+  assert.equal(duskReturnDecision({ ...dusk, timeOfDay: 12_600 }).go, false, "past the shelter tick");
+  assert.equal(duskReturnDecision({ ...dusk, thundering: true }).go, false);
+  assert.equal(duskReturnDecision({ ...dusk, sameDimension: false }).go, false);
+  assert.equal(duskReturnDecision({ ...dusk, ownerWorkPending: true }).go, false);
+  assert.equal(duskReturnDecision({ ...dusk, returnLive: true }).go, false);
+  assert.equal(duskReturnDecision({ ...dusk, cooldownActive: true }).go, false);
 });

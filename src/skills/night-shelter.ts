@@ -28,6 +28,29 @@ import { withTravel } from "./reasons.js";
 
 /** Ticks (time of day) from which the bot heads underground: before mobs spawn at ~13000. */
 export const SHELTER_START_TICK = 12_500;
+/**
+ * From this tick the bot starts no new errand and sleeps at home: bedtime
+ * (12541) is under a minute away, inside the sleep skill's wait for it.
+ */
+export const EVENING_TICK = 11_400;
+/** The earliest a long trip home starts; farther than this allows, the bot shelters where it is. */
+export const DUSK_RETURN_EARLIEST_TICK = 9_000;
+/** Overland pace assumed for the trip home, blocks per second, with detours. */
+const HOMEWARD_PACE = 2;
+/** Spare time on arrival before the shelter tick. */
+const HOMEWARD_MARGIN_S = 30;
+
+/**
+ * The tick by which a trip home `distance` blocks long must start to beat
+ * the shelter tick, or null when it would have to start before the earliest
+ * dusk return. Two nights on 2026-12-09 caught the bot 50-110 blocks out;
+ * the shelter there failed 25 times in a day and the night mobs killed it.
+ */
+export function duskReturnTick(distance: number): number | null {
+  const tick = SHELTER_START_TICK - Math.ceil((distance / HOMEWARD_PACE + HOMEWARD_MARGIN_S) * 20);
+  return tick < DUSK_RETURN_EARLIEST_TICK ? null : tick;
+}
+
 /** How far around the bot to look for a diggable spot. */
 const SPOT_SEARCH_RADIUS = 6;
 /**

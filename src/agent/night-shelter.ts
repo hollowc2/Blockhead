@@ -4,7 +4,8 @@ import { Vec3 } from "vec3";
 import type { MinecraftConfig } from "../config/schema.js";
 import type { EventBus } from "../events/bus.js";
 import { findBlocksNearPoint } from "../minecraft/world.js";
-import { isShelterNight, isThundering } from "../skills/night-shelter.js";
+import { normalizeDimension } from "../minecraft/protection.js";
+import { duskReturnTick, isShelterNight, isThundering, SHELTER_START_TICK } from "../skills/night-shelter.js";
 import { isBedBlock } from "../skills/utility.js";
 import type { Scheduler } from "./scheduler.js";
 import type { AgentState } from "./state.js";
@@ -18,6 +19,9 @@ const BED_HOME_RADIUS = 48;
 /** Scan radius for a bed around home. */
 const BED_SCAN_RADIUS = 16;
 const WORK_KEY = "night-shelter";
+const DUSK_WORK_KEY = "dusk-return";
+/** Within this distance of home the bot is home for the night. */
+const DUSK_HOME_RADIUS = 16;
 
 export interface ShelterDecisionInput {
   timeOfDay: number;
@@ -47,6 +51,36 @@ export function shelterDecision(input: ShelterDecisionInput): { shelter: boolean
   if (input.shelterLive) return { shelter: false, reason: "already sheltering" };
   if (input.cooldownActive) return { shelter: false, reason: "cooling down after a failed shelter" };
   return { shelter: true, reason: isShelterNight(input.timeOfDay) ? "night without a bed" : "thunderstorm" };
+}
+
+export interface DuskReturnInput {
+  timeOfDay: number;
+  thundering?: boolean;
+  /** Bot and home are in the same overworld. */
+  sameDimension: boolean;
+  isSleeping: boolean;
+  /** Trip length estimate: horizontal blocks to home, plus depth below it twice over (stairs). */
+  distance: number;
+  ownerWorkPending: boolean;
+  /** A dusk return (or shelter) is already active or queued. */
+  returnLive: boolean;
+  cooldownActive: boolean;
+}
+
+/** Pure trigger decision for heading home before dark, in time to sleep. */
+export function duskReturnDecision(input: DuskReturnInput): { go: boolean; reason: string } {
+  if (input.timeOfDay >= SHELTER_START_TICK) return { go: false, reason: "too late; the shelter covers the night" };
+  if (input.thundering === true) return { go: false, reason: "thunderstorm" };
+  if (!input.sameDimension) return { go: false, reason: "home is in another dimension" };
+  if (input.isSleeping) return { go: false, reason: "asleep" };
+  if (input.distance <= DUSK_HOME_RADIUS) return { go: false, reason: "home" };
+  const startBy = duskReturnTick(input.distance);
+  if (startBy === null) return { go: false, reason: "too far to make it before dark" };
+  if (input.timeOfDay < startBy) return { go: false, reason: "day" };
+  if (input.ownerWorkPending) return { go: false, reason: "owner work pending" };
+  if (input.returnLive) return { go: false, reason: "already heading home" };
+  if (input.cooldownActive) return { go: false, reason: "cooling down after a failed trip home" };
+  return { go: true, reason: `dusk, ${Math.round(input.distance)} blocks from home` };
 }
 
 export interface NightShelterWatchOptions {
@@ -80,6 +114,7 @@ export class NightShelterWatch {
   private timer: ReturnType<typeof setInterval> | null = null;
   private unsubscribe: Array<() => void> = [];
   private failedAt: number | null = null;
+  private duskFailedAt: number | null = null;
 
   constructor(private readonly opts: NightShelterWatchOptions) {
     this.now = opts.now ?? Date.now;
@@ -90,6 +125,7 @@ export class NightShelterWatch {
     this.timer = setInterval(() => this.check(), CHECK_INTERVAL_MS);
     this.timer.unref?.();
     const onSettled = (failed: boolean) => ({ task }: { task: Task }): void => {
+      if (task.workKey === DUSK_WORK_KEY) this.duskFailedAt = failed ? this.now() : null;
       if (task.workKey !== WORK_KEY) return;
       this.failedAt = failed ? this.now() : null;
     };
@@ -112,6 +148,7 @@ export class NightShelterWatch {
     const bot = this.opts.bot;
     if (bot.entity === null || bot.entity === undefined || bot.health <= 0) return;
     const scheduler = this.opts.scheduler;
+    if (this.checkDuskReturn()) return;
     const decision = shelterDecision({
       timeOfDay: bot.time?.timeOfDay ?? 0,
       thundering: isThundering(bot as { thunderState?: number; isRaining?: boolean }),
@@ -139,6 +176,39 @@ export class NightShelterWatch {
     this.opts.logger.warn({ timeOfDay: bot.time?.timeOfDay, reason: decision.reason }, "night shelter: digging in");
     this.opts.yieldBootstrap?.();
     scheduler.claim();
+  }
+
+  /** Head home at dusk, early enough to sleep there. True when a return was enqueued. */
+  private checkDuskReturn(): boolean {
+    const bot = this.opts.bot;
+    const scheduler = this.opts.scheduler;
+    const home = this.opts.state.home;
+    const self = bot.entity?.position;
+    if (home === null || self === undefined || self === null) return false;
+    const live = (key: string): boolean => scheduler.active?.workKey === key || scheduler.queued.some((task) => task.workKey === key && task.status !== TaskStatus.BLOCKED);
+    const decision = duskReturnDecision({
+      timeOfDay: bot.time?.timeOfDay ?? 0,
+      thundering: isThundering(bot as { thunderState?: number; isRaining?: boolean }),
+      sameDimension: normalizeDimension(String(bot.game?.dimension ?? "overworld")) === home.dimension && home.dimension.replace(/^minecraft:/, "").startsWith("overworld"),
+      isSleeping: bot.isSleeping === true,
+      distance: Math.hypot(self.x - home.x, self.z - home.z) + 2 * Math.max(0, home.y - self.y),
+      ownerWorkPending: ownerWorkPending(scheduler),
+      returnLive: live(DUSK_WORK_KEY) || live(WORK_KEY),
+      cooldownActive: this.duskFailedAt !== null && this.now() - this.duskFailedAt < FAILURE_COOLDOWN_MS,
+    });
+    if (!decision.go) return false;
+    scheduler.enqueue({
+      type: "go_home",
+      priority: TaskPriority.INTERRUPT,
+      source: "maintenance",
+      objective: "Head home before dark, to sleep there.",
+      parameters: {},
+      workKey: DUSK_WORK_KEY,
+    });
+    this.opts.logger.info({ timeOfDay: bot.time?.timeOfDay, reason: decision.reason }, "dusk: heading home to sleep");
+    this.opts.yieldBootstrap?.();
+    scheduler.claim();
+    return true;
   }
 
   private bedAvailable(): boolean {
