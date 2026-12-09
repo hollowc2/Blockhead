@@ -116,6 +116,16 @@ test("a run deep in an old tunnel branches off into fresh rock instead of walkin
   assert.equal(result.mined, 1, result.reason);
 });
 
+test("a tunnel blocked by a cave on every side backs up and branches into fresh rock", async () => {
+  // 2026-12-09: four of ten iron runs under home met a cave a few steps
+  // into the tunnel and came home empty.
+  const cave: Record<string, string> = { "(3, 19, 1)": "air", "(3, 19, -1)": "air" };
+  for (let x = 4; x <= 9; x++) for (let z = -3; z <= 3; z++) for (let y = 19; y <= 22; y++) cave[String(new Vec3(x, y, z))] = "air";
+  const m = miner(new Vec3(0, 20, 0), { ...cave, "(2, 20, 6)": "iron_ore" });
+  const result = await branchMine({ bot: m.bot, logger: pino({ level: "silent" }), isOre: isIron, drop: "raw_iron", target: 1, targetY: 20, tunnelLength: 16, deadline: Date.now() + 10_000, actions: { ...m.actions, floor: async () => false } });
+  assert.equal(result.mined, 1, result.reason);
+});
+
 test("a branch leaves two blocks of rock beside an earlier branch", () => {
   const w = world();
   const feet = new Vec3(30, 20, 0);

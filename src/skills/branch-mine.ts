@@ -68,6 +68,15 @@ const OLD_TUNNEL_STEPS = 24;
 const BRANCH_SPACING = 2;
 /** Cells along a new branch that must be untouched rock. */
 const BRANCH_FRESH_DEPTH = 3;
+/**
+ * A tunnel blocked on every side (a cave) backs up this far along its own
+ * trail looking for fresh rock to branch into. The ground under home is
+ * cave on cave: four of ten iron runs on 2026-12-09 met one and came home
+ * empty after a few steps.
+ */
+const REROUTE_BACK = 8;
+/** Reroutes per run before the cave wins. */
+const MAX_REROUTES = 3;
 /** Blocks that fall into the opening when the cell under them is dug. */
 const FALLING = /^(gravel|sand|red_sand|suspicious_sand|suspicious_gravel|[a-z_]+_concrete_powder)$/;
 /** Faces to place a floor block against, the one below first. */
@@ -290,6 +299,7 @@ export async function branchMine(o: BranchMineOptions): Promise<BranchMineResult
   logger.info({ at: bot.entity?.position.floored(), dir }, "branch mine: tunnelling");
   let digs = 0;
   let open = 0;
+  let reroutes = 0;
   const counting: BranchMineOptions = { ...o, actions: { ...act(o), dig: async (b, block, signal) => { digs += 1; await act(o).dig(b, block, signal); } } };
   for (let n = 0, walked = 0; n < o.tunnelLength && walked < o.tunnelLength * 4; walked++) {
     const stop = stopNow();
@@ -298,7 +308,15 @@ export async function branchMine(o: BranchMineOptions): Promise<BranchMineResult
     const stepped = await step(counting, dir, false);
     if (stepped !== null) {
       const turned = await turn(counting, dir, false);
-      if (turned === null) return done(`tunnel blocked: ${stepped}`);
+      if (turned === null) {
+        const side: readonly [number, number] | null = reroutes < MAX_REROUTES ? await backUpToFreshRock(o, trail, dir) : null;
+        if (side === null) return done(`tunnel blocked: ${stepped}`);
+        reroutes += 1;
+        open = 0;
+        logger.info({ at: bot.entity?.position.floored(), dir: side, why: stepped }, "branch mine: tunnel blocked; branching off behind");
+        dir = side;
+        continue;
+      }
       dir = turned;
     }
     trail.push(bot.entity!.position.floored());
@@ -357,6 +375,22 @@ async function retrace(o: BranchMineOptions, trail: readonly Vec3[]): Promise<nu
     walked += 1;
   }
   return walked;
+}
+
+/**
+ * Walk back along the trail until a cell has fresh rock to one side; the
+ * trail is cut back to that cell, so the way home stays the way in.
+ */
+async function backUpToFreshRock(o: BranchMineOptions, trail: Vec3[], dir: readonly [number, number]): Promise<readonly [number, number] | null> {
+  for (let back = 0; back < REROUTE_BACK && trail.length > 1; back++) {
+    if (o.signal?.aborted === true || o.shouldStop?.() === true) return null;
+    trail.pop();
+    const cell = trail[trail.length - 1]!;
+    if (!await act(o).travel(o.bot, new Vec3(cell.x + 0.5, cell.y, cell.z + 0.5), o.signal)) return null;
+    const side = freshSide(o.bot, cell, dir);
+    if (side !== null) return side;
+  }
+  return null;
 }
 
 /**
