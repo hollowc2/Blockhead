@@ -23,6 +23,8 @@ export function taskSafeToRun(bot: Bot, task: Task): boolean {
   // bread, the restock walked the bot back out at every dusk return (14:01).
   const hungry = !hasFoodForWork(bot) && Number.isFinite(bot.food) && bot.food < NIGHT_FOOD_HUNGER;
   if (food && (!eveningOutside(bot) || hungry)) return true;
+  // Putting a carried bed down at home is how the night gets slept through.
+  if (task.type === "obtain_bed" && bot.inventory?.items?.().some((item) => /(?:^|_)bed$/.test(item.name)) === true) return true;
   if (eveningOutside(bot)) return false;
   return bot.entity !== null && bot.health >= 14 && nearestThreat(bot) === null && hasFoodForWork(bot);
 }

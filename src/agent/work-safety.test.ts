@@ -146,6 +146,11 @@ test("from evening the paused errand waits for morning; going home and sleeping 
     h.bot.food = 10;
     assert.equal(taskSafeToRun(h.bot, restock), true, "hungry with nothing to eat: food runs at night");
     h.bot.food = 20;
+    const bed = h.scheduler.enqueue({ type: "obtain_bed", source: "background", priority: TaskPriority.BACKGROUND, objective: "bed", parameters: {} });
+    assert.equal(taskSafeToRun(h.bot, bed), false, "no bed carried: wool hunting waits for morning");
+    h.bot.inventory = { items: () => [{ name: "bread", count: 6 }, { name: "white_bed", count: 1 }] } as never;
+    assert.equal(taskSafeToRun(h.bot, bed), true, "a carried bed goes down at night");
+    h.bot.inventory = { items: () => [{ name: "bread", count: 6 }] } as never;
     h.bot.inventory = { items: () => [{ name: "bread", count: 6 }] } as never;
     (h.bot as unknown as { game: { dimension: string } }).game = { dimension: "the_nether" };
     assert.equal(taskSafeToRun(h.bot, errand), true, "no night in the nether");

@@ -599,7 +599,10 @@ export class BackgroundManager {
     // No bed at home means walling in on the surface every night: bootstrap
     // deferred the bed for want of sheep and never retried (2026-10-22 to
     // 11-28). By day, near home, hunt sheep and place one; failures back off.
-    if (!this.kindBlocked("bed") && !this.nightFalling() && !isThundering(bot)
+    // A bed already carried goes down at any hour: on 2026-12-09 the bot came
+    // back from a death with the home bed in its pack and failed to shelter
+    // all night beside the spot it belonged in.
+    if (!this.kindBlocked("bed") && ((!this.nightFalling() && !isThundering(bot)) || carriesBed(bot))
       && homeLacksBed(bot, this.opts.state.home)) {
       logger.info("no bed at home; getting wool and placing one");
       scheduler.enqueue({
@@ -1636,4 +1639,9 @@ function failureKey(task: Task): string | null {
   if (task.type === "develop_land") return task.parameters.plot === undefined ? "develop" : `develop:${String(task.parameters.plot)}`;
   if (task.type === "ensure_item") return `rearm:${String(task.parameters.item ?? "")}`;
   return null;
+}
+
+/** A bed item in the inventory. */
+export function carriesBed(bot: Bot): boolean {
+  return bot.inventory?.items?.().some((item) => /(?:^|_)bed$/.test(item.name)) === true;
 }
