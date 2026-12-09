@@ -233,6 +233,7 @@ export class TaskDispatcher {
             ownPlaced: this.placedByBot(mutation, dimension),
             spareStation: mutation.spareStation === true && task.type === "tidy_home",
             bedHeadroom: mutation.bedHeadroom === true && task.type === "sleep",
+            bedExit: mutation.bedExit === true,
             authorization: authorization ?? undefined,
             taskId: task.id,
             projectId: task.projectId,

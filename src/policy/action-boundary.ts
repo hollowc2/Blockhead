@@ -22,7 +22,7 @@ export function revalidateAction(
   point: { x: number; y: number; z: number },
   config: MinecraftConfig,
   region: ProtectedRegion | null,
-  options: { blockName?: string; userRequested?: boolean; escape?: boolean; dimension?: string; authorization?: MutationAuthorizationContext; taskId?: string; projectId?: string; worldId?: string | number; now?: Date; ownBuildReplacement?: boolean; ownPlaced?: boolean; spareStation?: boolean; bedHeadroom?: boolean } = {},
+  options: { blockName?: string; userRequested?: boolean; escape?: boolean; dimension?: string; authorization?: MutationAuthorizationContext; taskId?: string; projectId?: string; worldId?: string | number; now?: Date; ownBuildReplacement?: boolean; ownPlaced?: boolean; spareStation?: boolean; bedHeadroom?: boolean; bedExit?: boolean } = {},
 ): SafetyVerdict {
   if (bot.entity === null) return { allowed: false, violation: { code: "DANGER_TOO_HIGH", reason: "bot is not spawned" } };
   if (action === "dimension") {
@@ -88,7 +88,10 @@ export function revalidateAction(
       // A solid block over a bed makes it unusable (vanilla: "the bed is
       // obstructed"); fill over the home bed kept the bot from sleeping and
       // out under the night mobs (2026-12-09). Clearing it serves the bed.
-      || (options.bedHeadroom === true && !holdsItemsOrSpawn(options.blockName) && bedBelow(bot, point));
+      || (options.bedHeadroom === true && !holdsItemsOrSpawn(options.blockName) && bedBelow(bot, point))
+      // Clearing that left the bed a pit walled with the bot's own fill: it
+      // woke on the bed and every trip failed, 180 an hour (2026-12-09 12:10).
+      || (options.bedExit === true && ROUGH_FILL.test(options.blockName.replace(/^minecraft:/, "")) && besideBed(bot, point));
     if (insideProtected && classifyBlock(options.blockName) !== "terrain" && !ownReplacement && !ownBlock) return { allowed: false, violation: { code: "DANGER_TOO_HIGH", reason: "protected digging requires an active bounded terrain authorization" } };
     const verdict = ownReplacement || ownBlock ? { allowed: true } as { allowed: boolean; reason?: string } : checkBlockDestruction(options.blockName, point, region, false);
     if (!verdict.allowed) return { allowed: false, violation: { code: "DANGER_TOO_HIGH", reason: verdict.reason ?? "protected action" } };
@@ -108,6 +111,21 @@ export function revalidateAction(
 }
 
 /** Breaking it loses more than the block: stored items spill, or the spawn point goes. */
+/** Rough fill the bot lays itself: shaft refills, floor patches, pillars. */
+const ROUGH_FILL = /^(cobblestone|cobbled_deepslate|dirt|coarse_dirt|gravel|andesite|diorite|granite|stone|tuff|netherrack)$/;
+
+/** A bed beside the cell, at its level or one below (the head-height cell of a step off the bed). */
+function besideBed(bot: Bot, point: { x: number; y: number; z: number }): boolean {
+  const x = Math.floor(point.x); const y = Math.floor(point.y); const z = Math.floor(point.z);
+  for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+    for (const dy of [0, -1]) {
+      const block = bot.blockAt?.(new Vec3(x + dx, y + dy, z + dz));
+      if (block !== null && block !== undefined && /(?:^|_)bed$/.test(block.name.replace(/^minecraft:/, ""))) return true;
+    }
+  }
+  return false;
+}
+
 function bedBelow(bot: Bot, point: { x: number; y: number; z: number }): boolean {
   const below = bot.blockAt?.(new Vec3(Math.floor(point.x), Math.floor(point.y) - 1, Math.floor(point.z)));
   return below !== null && below !== undefined && /(?:^|_)bed$/.test(below.name.replace(/^minecraft:/, ""));

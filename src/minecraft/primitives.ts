@@ -8,7 +8,7 @@ import { junkToShed } from "./inventory.js";
 import type { Reason } from "../trace/reasons.js";
 import { countWorldAction, isAbort, recordWorldActionFailure } from "../trace/span.js";
 
-function beforeMutation(lease: ReturnType<typeof requireWorldActionLease>, action: string, point?: { x: number; y: number; z: number }, blockName?: string, flags: { ownBuildReplacement?: boolean; spareStation?: boolean; bedHeadroom?: boolean } = {}): void {
+function beforeMutation(lease: ReturnType<typeof requireWorldActionLease>, action: string, point?: { x: number; y: number; z: number }, blockName?: string, flags: { ownBuildReplacement?: boolean; spareStation?: boolean; bedHeadroom?: boolean; bedExit?: boolean } = {}): void {
   try { lease.beforeMutation?.({ action, point, blockName, ...flags }); }
   catch (error) {
     recordWorldActionFailure(action, error, { code: "target.protected", detail: { error: String(error).slice(0, 300), policy: true } }, { point, blockName });
@@ -153,6 +153,15 @@ export async function digOwnBuildBlock(bot: Bot, block: Parameters<Bot["dig"]>[0
 export async function digBedHeadroom(bot: Bot, block: Parameters<Bot["dig"]>[0], signal?: AbortSignal): Promise<void> {
   const lease = requireWorldActionLease(signal); signal ??= lease.signal;
   beforeMutation(lease, "dig", blockPoint(block), block.name, { bedHeadroom: true });
+  await traced("dig", block, () => abortableDig(bot, block, signal));
+  noteOwnBlock(bot, block.position, null);
+  throwIfAborted(signal);
+}
+
+/** Break rough fill beside a bed the bot stands boxed in on, to step off it. */
+export async function digBedExit(bot: Bot, block: Parameters<Bot["dig"]>[0], signal?: AbortSignal): Promise<void> {
+  const lease = requireWorldActionLease(signal); signal ??= lease.signal;
+  beforeMutation(lease, "dig", blockPoint(block), block.name, { bedExit: true });
   await traced("dig", block, () => abortableDig(bot, block, signal));
   noteOwnBlock(bot, block.position, null);
   throwIfAborted(signal);

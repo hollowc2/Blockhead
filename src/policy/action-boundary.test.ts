@@ -52,3 +52,19 @@ test("inside home the bot may clear a block off the top of a bed, and nothing el
   assert.equal(dig("chest", point), false, "a chest on the bed stays");
   assert.equal(dig("cobblestone", { x: 6, y: 64, z: 5 }), false, "no bed under this one");
 });
+
+test("inside home the bot may dig rough fill beside a bed to step off it, and only that", async () => {
+  // 2026-12-09 12:10: walled in on the home bed by its own cobblestone.
+  const { createProtectedRegion } = await import("../minecraft/protection.js");
+  const region = createProtectedRegion({ name: "home", dimension: "overworld", center: { x: 0, z: 0 }, sizeX: 100, sizeZ: 100 });
+  const bedAt = { x: 5, y: 64, z: 5 };
+  const world = { ...bot(20), blockAt: (at: { x: number; y: number; z: number }) => at.x === bedAt.x && at.y === bedAt.y && at.z === bedAt.z ? { name: "white_bed" } : null } as unknown as Bot;
+  const dig = (blockName: string, at: { x: number; y: number; z: number }, bedExit = true) =>
+    revalidateAction(world, "dig", at, config, region, { blockName, bedExit }).allowed;
+  assert.equal(dig("cobblestone", { x: 5, y: 64, z: 6 }), true, "beside the bed");
+  assert.equal(dig("dirt", { x: 5, y: 65, z: 6 }), true, "head height beside the bed");
+  assert.equal(dig("oak_planks", { x: 5, y: 64, z: 6 }), false, "walls stay");
+  assert.equal(dig("chest", { x: 5, y: 64, z: 6 }), false);
+  assert.equal(dig("cobblestone", { x: 5, y: 64, z: 8 }), false, "not beside a bed");
+  assert.equal(dig("cobblestone", { x: 5, y: 64, z: 6 }, false), false);
+});

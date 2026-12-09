@@ -8,6 +8,7 @@ import { digBudgetMs, raceAbort, registerWorldActionTeardown, requireWorldAction
 import type { WorldActionLease } from "../agent/world-actions.js";
 import { enableCreativeFlight, isCreativeMode } from "./mode.js";
 import { isNaturalBlock } from "./natural-blocks.js";
+import { digBedExit } from "./primitives.js";
 import type { Reason, ReasonCode } from "../trace/reasons.js";
 import { withSpan } from "../trace/span.js";
 
@@ -2285,6 +2286,56 @@ export async function stepOffPartialBlock(bot: Bot, options: TravelWaitOptions =
       bot.setControlState("forward", false);
     }
     return;
+  }
+  if (/(?:^|_)bed$/.test(under.name)) await digOffBed(bot, feet, options);
+}
+
+/** Rough fill the bot may dig to step off a bed it is walled onto. */
+const BED_EXIT_FILL = /^(cobblestone|cobbled_deepslate|dirt|coarse_dirt|gravel|andesite|diorite|granite|stone|tuff|netherrack)$/;
+
+/**
+ * Standing on a bed walled in by fill, with nowhere to step: dig the side
+ * that needs the fewest blocks and has a floor, then walk off. Clearing the
+ * block over the home bed let the bot sleep, but it woke in a 1x1 pit of
+ * its own cobblestone and every trip failed (2026-12-09 12:10, 180 an hour).
+ */
+async function digOffBed(bot: Bot, feet: Vec3, options: TravelWaitOptions): Promise<void> {
+  const passable = (block: ReturnType<Bot["blockAt"]>): boolean => block !== null && block.boundingBox === "empty" && !/water|lava/.test(block.name);
+  let best: { cell: Vec3; dig: NonNullable<ReturnType<Bot["blockAt"]>>[] } | null = null;
+  for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+    const cell = feet.offset(dx, 0, dz);
+    if (bot.blockAt(cell.offset(0, -1, 0))?.boundingBox !== "block") continue;
+    const dig: NonNullable<ReturnType<Bot["blockAt"]>>[] = [];
+    let ok = true;
+    for (const at of [cell, cell.offset(0, 1, 0)]) {
+      const block = bot.blockAt(at);
+      if (passable(block)) continue;
+      if (block === null || !BED_EXIT_FILL.test(block.name)) { ok = false; break; }
+      dig.push(block);
+    }
+    if (ok && dig.length > 0 && (best === null || dig.length < best.dig.length)) best = { cell, dig };
+  }
+  if (best === null) return;
+  logger.warn({ at: { x: feet.x, y: feet.y, z: feet.z }, toward: { x: best.cell.x, z: best.cell.z }, dig: best.dig.map((block) => block.name) }, "walled in on a bed; digging off it through fill");
+  try {
+    for (const block of best.dig) await digBedExit(bot, block, options.signal);
+  } catch (err) {
+    if (options.signal?.aborted === true) throw err;
+    logger.warn({ err: String(err) }, "could not dig off the bed");
+    return;
+  }
+  const entity = bot.entity;
+  await bot.lookAt(new Vec3(best.cell.x + 0.5, entity.position.y + 1.6, best.cell.z + 0.5), true);
+  bot.setControlState("forward", true);
+  try {
+    const deadline = Date.now() + 1_500;
+    while (Date.now() < deadline) {
+      await new Promise<void>((resolve) => setTimeout(resolve, 50));
+      if (options.signal?.aborted === true) return;
+      if (bot.blockAt(bot.entity.position.floored())?.boundingBox === "empty") return;
+    }
+  } finally {
+    bot.setControlState("forward", false);
   }
 }
 

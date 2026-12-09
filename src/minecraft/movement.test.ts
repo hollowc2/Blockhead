@@ -1365,3 +1365,37 @@ test("a cell diagonal to home past a block's corner is not walled off (2026-11-3
   assert.equal(walledOffFromHome(bot, home, { x: 23.31, y: 67, z: -43.48 }), false);
   assert.equal(walledOffFromHome(bot, home, { x: 22.5, y: 67, z: -43.46 }), false);
 });
+
+test("walled in on the home bed, the bot digs its own fill on the side with a floor and walks off", async () => {
+  // 2026-12-09 12:10: cobblestone on three sides of the bed's head and low
+  // planks over its foot; the bot woke on the bed and 180 trips an hour
+  // failed "pathfinder reported arrival 32 blocks from the goal".
+  const { Vec3 } = await import("vec3");
+  const { WorldActionExecutor } = await import("../agent/world-actions.js");
+  const position = new Vec3(25.5, 66.5625, -43.5);
+  const world = new Map<string, string>(Object.entries({
+    "24,66,-44": "white_bed", "25,66,-44": "white_bed", "24,68,-44": "oak_planks",
+    "26,66,-44": "cobblestone", "26,67,-44": "cobblestone",
+    "25,66,-45": "cobblestone", "25,67,-45": "dirt",
+    "25,66,-43": "cobblestone", "25,67,-43": "cobblestone",
+    "25,65,-45": "cobblestone", "25,65,-43": "oak_planks",
+  }));
+  const blockAt = (p: InstanceType<typeof Vec3>) => {
+    const at = p.floored();
+    const name = world.get(`${at.x},${at.y},${at.z}`) ?? "air";
+    return { name, position: at, boundingBox: name === "air" ? "empty" : "block" };
+  };
+  const dug: string[] = [];
+  const mutations: Array<{ action: string; bedExit?: boolean }> = [];
+  const bot = {
+    entity: { position }, blockAt,
+    lookAt: async () => undefined,
+    dig: async (block: { position: InstanceType<typeof Vec3> }) => { const p = block.position; world.delete(`${p.x},${p.y},${p.z}`); dug.push(`${p.x},${p.y},${p.z}`); },
+    setControlState: (control: string, on: boolean) => { if (on && control === "forward") { position.z = -41.5; position.y = 66; } },
+  } as never;
+  await new WorldActionExecutor().run("trip", new AbortController().signal, () => stepOffPartialBlock(bot), { beforeMutation: (mutation) => { mutations.push(mutation); } });
+  assert.equal(dug.length, 2, `dug ${dug.join(" ")}`);
+  assert.ok(dug.every((cell) => cell.endsWith(",-45") || cell.endsWith(",-43")), "north or south, not into the east drop");
+  assert.ok(mutations.every((m) => m.action !== "dig" || m.bedExit === true));
+  assert.notEqual(position.z, -43.5, "walked off the bed");
+});

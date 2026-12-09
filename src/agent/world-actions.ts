@@ -25,6 +25,8 @@ export interface WorldMutation {
   spareStation?: boolean;
   /** Clearing a solid block off the top of a bed so it can be slept in. */
   bedHeadroom?: boolean;
+  /** Digging rough fill beside a bed the bot is boxed onto, to step off it. */
+  bedExit?: boolean;
 }
 
 const worldActionContext = new AsyncLocalStorage<WorldActionLease>();
