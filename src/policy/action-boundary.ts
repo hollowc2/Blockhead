@@ -1,4 +1,5 @@
 import type { Bot } from "mineflayer";
+import { Vec3 } from "vec3";
 import type { MinecraftConfig } from "../config/schema.js";
 import type { ProtectedRegion } from "../minecraft/protection.js";
 import { checkBlockDestruction, checkBlockPlacement, classifyBlock } from "./protection.js";
@@ -21,7 +22,7 @@ export function revalidateAction(
   point: { x: number; y: number; z: number },
   config: MinecraftConfig,
   region: ProtectedRegion | null,
-  options: { blockName?: string; userRequested?: boolean; escape?: boolean; dimension?: string; authorization?: MutationAuthorizationContext; taskId?: string; projectId?: string; worldId?: string | number; now?: Date; ownBuildReplacement?: boolean; ownPlaced?: boolean; spareStation?: boolean } = {},
+  options: { blockName?: string; userRequested?: boolean; escape?: boolean; dimension?: string; authorization?: MutationAuthorizationContext; taskId?: string; projectId?: string; worldId?: string | number; now?: Date; ownBuildReplacement?: boolean; ownPlaced?: boolean; spareStation?: boolean; bedHeadroom?: boolean } = {},
 ): SafetyVerdict {
   if (bot.entity === null) return { allowed: false, violation: { code: "DANGER_TOO_HIGH", reason: "bot is not spawned" } };
   if (action === "dimension") {
@@ -83,7 +84,11 @@ export function revalidateAction(
     // holds nothing, so tidying one away is allowed even from before the
     // ledger existed.
     const ownBlock = (options.ownPlaced === true && !holdsItemsOrSpawn(options.blockName))
-      || (options.spareStation === true && options.blockName.replace(/^minecraft:/, "") === "crafting_table");
+      || (options.spareStation === true && options.blockName.replace(/^minecraft:/, "") === "crafting_table")
+      // A solid block over a bed makes it unusable (vanilla: "the bed is
+      // obstructed"); fill over the home bed kept the bot from sleeping and
+      // out under the night mobs (2026-12-09). Clearing it serves the bed.
+      || (options.bedHeadroom === true && !holdsItemsOrSpawn(options.blockName) && bedBelow(bot, point));
     if (insideProtected && classifyBlock(options.blockName) !== "terrain" && !ownReplacement && !ownBlock) return { allowed: false, violation: { code: "DANGER_TOO_HIGH", reason: "protected digging requires an active bounded terrain authorization" } };
     const verdict = ownReplacement || ownBlock ? { allowed: true } as { allowed: boolean; reason?: string } : checkBlockDestruction(options.blockName, point, region, false);
     if (!verdict.allowed) return { allowed: false, violation: { code: "DANGER_TOO_HIGH", reason: verdict.reason ?? "protected action" } };
@@ -103,6 +108,11 @@ export function revalidateAction(
 }
 
 /** Breaking it loses more than the block: stored items spill, or the spawn point goes. */
+function bedBelow(bot: Bot, point: { x: number; y: number; z: number }): boolean {
+  const below = bot.blockAt?.(new Vec3(Math.floor(point.x), Math.floor(point.y) - 1, Math.floor(point.z)));
+  return below !== null && below !== undefined && /(?:^|_)bed$/.test(below.name.replace(/^minecraft:/, ""));
+}
+
 export function holdsItemsOrSpawn(blockName: string): boolean {
   return /(?:chest|barrel|shulker_box|furnace|smoker|hopper|dropper|dispenser|brewing_stand|_bed|^bed|respawn_anchor|lectern|decorated_pot|jukebox|chiseled_bookshelf|crafter)$/.test(blockName.replace(/^minecraft:/, ""));
 }

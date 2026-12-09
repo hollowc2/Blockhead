@@ -231,6 +231,7 @@ export class TaskDispatcher {
             ownBuildReplacement: mutation.ownBuildReplacement === true && (task.type === "build_project_slice" || task.type === "build_structure" || task.type === "build_design"),
             ownPlaced: this.placedByBot(mutation, dimension),
             spareStation: mutation.spareStation === true && task.type === "tidy_home",
+            bedHeadroom: mutation.bedHeadroom === true && task.type === "sleep",
             authorization: authorization ?? undefined,
             taskId: task.id,
             projectId: task.projectId,

@@ -36,3 +36,19 @@ test("inside home the bot may dig blocks it placed, but not storage or beds, and
   assert.equal(dig("crafting_table", { spareStation: true }), true);
   assert.equal(dig("oak_planks", { spareStation: true }), false, "tidying takes tables, nothing else");
 });
+
+test("inside home the bot may clear a block off the top of a bed, and nothing else for the bed's sake", async () => {
+  // 2026-12-09: cobblestone over the home bed's head made it unusable; the
+  // bot spent every night outside and died 13 times in 15 hours.
+  const { createProtectedRegion } = await import("../minecraft/protection.js");
+  const region = createProtectedRegion({ name: "home", dimension: "overworld", center: { x: 0, z: 0 }, sizeX: 100, sizeZ: 100 });
+  const bedAt = { x: 5, y: 63, z: 5 };
+  const world = { ...bot(20), blockAt: (at: { x: number; y: number; z: number }) => at.x === bedAt.x && at.y === bedAt.y && at.z === bedAt.z ? { name: "white_bed" } : null } as unknown as Bot;
+  const dig = (blockName: string, at: { x: number; y: number; z: number }, bedHeadroom = true) =>
+    revalidateAction(world, "dig", at, config, region, { blockName, bedHeadroom }).allowed;
+  assert.equal(dig("cobblestone", point), true);
+  assert.equal(dig("oak_planks", point), true);
+  assert.equal(dig("cobblestone", point, false), false, "only for the bed");
+  assert.equal(dig("chest", point), false, "a chest on the bed stays");
+  assert.equal(dig("cobblestone", { x: 6, y: 64, z: 5 }), false, "no bed under this one");
+});

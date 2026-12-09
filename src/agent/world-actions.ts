@@ -23,6 +23,8 @@ export interface WorldMutation {
   ownBuildReplacement?: boolean;
   /** Picking up a crafting table home has a spare of. */
   spareStation?: boolean;
+  /** Clearing a solid block off the top of a bed so it can be slept in. */
+  bedHeadroom?: boolean;
 }
 
 const worldActionContext = new AsyncLocalStorage<WorldActionLease>();

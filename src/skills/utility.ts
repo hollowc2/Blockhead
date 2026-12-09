@@ -8,18 +8,35 @@ import type { StorageRepository } from "../memory/storage.js";
 import { bareName, findItem, hasItem } from "../minecraft/inventory.js";
 import { withdrawFromHomeChest } from "../minecraft/containers.js";
 import { findBlocksNear } from "../minecraft/world.js";
-import { travelHomeAndWait } from "../minecraft/movement.js";
+import { travelAndWait, travelHomeAndWait } from "../minecraft/movement.js";
 import { HOSTILE_MOB_NAMES, isMobEntity } from "../policy/combat.js";
 import { TOOL_FAMILIES } from "./expedition.js";
 import { sleep as waitMs, withTimeout, type SkillResult } from "./skill-library.js";
 import { throwIfAborted } from "../agent/world-actions.js";
-import { cancelEating, eatFood, equipAllArmor, equipItem, sleepAt, wakeBot } from "../minecraft/primitives.js";
+import { cancelEating, digBedHeadroom, eatFood, equipAllArmor, equipItem, equipToolForBlock, sleepAt, wakeBot } from "../minecraft/primitives.js";
+import { Vec3 } from "vec3";
 import { withTravel } from "./reasons.js";
 import type { ReasonCode } from "../trace/reasons.js";
 
 /** True when a block is a bed of any color. */
 export function isBedBlock(block: Block | null): boolean {
   return block !== null && /^[a-z_]*bed$/.test(bareName(block.name));
+}
+
+/** The bed's cells: the block given and its other half, when loaded. */
+function bedHalves(bot: Bot, bed: Block): Vec3[] {
+  const sides = [new Vec3(1, 0, 0), new Vec3(-1, 0, 0), new Vec3(0, 0, 1), new Vec3(0, 0, -1)];
+  const other = sides.map((side) => bed.position.plus(side)).find((cell) => isBedBlock(bot.blockAt(cell)));
+  return other === undefined ? [bed.position] : [bed.position, other];
+}
+
+/** The head half, which mineflayer measures the click range from. */
+function bedHead(bot: Bot, bed: Block): Vec3 {
+  return bedHalves(bot, bed).find((cell) => bot.blockAt(cell)?.getProperties?.().part === "head") ?? bed.position;
+}
+
+function thundering(bot: Bot): boolean {
+  return bot.isRaining === true && (bot.thunderState ?? 0) > 0;
 }
 
 /**
@@ -36,6 +53,13 @@ const BED_SCAN_RADIUS = 16;
 /** How long the bot waits to fall asleep / wake up. */
 const SLEEP_START_TIMEOUT_MS = 30_000;
 const WAKE_TIMEOUT_MS = 300_000;
+/** The vanilla bed window (mineflayer's check); the night phase starts earlier and ends later. */
+const BEDTIME_TICK = 12_541;
+const DAWN_TICK = 23_458;
+/** Longest wait at the bed for bedtime once the night phase has begun. */
+const BEDTIME_WAIT_MS = 60_000;
+/** Close enough to the bed's head for the click (mineflayer allows 2-3 blocks). */
+const BED_RANGE = 2;
 /** Poll cadence while waiting out sleep. */
 const SLEEP_POLL_MS = 2_000;
 /** Wall-clock budget for one eat action. */
@@ -92,6 +116,29 @@ export class UtilityRunner {
       const beds = findBlocksNear(bot, isBedBlock, BED_SCAN_RADIUS, 4).map((v) => bot.blockAt(v)).filter((block) => block !== null);
       if (beds.length === 0) return { ok: false, errorCode: "NOT_READY", message: "no bed at home to sleep in", retryable: true };
       const bed = beds[0]!;
+      const signal = this.signals?.signal;
+      if (!thundering(bot) && bot.time.timeOfDay > DAWN_TICK) return { ok: true, message: "Morning already." };
+      try {
+        await this.clearBedHeadroom(bot, bed);
+      } catch (err) {
+        throwIfAborted(signal);
+        if (this.stopRequested) return this.interruptedResult();
+        return { ok: false, errorCode: "NOT_READY", message: `the bed is obstructed: ${String(err).split(";")[0]}`, retryable: true };
+      }
+      const head = bedHead(bot, bed);
+      if (bot.entity.position.distanceTo(head.offset(0.5, 0.5, 0.5)) > BED_RANGE + 0.5) {
+        const walked = await travelAndWait(bot, head, { range: BED_RANGE, timeoutMs: 30_000, signal, shouldAbort: this.travelAbort });
+        if (this.stopRequested) return this.interruptedResult();
+        if (walked.status !== "arrived" && walked.status !== "already_there") {
+          return withTravel({ ok: false, errorCode: "PATH_UNREACHABLE", message: `could not walk to the bed: ${walked.status}`, retryable: true }, walked);
+        }
+      }
+      const bedtime = Date.now() + BEDTIME_WAIT_MS;
+      while (!thundering(bot) && bot.time.timeOfDay < BEDTIME_TICK && Date.now() < bedtime) {
+        this.checkInterrupt();
+        if (this.stopRequested) return this.interruptedResult();
+        await waitMs(SLEEP_POLL_MS);
+      }
       try {
         throwIfAborted(this.signals?.signal);
         await withTimeout(SLEEP_START_TIMEOUT_MS, sleepAt(bot, bed, this.signals?.signal), undefined, this.signals?.signal);
@@ -125,6 +172,18 @@ export class UtilityRunner {
       }
       return { ok: true, message: "Slept." };
     });
+  }
+
+  /** Break whatever solid block sits on either half of the bed: vanilla will not let anyone sleep under it. */
+  private async clearBedHeadroom(bot: Bot, bed: Block): Promise<void> {
+    const signal = this.signals?.signal;
+    for (const half of bedHalves(bot, bed)) {
+      const above = bot.blockAt(half.offset(0, 1, 0));
+      if (above === null || above.boundingBox !== "block") continue;
+      this.opts.logger.info({ at: above.position, block: above.name }, "sleep: clearing the top of the bed");
+      await equipToolForBlock(bot, above, signal).catch(() => undefined);
+      await digBedHeadroom(bot, above, signal);
+    }
   }
 
   /** Eat a bit of carried food (auto-eat already handles hunger passively). */
