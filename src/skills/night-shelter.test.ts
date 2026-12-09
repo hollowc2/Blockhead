@@ -49,6 +49,25 @@ test("an emergency shelter stays sealed during daylight until health recovers", 
   assert.match(result.message ?? "", /Health recovered/);
 });
 
+test("too hungry to heal, an emergency shelter lets the bot out by day to find food, not by night", async () => {
+  // 2026-12-09 13:36: sealed at 5 health and 10 hunger with nothing to eat,
+  // waiting for a heal that could not come.
+  const bot = {
+    entity: { position: new Vec3(0, 64, 0) }, health: 5, food: 10, time: { timeOfDay: 14_000 }, entities: {},
+    blockAt: (at: Vec3) => ({ name: at.x === 0 && at.z === 0 && (at.y === 64 || at.y === 65) ? "air" : "stone" }),
+  } as unknown as Bot;
+  const runner = new NightShelterRunner({ bot, logger: pino({ level: "silent" }) });
+  let left = false;
+  (runner as unknown as { breakOut(): Promise<null> }).breakOut = async () => { left = true; return null; };
+  const running = runner.run({ healUntilHealth: 14 });
+  await new Promise(resolve => setTimeout(resolve, 20));
+  assert.equal(left, false, "at night it stays sealed");
+  (bot as unknown as { time: { timeOfDay: number } }).time.timeOfDay = 3_000;
+  const result = await running;
+  assert.equal(left, true);
+  assert.match(result.message ?? "", /Too hungry to heal/);
+});
+
 test("shelter triggers at dusk with no bed, and not by day", () => {
   assert.equal(shelterDecision(night).shelter, true);
   assert.equal(shelterDecision({ ...night, timeOfDay: 12_600 }).shelter, true);

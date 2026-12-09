@@ -63,6 +63,8 @@ const WIDE_SPOT_SEARCH_RADIUS = 12;
 const SPOT_SEARCH_HEIGHT = 2;
 /** Shaft depth below the surface feet level. */
 const SHAFT_DEPTH = 4;
+/** Hunger at and above which health regenerates. */
+const REGEN_FOOD = 18;
 /** Poll cadence while waiting for morning. */
 const WAIT_POLL_MS = 2_000;
 /** Max wait for a fall to settle after digging the block underfoot. */
@@ -391,6 +393,17 @@ export class NightShelterRunner {
       if (bot.health >= healUntilHealth && this.opts.ownerWorkPending?.() === true) {
         this.opts.logger.info("night shelter: owner work is waiting; leaving the shelter early");
         break;
+      }
+      // Health only comes back at 18 hunger. Hungry with nothing to eat, the
+      // bot sat sealed at 5 health from 13:36 into the next day waiting for
+      // a heal that could not come (2026-12-09); by day with no mob about,
+      // it goes for food instead.
+      if (healUntilHealth > 0 && bot.health < healUntilHealth && Number.isFinite(bot.food) && bot.food < REGEN_FOOD
+        && !isThundering(bot) && shelterCanLeave(bot.time.timeOfDay, this.hostileNearby())) {
+        this.opts.logger.info({ health: bot.health, food: bot.food }, "night shelter: too hungry to heal; leaving to find food");
+        const out = await this.breakOut(data);
+        if (out !== null) return out;
+        return { ok: true, status: "completed", data, message: "Too hungry to heal; out of the shelter to find food." };
       }
       await waitMs(WAIT_POLL_MS);
     }
