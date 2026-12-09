@@ -17,7 +17,7 @@ import { STOCKPILE_PRIORITY_ORDER, type StockpileManager, type StockpileSnapshot
 import type { OrganizeStorageRunner } from "../skills/organize-storage.js";
 import type { BaseBuilderRunner } from "../skills/base.js";
 import { EVENING_TICK, isThundering } from "../skills/night-shelter.js";
-import { missingIronKitFor } from "../skills/armor.js";
+import { missingIronKitFor, nextToolUpgradesFor } from "../skills/armor.js";
 import type { Scheduler } from "./scheduler.js";
 import { TaskPriority, TaskStatus, type Task } from "./task.js";
 import type { AgentState } from "./state.js";
@@ -583,13 +583,13 @@ export class BackgroundManager {
     // goals and land development: as the last rung of the deterministic
     // ladder the upgrade never ran in 12 hours and four deaths (2026-10-22).
     if (this.opts.config.behavior?.auto_upgrade_tools !== false && !this.kindBlocked("upgrade")
-      && !this.nightFalling() && !isThundering(bot) && missingIronKitFor(bot).length > 0) {
-      logger.info({ missing: missingIronKitFor(bot).map((piece) => piece.item) }, "shield or iron armor missing; upgrading equipment");
+      && !this.nightFalling() && !isThundering(bot) && missingIronKitFor(bot).length + nextToolUpgradesFor(bot).length > 0) {
+      logger.info({ missing: [...missingIronKitFor(bot).map((piece) => piece.item), ...nextToolUpgradesFor(bot)] }, "iron kit or tools missing; upgrading equipment");
       scheduler.enqueue({
         type: "upgrade_equipment",
         priority: TaskPriority.BACKGROUND,
         source: "background",
-        objective: "Make and put on a shield and iron armor.",
+        objective: "Make and put on a shield and iron armor, then iron tools.",
         parameters: {},
       });
       scheduler.claim();

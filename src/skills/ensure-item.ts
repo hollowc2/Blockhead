@@ -26,7 +26,7 @@ import { carriedItemName } from "./collect-resource.js";
 import type { GatherFoodRunner } from "./gather-food.js";
 import { FOOD_ITEM_NAMES } from "./gather-food.js";
 import { TOOL_FAMILIES } from "./expedition.js";
-import { missingIronKitFor } from "./armor.js";
+import { missingIronKitFor, nextToolUpgradesFor } from "./armor.js";
 import { equipAllArmor } from "../minecraft/primitives.js";
 import { explainPlan, type BlockerExplanation } from "../agent/blockers.js";
 import { withTravel } from "./reasons.js";
@@ -1221,15 +1221,7 @@ export async function runEquipmentUpgrade(
     upgraded.push(piece.item);
     await equipAllArmor(bot, options.signals?.signal);
   }
-  const familyNames: readonly ("pickaxe" | "axe")[] = ["pickaxe", "axe"];
-  for (const family of familyNames) {
-    const ladder = TOOL_FAMILIES[family].slice(0, 3);
-    let carriedTier = -1;
-    for (let i = 0; i < ladder.length; i++) {
-      if (countItem(bot, ladder[i] ?? "") > 0) carriedTier = i;
-    }
-    const next = ladder[carriedTier + 1];
-    if (next === undefined) continue;
+  for (const next of nextToolUpgradesFor(bot)) {
     const result = await runner.run(next, 1, { mode: "ensure", signals: options.signals });
     if (!result.ok) return stopped(result);
     upgraded.push(next);

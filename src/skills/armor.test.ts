@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ironKitPlan, leatherArmorPlan, missingIronKit } from "./armor.js";
+import { ironKitPlan, leatherArmorPlan, missingIronKit, nextToolUpgrades } from "./armor.js";
 
 test("leather goes to the best protection first, skipping covered slots", () => {
   // 9 leather (carried before deaths 62-72): a chestplate, not helmet+boots.
@@ -20,4 +20,12 @@ test("the iron kit skips worn or carried pieces and pays for the shield first", 
   assert.deepEqual(ironKitPlan(6, missing), ["shield", "iron_helmet"]);
   assert.deepEqual(ironKitPlan(18, missing), ["shield", "iron_chestplate", "iron_helmet", "iron_boots"]);
   assert.deepEqual(ironKitPlan(0, missing), []);
+});
+
+test("after the kit, each tool climbs one tier toward iron; diamond counts as done", () => {
+  // 2026-12-09: in iron armor with a stone pickaxe and sword, nothing upgraded them.
+  assert.deepEqual(nextToolUpgrades(["stone_pickaxe", "stone_sword", "stone_axe", "wooden_axe"]), ["iron_pickaxe", "iron_sword", "iron_axe"]);
+  assert.deepEqual(nextToolUpgrades(["iron_pickaxe", "iron_sword", "iron_axe"]), []);
+  assert.deepEqual(nextToolUpgrades(["diamond_pickaxe", "stone_sword", "iron_axe"]), ["iron_sword"]);
+  assert.deepEqual(nextToolUpgrades(["stone_pickaxe", "iron_axe"]), ["iron_pickaxe", "wooden_sword"]);
 });

@@ -114,6 +114,37 @@ export function missingIronKitFor(bot: Bot): typeof IRON_KIT[number][] {
   return missingIronKit(bot.inventory.items().map((item) => item.name), worn);
 }
 
+/**
+ * Tool ladders climbed to iron once the kit is on: the iron pickaxe opens
+ * diamonds, the iron sword wins the fights. With only the kit counted the
+ * background stopped upgrading at the boots, and the bot carried a stone
+ * pickaxe and sword in full iron armor (2026-12-09).
+ */
+export const IRON_TOOL_LADDERS: readonly (readonly string[])[] = [
+  ["wooden_pickaxe", "stone_pickaxe", "iron_pickaxe"],
+  ["wooden_sword", "stone_sword", "iron_sword"],
+  ["wooden_axe", "stone_axe", "iron_axe"],
+];
+
+/** The next tier of each tool still below iron, given every carried item name. */
+export function nextToolUpgrades(owned: readonly string[]): string[] {
+  return IRON_TOOL_LADDERS.flatMap((ladder) => {
+    const family = ladder[0]!.replace(/^wooden_/, "");
+    if (owned.some((name) => name === `diamond_${family}` || name === `netherite_${family}`)) return [];
+    let tier = -1;
+    ladder.forEach((item, i) => { if (owned.includes(item)) tier = i; });
+    const next = ladder[tier + 1];
+    return next === undefined ? [] : [next];
+  });
+}
+
+/** The tool upgrades this bot still has ahead of it. */
+export function nextToolUpgradesFor(bot: Bot): string[] {
+  // Telemetry/test adapters without a full inventory cannot be judged.
+  if (bot.inventory?.items === undefined || bot.inventory.slots === undefined) return [];
+  return nextToolUpgrades(bot.inventory.items().map((item) => item.name));
+}
+
 /** The kit pieces `ingots` pays for, in priority order. */
 export function ironKitPlan(ingots: number, missing: readonly typeof IRON_KIT[number][]): string[] {
   const plan: string[] = [];
