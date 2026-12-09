@@ -167,6 +167,21 @@ export async function wallInPlace(bot: Bot, signal?: AbortSignal): Promise<boole
   return sealed(0, 2, 0) && [[1, 0], [-1, 0], [0, 1], [0, -1]].every(([dx, dz]) => sealed(dx!, 0, dz!) && sealed(dx!, 1, dz!));
 }
 
+/**
+ * With no armor and no shield the bot breaks off sooner: two skeletons took
+ * it from 20 to 6.8 in 11 seconds and finished it during the retreat that
+ * began at the usual floor of 8 (2026-12-09 14:23, after its iron kit was
+ * lost in a cave).
+ */
+const UNPROTECTED_RETREAT_HEALTH = 12;
+
+/** Nothing worn in the armor slots (5-8) and no shield in the off hand. */
+export function unprotected(bot: Bot): boolean {
+  const slots = bot.inventory?.slots;
+  if (slots === undefined) return false;
+  return [5, 6, 7, 8, 45].every((slot) => slots[slot] == null);
+}
+
 /** True when a shield is in the off hand (inventory slot 45). */
 export function holdsShield(bot: Bot): boolean {
   return bot.inventory?.slots?.[45]?.name === "shield";
@@ -508,7 +523,7 @@ export class DefenseRunner {
     if (!targetInMelee && this.nearestHostile(null, MELEE_RADIUS, target.id) !== null) return "retarget";
     // Low on health, the bot runs unless one mob alone is on it: turning
     // away from two at once only trades the fight for death in place.
-    if (allowRetreat && belowHealthRetreat(bot.health) && this.hostilesWithin(MELEE_RADIUS) !== 1) return "retreat";
+    if (allowRetreat && belowHealthRetreat(bot.health, unprotected(bot) ? UNPROTECTED_RETREAT_HEALTH : undefined) && this.hostilesWithin(MELEE_RADIUS) !== 1) return "retreat";
     if (farSince === null) return null;
     if (targetDistance > UNREACHABLE_DISTANCE) {
       const now = Date.now();

@@ -9,7 +9,7 @@ import { EventBus } from "../events/bus.js";
 import type { SkillsRepository } from "../memory/skills.js";
 import type { TravelWaitOptions, TravelWaitResult } from "../minecraft/movement.js";
 import { deathSiteDanger, waitForClearSite } from "./death-recovery.js";
-import { DefenseRunner, perchHolds, retreatTarget, type DefenseActions } from "./defense.js";
+import { DefenseRunner, perchHolds, retreatTarget, unprotected, type DefenseActions } from "./defense.js";
 
 type Point = { x: number; y: number; z: number };
 type Mob = { id: number; type: string; name: string; position: Point; health?: number };
@@ -497,4 +497,20 @@ test("outnumbered underground, the reflex walls in instead of running into rock"
   assert.equal(result.ok, true);
   assert.match(result.message ?? "", /walled in/);
   assert.equal(h.travels.length, 0, "no run into the rock");
+});
+
+test("with no armor and no shield the bot breaks off at 12 health, not 8", async () => {
+  // 2026-12-09 14:23: two skeletons, 20 -> 6.8 in 11 s, dead in the retreat.
+  const bare = { inventory: { slots: [] } } as unknown as Bot;
+  const shielded = { inventory: { slots: Object.assign([], { 45: { name: "shield" } }) } } as unknown as Bot;
+  assert.equal(unprotected(bare), true);
+  assert.equal(unprotected(shielded), false);
+  const h = harness();
+  (h.bot as unknown as { inventory: { items: () => []; slots: [] } }).inventory = { items: () => [], slots: [] };
+  // Two archers out of melee range, as at 14:23.
+  const skeleton = h.add(mob(7, "skeleton", { x: 24.5, y: 64, z: 0 }));
+  h.add(mob(8, "skeleton", { x: 24, y: 64, z: 3 }));
+  h.hooks.attack = async () => { h.bot.health = 11; await new Promise((resolve) => setTimeout(resolve, 600)); skeleton.health = 0; };
+  const result = await h.runner.defendSelf({ reflex: true, radius: 24 });
+  assert.equal(result.data?.retreated, true, result.message);
 });
