@@ -531,13 +531,25 @@ export class BackgroundManager {
       const deaths = (this.opts.recentDeathTimes?.() ?? []).filter(at => at >= Date.parse(unsafeGoal.createdAt)).length;
       if (deaths >= GOAL_MAX_DEATHS) this.opts.goals!.cancel(`given up after ${deaths} deaths working toward it`);
     }
+    // A bed already carried goes down before anything else: no other work
+    // runs at night, and without it the night is spent failing to shelter.
+    if (carriesBed(bot) && !this.kindBlocked("bed") && homeLacksBed(bot, this.opts.state.home)
+      && scheduler.active?.workKey !== "obtain-bed" && !scheduler.queued.some((task) => task.workKey === "obtain-bed")) {
+      logger.info("carrying a bed and home has none; placing it");
+      scheduler.enqueue({ type: "obtain_bed", priority: TaskPriority.BACKGROUND, source: "background", objective: "Place the carried bed at home.", parameters: {}, workKey: "obtain-bed" });
+      scheduler.claim();
+      return;
+    }
     const readiness = workReadiness(bot);
     if (readiness !== null) {
       if (this.lastBlockNotice.get("readiness") !== readiness.reason) {
         logger.info({ reason: readiness.reason }, "background waiting for safe work readiness");
         this.lastBlockNotice.set("readiness", readiness.reason);
       }
-      if (readiness.item !== undefined && !this.kindBlocked(`rearm:${readiness.item}`)) {
+      // Only what may run now: a bread run held for the night was enqueued
+      // and cancelled every second (2026-12-09 15:52).
+      const rearm = readiness.item === undefined ? null : { type: "ensure_item", source: "background", parameters: { item: readiness.item } } as unknown as Task;
+      if (readiness.item !== undefined && !this.kindBlocked(`rearm:${readiness.item}`) && rearm !== null && taskSafeToRun(bot, rearm)) {
         scheduler.enqueue({ type: "ensure_item", priority: TaskPriority.MAINTENANCE, source: "background", objective: readiness.reason, parameters: { item: readiness.item, quantity: readiness.quantity ?? 1 }, workKey: `background:rearm:${readiness.item}` });
         scheduler.claim();
       }
