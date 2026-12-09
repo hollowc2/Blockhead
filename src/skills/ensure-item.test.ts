@@ -499,7 +499,7 @@ async function equipmentHarness(failAt?: string, interrupted = false) {
 test("equipment pass makes and equips protection before spending iron on optional tools", async () => {
   const { calls, result } = await equipmentHarness();
   assert.equal(result.ok, true);
-  assert.deepEqual(calls, ["equip", "shield", "equip", "iron_chestplate", "equip", "iron_helmet", "equip", "iron_boots", "equip", "iron_pickaxe", "wooden_sword", "iron_axe"]);
+  assert.deepEqual(calls, ["equip", "shield", "equip", "iron_chestplate", "equip", "iron_helmet", "equip", "iron_boots", "equip", "wooden_sword", "iron_pickaxe", "iron_axe"]);
 });
 
 test("equipment pass keeps a failed prerequisite's actual cause and stops further trips", async () => {
@@ -523,7 +523,7 @@ test("a tool prerequisite failure also ends the equipment pass", async () => {
   const { calls, result } = await equipmentHarness("iron_pickaxe");
   assert.equal(result.status, "failed");
   assert.equal(calls.includes("iron_axe"), false);
-  assert.deepEqual(result.data?.upgraded, ["shield", "iron_chestplate", "iron_helmet", "iron_boots"]);
+  assert.deepEqual(result.data?.upgraded, ["shield", "iron_chestplate", "iron_helmet", "iron_boots", "wooden_sword"]);
 });
 
 test("from a cave under the base, the home crafting table is used instead of crafting another", async () => {

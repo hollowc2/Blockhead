@@ -128,7 +128,11 @@ export const IRON_TOOL_LADDERS: readonly (readonly string[])[] = [
   ["wooden_axe", "stone_axe", "iron_axe"],
 ];
 
-/** The next tier of each tool still below iron, given every carried item name. */
+/**
+ * The next tier of each tool, given every carried item name, lowest tier
+ * first: the iron sword before the diamond pickaxe, so the bot is armed
+ * before its first trip to diamond depth (2026-12-09 12:40).
+ */
 export function nextToolUpgrades(owned: readonly string[]): string[] {
   return IRON_TOOL_LADDERS.flatMap((ladder) => {
     const family = ladder[0]!.replace(/^wooden_/, "");
@@ -136,8 +140,8 @@ export function nextToolUpgrades(owned: readonly string[]): string[] {
     let tier = -1;
     ladder.forEach((item, i) => { if (owned.includes(item)) tier = i; });
     const next = ladder[tier + 1];
-    return next === undefined ? [] : [next];
-  });
+    return next === undefined ? [] : [{ next, tier: tier + 1 }];
+  }).sort((a, b) => a.tier - b.tier).map((step) => step.next);
 }
 
 /** The tool upgrades this bot still has ahead of it. */

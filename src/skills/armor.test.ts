@@ -26,7 +26,8 @@ test("after the kit, each tool climbs one tier toward iron; diamond counts as do
   // 2026-12-09: in iron armor with a stone pickaxe and sword, nothing upgraded them.
   assert.deepEqual(nextToolUpgrades(["stone_pickaxe", "stone_sword", "stone_axe", "wooden_axe"]), ["iron_pickaxe", "iron_sword", "iron_axe"]);
   assert.deepEqual(nextToolUpgrades(["iron_pickaxe", "iron_sword", "iron_axe"]), ["diamond_pickaxe"], "the pickaxe goes on to diamond");
+  assert.deepEqual(nextToolUpgrades(["iron_pickaxe", "stone_sword", "stone_axe"]), ["iron_sword", "iron_axe", "diamond_pickaxe"], "armed before diamond depth");
   assert.deepEqual(nextToolUpgrades(["diamond_pickaxe", "iron_sword", "iron_axe"]), []);
   assert.deepEqual(nextToolUpgrades(["diamond_pickaxe", "stone_sword", "iron_axe"]), ["iron_sword"]);
-  assert.deepEqual(nextToolUpgrades(["stone_pickaxe", "iron_axe"]), ["iron_pickaxe", "wooden_sword"]);
+  assert.deepEqual(nextToolUpgrades(["stone_pickaxe", "iron_axe"]), ["wooden_sword", "iron_pickaxe"], "lowest tier first");
 });
