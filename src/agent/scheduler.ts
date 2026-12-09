@@ -3,7 +3,7 @@ import { logger } from "../logger.js";
 import type { EventBus } from "../events/bus.js";
 import type { TasksRepository } from "../memory/tasks.js";
 import { ActionWatchdog, actionFingerprint, type BlockView } from "./watchdog.js";
-import { TaskStatus, type NewTask, type Task } from "./task.js";
+import { SURVIVAL_TASK_TYPES, TaskStatus, type NewTask, type Task } from "./task.js";
 import { WorldActionExecutor, type WorldActionLease, type WorldActionOptions } from "./world-actions.js";
 import type { Reason } from "../trace/reasons.js";
 
@@ -439,7 +439,16 @@ export class Scheduler {
       logger.info({ taskId: task.id }, "task paused by preemption");
       // Never reactivate the task that was just paused: a pause settles with
       // the task parked until a later claim resumes it.
-      return this.claimNext(task.id);
+      const next = this.claimNext(task.id);
+      // Giving way to survival work (heading home at dusk, a shelter, a
+      // fight) is not a failed attempt. Counted as one, the dusk return
+      // alone used up an errand's resume budget and it was abandoned
+      // (2026-12-09 11:13, "abandoned after 4 interrupted attempts").
+      if (next !== null && SURVIVAL_TASK_TYPES.has(next.type) && (task.attempts ?? 0) > 0) {
+        task.attempts = (task.attempts ?? 0) - 1;
+        this.tasks.update(task);
+      }
+      return next;
     }
   }
 

@@ -449,3 +449,26 @@ test("held tasks rehydrate as held", () => {
   assert.equal(restarted.claim(), null);
   assert.ok(restarted.queued[0]?.heldAt);
 });
+
+test("an errand that gives way to survival work keeps its resume budget; other preemptions still count", () => {
+  // 2026-12-09 11:13: the dusk return paused an errand, which then failed
+  // "abandoned after 4 interrupted attempts" the moment it resumed at home.
+  const { scheduler: s } = newHarness();
+  const errand = s.enqueue({ type: "upgrade_equipment", priority: TaskPriority.BACKGROUND, source: "background", objective: "iron", parameters: {} });
+  assert.equal(s.claim()?.id, errand.id);
+  assert.equal(errand.attempts, 1);
+  for (let night = 0; night < 5; night++) {
+    const home = s.enqueue({ type: "go_home", priority: TaskPriority.INTERRUPT, source: "maintenance", objective: "dusk", parameters: {}, workKey: "dusk-return" });
+    s.claim();
+    s.settleInterrupted();
+    assert.equal(s.active?.id, home.id);
+    s.completeActive();
+    assert.equal(s.active?.id, errand.id, "the errand resumes");
+  }
+  assert.equal(errand.attempts, 1, "five dusk returns cost the errand nothing");
+  s.enqueue(userTask("Gather 32 oak logs."));
+  s.claim();
+  s.settleInterrupted();
+  s.completeActive();
+  assert.equal(errand.attempts, 2, "giving way to other work still counts");
+});

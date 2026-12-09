@@ -60,6 +60,9 @@ export interface Task {
   heldAt?: string;
 }
 
+/** Work that keeps the bot alive; it runs at any hour and preempts errands by design. */
+export const SURVIVAL_TASK_TYPES: ReadonlySet<string> = new Set(["defend_self", "defend_player", "go_home", "sleep", "night_shelter", "eat", "gather_food", "death_recovery", "world_project_return"]);
+
 /** Task inputs before the system assigns identity and lifecycle fields. */
 export type NewTask = Omit<Task, "id" | "status" | "createdAt">;
 

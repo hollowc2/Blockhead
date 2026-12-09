@@ -4,14 +4,14 @@ import type { EventBus } from "../events/bus.js";
 import { isCreativeMode } from "../minecraft/mode.js";
 import { nearestThreat } from "./self-defense.js";
 import type { Scheduler } from "./scheduler.js";
-import { TaskPriority, type Task } from "./task.js";
+import { SURVIVAL_TASK_TYPES, TaskPriority, type Task } from "./task.js";
 import { hasFoodForWork } from "./work-readiness.js";
 import { EVENING_TICK } from "../skills/night-shelter.js";
 
 /** Survival work remains runnable while discretionary checkpoints wait. */
 export function taskSafeToRun(bot: Bot, task: Task): boolean {
   if (isCreativeMode(bot) || task.source === "user" || task.source === "system") return true;
-  if (["defend_self", "defend_player", "go_home", "sleep", "night_shelter", "eat", "gather_food", "death_recovery", "world_project_return"].includes(task.type)) return true;
+  if (SURVIVAL_TASK_TYPES.has(task.type)) return true;
   if (task.type === "stockpile_maintenance" && task.parameters.kind === "food") return true;
   if (task.type === "ensure_item" && task.parameters.item === "bread") return true;
   if (eveningOutside(bot)) return false;
