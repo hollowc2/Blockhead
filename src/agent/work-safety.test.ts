@@ -121,3 +121,28 @@ test("a scan between login and spawn claims no work (2026-12-01)", () => {
     assert.equal((scheduler.active as { type: string } | null)?.type, "night_shelter");
   } finally { db.close(); }
 });
+test("from evening the paused errand waits for morning; going home and sleeping still run", () => {
+  // 2026-12-09 11:02: the dusk return brought the bot home three times and
+  // the paused equipment upgrade walked it back out to mine each time.
+  const h = harness();
+  try {
+    h.bot.food = 20;
+    h.bot.inventory = { items: () => [{ name: "bread", count: 6 }] } as never;
+    (h.bot as unknown as { game: { dimension: string } }).game = { dimension: "overworld" };
+    const time = { timeOfDay: 6_000 };
+    (h.bot as unknown as { time: typeof time }).time = time;
+    const errand = h.scheduler.enqueue({ type: "upgrade_equipment", source: "background", priority: TaskPriority.BACKGROUND, objective: "iron", parameters: {} });
+    const owner = h.scheduler.enqueue({ type: "collect_resource", source: "user", priority: TaskPriority.FOREGROUND, objective: "logs", parameters: {} });
+    const sleep = h.scheduler.enqueue({ type: "sleep", source: "background", priority: TaskPriority.BACKGROUND, objective: "sleep", parameters: {} });
+    assert.equal(taskSafeToRun(h.bot, errand), true);
+    time.timeOfDay = 11_874;
+    assert.equal(taskSafeToRun(h.bot, errand), false);
+    assert.equal(taskSafeToRun(h.bot, owner), true, "the owner decides the night");
+    assert.equal(taskSafeToRun(h.bot, sleep), true);
+    (h.bot as unknown as { game: { dimension: string } }).game = { dimension: "the_nether" };
+    assert.equal(taskSafeToRun(h.bot, errand), true, "no night in the nether");
+    (h.bot as unknown as { game: { dimension: string } }).game = { dimension: "overworld" };
+    time.timeOfDay = 200;
+    assert.equal(taskSafeToRun(h.bot, errand), true, "morning");
+  } finally { h.close(); }
+});

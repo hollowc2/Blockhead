@@ -6,6 +6,7 @@ import { nearestThreat } from "./self-defense.js";
 import type { Scheduler } from "./scheduler.js";
 import { TaskPriority, type Task } from "./task.js";
 import { hasFoodForWork } from "./work-readiness.js";
+import { EVENING_TICK } from "../skills/night-shelter.js";
 
 /** Survival work remains runnable while discretionary checkpoints wait. */
 export function taskSafeToRun(bot: Bot, task: Task): boolean {
@@ -13,7 +14,19 @@ export function taskSafeToRun(bot: Bot, task: Task): boolean {
   if (["defend_self", "defend_player", "go_home", "sleep", "night_shelter", "eat", "gather_food", "death_recovery", "world_project_return"].includes(task.type)) return true;
   if (task.type === "stockpile_maintenance" && task.parameters.kind === "food") return true;
   if (task.type === "ensure_item" && task.parameters.item === "bread") return true;
+  if (eveningOutside(bot)) return false;
   return bot.entity !== null && bot.health >= 14 && nearestThreat(bot) === null && hasFoodForWork(bot);
+}
+
+/**
+ * Evening through night in the overworld: errands wait for morning. The
+ * dusk return brought the bot home at 11174 on 2026-12-09, and the paused
+ * equipment upgrade resumed on arrival and walked it back out to mine.
+ */
+function eveningOutside(bot: Bot): boolean {
+  const timeOfDay = bot.time?.timeOfDay;
+  if (typeof timeOfDay !== "number" || timeOfDay < EVENING_TICK) return false;
+  return String(bot.game?.dimension ?? "overworld").replace(/^minecraft:/, "").startsWith("overworld");
 }
 
 export class WorkSafetyCoordinator {
