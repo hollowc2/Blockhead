@@ -480,3 +480,21 @@ test("a guarded death site is waited out until the drops are due to despawn", as
   // A pause (self-defense preempting) ends the wait as an interruption.
   assert.equal(await waitForClearSite(() => "skeleton", 60_000, () => false, pause, now), "interrupted");
 });
+
+test("outnumbered underground, the reflex walls in instead of running into rock", async () => {
+  // 2026-12-09 12:56: in a cave of zombies, a witch and endermen the run
+  // failed at 7 health and the bot died with its whole iron kit.
+  const h = harness({ self: { x: 20, y: 40, z: 0 } });
+  (h.runner as unknown as { opts: { state: { home: Point } } }).opts.state.home = HOME;
+  (h.bot as unknown as { blockAt: (p: Point) => { name: string; boundingBox: string } }).blockAt = (p) => p.y >= 42 ? { name: "stone", boundingBox: "block" } : { name: "air", boundingBox: "empty" };
+  let walled = 0;
+  (h.runner as unknown as { actions: DefenseActions }).actions.wallIn = async () => { walled += 1; return true; };
+  h.add(mob(7, "zombie", { x: 22, y: 40, z: 0 }));
+  h.add(mob(8, "zombie", { x: 24, y: 40, z: 2 }));
+  h.add(mob(9, "witch", { x: 25, y: 40, z: -2 }));
+  const result = await h.runner.defendSelf({ reflex: true, radius: 24 });
+  assert.equal(walled, 1);
+  assert.equal(result.ok, true);
+  assert.match(result.message ?? "", /walled in/);
+  assert.equal(h.travels.length, 0, "no run into the rock");
+});

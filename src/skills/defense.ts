@@ -8,9 +8,10 @@ import type { MinecraftConfig } from "../config/schema.js";
 import type { EventBus } from "../events/bus.js";
 import type { SkillsRepository } from "../memory/skills.js";
 import { findItem, itemsSummary } from "../minecraft/inventory.js";
-import { pillarBlockCount, swimToShore, towerUp, travelAndWait } from "../minecraft/movement.js";
+import { hasRoof, pillarBlockCount, swimToShore, towerUp, travelAndWait } from "../minecraft/movement.js";
+import { hutPlacements, type CellLookup } from "./night-shelter.js";
 import { asEscapeMove } from "../agent/world-actions.js";
-import { equipItem, pvpAttack, pvpStop } from "../minecraft/primitives.js";
+import { equipItem, placeBlock, pvpAttack, pvpStop } from "../minecraft/primitives.js";
 import { attackTargetAllowed, combatOutcomeObserved, isHumanTarget, isMobEntity, HOSTILE_MOB_NAMES, PROVOKED_ONLY_MOB_NAMES } from "../policy/combat.js";
 import { belowHealthRetreat, checkHealthRetreat, HEALTH_RETREAT_THRESHOLD } from "../policy/safety.js";
 import { gameChatBudgetAllows, withTimeout, type SkillResult } from "./skill-library.js";
@@ -79,6 +80,8 @@ const CREEPER_HIT_REACH = 3;
 const CREEPER_HIT_BACKOFF = 5;
 /** This many hostiles within CROWD_RADIUS make a self-defense pass run instead of fight. */
 const CROWD_SIZE = 3;
+/** Below home by this much, with a roof overhead, the bot is underground. */
+const UNDERGROUND_DEPTH = 8;
 const CROWD_RADIUS = 10;
 /** How far a swimming bot looks for a bank before the retreat trip: a lake is wider than the movement default. */
 const SHORE_SEARCH_RADIUS = 16;
@@ -124,6 +127,44 @@ export interface DefenseActions {
   tower?: (bot: Bot, steps: number, signal?: AbortSignal) => Promise<number>;
   /** Hold the off-hand shield toward `threat` until it is gone or `ms` passes. */
   shieldBlock?: (bot: Bot, threat: Entity, ms: number, signal?: AbortSignal) => Promise<void>;
+  /** Seal the bot into its own 1x2 cell with carried blocks; true when sealed. */
+  wallIn?: (bot: Bot, signal?: AbortSignal) => Promise<boolean>;
+}
+
+/** Carried blocks a wall-in spends, cheapest first. */
+const WALL_BLOCKS = ["cobblestone", "cobbled_deepslate", "dirt", "andesite", "diorite", "granite", "tuff", "stone", "deepslate", "netherrack"];
+
+/**
+ * Wall in where the bot stands: the four sides at feet and head height and
+ * the roof, as the night shelter's surface hut does. Underground a retreat
+ * runs into rock: in a cave of zombies, a witch and endermen the run failed
+ * at 7 health and the bot died with its whole iron kit (2026-12-09 12:56).
+ */
+export async function wallInPlace(bot: Bot, signal?: AbortSignal): Promise<boolean> {
+  const self = bot.entity?.position;
+  if (self === undefined || self === null) return false;
+  const lookup: CellLookup = (x, y, z) => {
+    const block = bot.blockAt(new Vec3(x, y, z));
+    return block === null ? null : block.name.replace(/^minecraft:/, "");
+  };
+  const feet = { x: Math.floor(self.x), y: Math.floor(self.y), z: Math.floor(self.z) };
+  const placements = hutPlacements(lookup, feet);
+  if (placements === null) return false;
+  for (const { cell, reference } of placements) {
+    if (signal?.aborted === true) return false;
+    if (bot.blockAt(new Vec3(cell.x, cell.y, cell.z))?.boundingBox === "block") continue;
+    const item = WALL_BLOCKS.map((name) => findItem(bot, name)).find((found) => found !== null) ?? null;
+    const against = bot.blockAt(new Vec3(reference.x, reference.y, reference.z));
+    if (item === null || against === null) return false;
+    try {
+      await equipItem(bot, item, signal);
+      await placeBlock(bot, against, new Vec3(cell.x - reference.x, cell.y - reference.y, cell.z - reference.z), signal, cell, item.name);
+    } catch {
+      return false;
+    }
+  }
+  const sealed = (dx: number, dy: number, dz: number): boolean => bot.blockAt(new Vec3(feet.x + dx, feet.y + dy, feet.z + dz))?.boundingBox === "block";
+  return sealed(0, 2, 0) && [[1, 0], [-1, 0], [0, 1], [0, -1]].every(([dx, dz]) => sealed(dx!, 0, dz!) && sealed(dx!, 1, dz!));
 }
 
 /** True when a shield is in the off hand (inventory slot 45). */
@@ -147,7 +188,7 @@ async function raiseShield(bot: Bot, threat: Entity, ms: number, signal?: AbortS
   }
 }
 
-const DEFAULT_ACTIONS: DefenseActions = { travel: travelAndWait, attack: pvpAttack, stop: pvpStop, equip: equipItem, shore: swimToShore, hit: (bot, target) => bot.attack(target), tower: towerUp, shieldBlock: raiseShield };
+const DEFAULT_ACTIONS: DefenseActions = { travel: travelAndWait, attack: pvpAttack, stop: pvpStop, equip: equipItem, shore: swimToShore, hit: (bot, target) => bot.attack(target), tower: towerUp, shieldBlock: raiseShield, wallIn: wallInPlace };
 
 export interface DefenseOptions {
   bot: Bot;
@@ -562,6 +603,16 @@ export class DefenseRunner {
     return travel.status === "arrived" || travel.status === "already_there";
   }
 
+  /** Under a roof well below home: caves and mine tunnels, where a run meets rock. */
+  private underground(): boolean {
+    const bot = this.opts.bot;
+    const self = bot.entity?.position;
+    if (self === undefined || self === null || typeof bot.blockAt !== "function") return false;
+    const home = this.opts.state.home;
+    if (home !== null && self.y > home.y - UNDERGROUND_DEPTH) return false;
+    try { return hasRoof(bot, new Vec3(self.x, self.y, self.z)); } catch { return false; }
+  }
+
   /** Live hostile mobs within `radius`, nearest first. */
   private hostilesNear(radius: number): Entity[] {
     const self = this.opts.bot.entity?.position;
@@ -623,6 +674,16 @@ export class DefenseRunner {
     if (data.kind === "self") {
       const perched = await this.perchFight(data, reason);
       if (perched !== null) return perched;
+      // Underground there is nowhere to run: seal in and let the shelter heal.
+      if (this.underground() && this.actions.wallIn !== undefined) {
+        const sealed = await asEscapeMove(() => this.actions.wallIn!(this.opts.bot, this.signals?.signal)).catch(() => false);
+        if (this.stopRequested) return this.interrupted(data);
+        if (sealed) {
+          this.opts.logger.warn({ reason, health: this.opts.bot.health }, "defense: underground with nowhere to run; walled in");
+          data.retreated = true;
+          return { ok: true, status: "completed", data, message: `walled in: ${reason}` };
+        }
+      }
     }
     const escaped = await this.retreat(reason);
     if (this.stopRequested) return this.interrupted(data);
