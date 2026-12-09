@@ -12,8 +12,11 @@ import { EVENING_TICK } from "../skills/night-shelter.js";
 export function taskSafeToRun(bot: Bot, task: Task): boolean {
   if (isCreativeMode(bot) || task.source === "user" || task.source === "system") return true;
   if (SURVIVAL_TASK_TYPES.has(task.type)) return true;
-  if (task.type === "stockpile_maintenance" && task.parameters.kind === "food") return true;
-  if (task.type === "ensure_item" && task.parameters.item === "bread") return true;
+  // Food runs at any hour only when none is carried: with 6 bread in the
+  // pack, a food restock walked the fields 50 blocks out at night and the
+  // zombies killed the bot twice (2026-12-09 13:25, 13:27).
+  const food = (task.type === "stockpile_maintenance" && task.parameters.kind === "food") || (task.type === "ensure_item" && task.parameters.item === "bread");
+  if (food && (!eveningOutside(bot) || !hasFoodForWork(bot))) return true;
   if (eveningOutside(bot)) return false;
   return bot.entity !== null && bot.health >= 14 && nearestThreat(bot) === null && hasFoodForWork(bot);
 }

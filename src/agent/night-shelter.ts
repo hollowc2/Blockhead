@@ -14,8 +14,13 @@ import { TaskPriority, TaskStatus, type Task } from "./task.js";
 const CHECK_INTERVAL_MS = 5_000;
 /** A failed shelter run stands down this long before the next attempt. */
 const FAILURE_COOLDOWN_MS = 60_000;
-/** Within this distance of home, a bed there means the sleep path covers the night. */
-const BED_HOME_RADIUS = 48;
+/**
+ * Within this distance of home, a bed there means the sleep path covers the
+ * night. At 48 a bot stalled 15 blocks out under home (the dusk return
+ * failed) neither slept nor sheltered, and zombies killed it twice
+ * (2026-12-09 13:25, 13:27); farther than a short walk, it digs in.
+ */
+const BED_HOME_RADIUS = 16;
 /** Scan radius for a bed around home. */
 const BED_SCAN_RADIUS = 16;
 const WORK_KEY = "night-shelter";
@@ -157,7 +162,9 @@ export class NightShelterWatch {
       inWater: (bot.entity as { isInWater?: boolean }).isInWater === true,
       bedAvailable: this.bedAvailable(),
       ownerWorkPending: ownerWorkPending(scheduler),
-      shelterLive: scheduler.active?.workKey === WORK_KEY || scheduler.queued.some((task) => task.workKey === WORK_KEY && task.status !== TaskStatus.BLOCKED),
+      // A trip home already under way covers the night; a shelter queued
+      // behind it would dig in at home after the bot arrived.
+      shelterLive: [WORK_KEY, DUSK_WORK_KEY].some((key) => scheduler.active?.workKey === key || scheduler.queued.some((task) => task.workKey === key && task.status !== TaskStatus.BLOCKED)),
       cooldownActive: this.failedAt !== null && this.now() - this.failedAt < FAILURE_COOLDOWN_MS,
     });
     if (!decision.shelter) return;
