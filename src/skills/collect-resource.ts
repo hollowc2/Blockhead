@@ -16,7 +16,7 @@ import { countStoredItems, deliverCarried, describeDeliveryFailure, withdrawFrom
 import { shedJunk } from "../minecraft/primitives.js";
 import { craftPickaxeInField } from "./field-craft.js";
 import { travelHomeAndWait, travelAndWait } from "../minecraft/movement.js";
-import { branchMine, BRANCH_MINE_DEPTH, nearFailedStair, noteFailedStair, pickMineEntrance } from "./branch-mine.js";
+import { branchMine, BRANCH_MINE_DEPTH, emptyBranchRun, nearFailedStair, noteFailedStair, pickMineEntrance } from "./branch-mine.js";
 import { collectBlocks, findBlockNear, findBlocksNear, findBlocksNearPointRefined, findBlocksNearRefined, hasAirNeighbor, isRawLog, isHarvestableLog } from "../minecraft/world.js";
 import { normalizeDimension, regionContains } from "../minecraft/protection.js";
 import { checkLavaEntry, digsNearHome, isStraightDownTarget, lavaAvoidanceRadius } from "../policy/safety.js";
@@ -493,9 +493,11 @@ export class CollectResourceRunner {
         });
         data.gathered += branch.mined;
         if (this.stopped()) return this.interrupted(data);
-        // A stair that met a cave near the surface starts over on solid rock nearby.
-        if (branch.mined > 0 || !branch.reason.startsWith("stair blocked") || Date.now() > deadline) break;
-        if (from !== undefined) noteFailedStair(bot, from);
+        // A stair that met a cave, or a tunnel that came back empty, starts
+        // over on solid rock nearby, and the next run avoids this start.
+        const empty = emptyBranchRun(branch);
+        if (empty && from !== undefined) noteFailedStair(bot, from);
+        if (!empty || Date.now() > deadline) break;
         const moved = await relocate(branch.reason);
         if (this.stopped()) return this.interrupted(data);
         if (!moved) break;

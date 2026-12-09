@@ -188,6 +188,15 @@ export function noteFailedStair(bot: object, at: Vec3): void {
   if (starts.length > FAILED_STAIR_LIMIT) starts.shift();
 }
 
+/**
+ * A run that found nothing where it dug: its stair start is spent. Only a
+ * blocked stair used to count, so the stair at 23,59,-27 led run after run
+ * to the same caved-in pocket at 24,37,-20 and back empty (2026-12-09).
+ */
+export function emptyBranchRun(result: BranchMineResult): boolean {
+  return result.mined === 0 && /^(stair blocked|tunnel blocked|tunnel finished)/.test(result.reason);
+}
+
 /** True when a stair from `at` would start beside one that already failed. */
 export function nearFailedStair(bot: object, at: Vec3): boolean {
   return (failedStairs.get(bot) ?? []).some((s) => Math.hypot(s.x - at.x, s.z - at.z) <= FAILED_STAIR_RADIUS);

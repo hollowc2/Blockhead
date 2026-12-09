@@ -4,7 +4,7 @@ import type { Bot } from "mineflayer";
 import type { Block } from "prismarine-block";
 import pino from "pino";
 import { Vec3 } from "vec3";
-import { branchMine, freshSide, nearFailedStair, noteFailedStair, pickMineEntrance, stepCells, type BranchMineActions } from "./branch-mine.js";
+import { branchMine, emptyBranchRun, freshSide, nearFailedStair, noteFailedStair, pickMineEntrance, stepCells, type BranchMineActions } from "./branch-mine.js";
 
 /** A solid stone world with a few overrides; dug cells become air. */
 function world(overrides: Record<string, string> = {}) {
@@ -241,4 +241,13 @@ test("a new entrance skips stair starts that already failed, reaching 32 blocks 
   assert.equal(nearFailedStair(bot, new Vec3(14, 70, 2)), true);
   assert.equal(nearFailedStair(bot, new Vec3(8, 64, 0)), false);
   assert.deepEqual(pickMineEntrance(blockAt, from, (p) => nearFailedStair(bot, p))?.toArray(), [32, 64, 0]);
+});
+
+test("a run that came back empty spends its stair start, whatever stopped it", () => {
+  assert.equal(emptyBranchRun({ mined: 0, reason: "tunnel blocked: no floor (a cave or drop)" }), true);
+  assert.equal(emptyBranchRun({ mined: 0, reason: "tunnel finished" }), true);
+  assert.equal(emptyBranchRun({ mined: 0, reason: "stair blocked: oak_planks in the way" }), true);
+  assert.equal(emptyBranchRun({ mined: 2, reason: "tunnel blocked: no floor (a cave or drop)" }), false, "it found ore there");
+  assert.equal(emptyBranchRun({ mined: 0, reason: "interrupted" }), false, "not the start's fault");
+  assert.equal(emptyBranchRun({ mined: 0, reason: "time budget spent" }), false);
 });
