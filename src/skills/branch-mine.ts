@@ -77,6 +77,14 @@ const BRANCH_FRESH_DEPTH = 3;
 const REROUTE_BACK = 8;
 /** Reroutes per run before the cave wins. */
 const MAX_REROUTES = 3;
+/**
+ * A stair blocked far above its depth detours: back up to fresh rock, dig
+ * this many cells sideways, and go on down from there. Every stair from
+ * under home met a cave long before diamond depth (y=-54) and the first
+ * diamond run came home empty (2026-12-09 12:43).
+ */
+const STAIR_DETOUR_STEPS = 4;
+const MAX_STAIR_DETOURS = 3;
 /** Blocks that fall into the opening when the cell under them is dug. */
 const FALLING = /^(gravel|sand|red_sand|suspicious_sand|suspicious_gravel|[a-z_]+_concrete_powder)$/;
 /** Faces to place a floor block against, the one below first. */
@@ -290,6 +298,7 @@ export async function branchMine(o: BranchMineOptions): Promise<BranchMineResult
   logger.info({ from: feet0, dir, targetY: o.targetY, drop: o.drop }, "branch mine: digging down");
 
   // Staircase down.
+  let detours = 0;
   while ((bot.entity?.position.y ?? o.targetY) > o.targetY + 0.5) {
     const stop = stopNow();
     if (stop !== null) return done(stop);
@@ -297,7 +306,20 @@ export async function branchMine(o: BranchMineOptions): Promise<BranchMineResult
     if (stepped !== null) {
       const turned = await turn(o, dir, true);
       if (turned === null) {
-        if ((bot.entity?.position.y ?? Infinity) > o.targetY + STAIR_SETTLE_RANGE) return done(`stair blocked: ${stepped}`);
+        if ((bot.entity?.position.y ?? Infinity) > o.targetY + STAIR_SETTLE_RANGE) {
+          const side: readonly [number, number] | null = detours < MAX_STAIR_DETOURS ? await backUpToFreshRock(o, trail, dir) : null;
+          if (side === null) return done(`stair blocked: ${stepped}`);
+          detours += 1;
+          logger.info({ at: bot.entity?.position.floored(), dir: side, why: stepped }, "branch mine: stair blocked; detouring through fresh rock");
+          for (let k = 0; k < STAIR_DETOUR_STEPS; k++) {
+            const stop = stopNow();
+            if (stop !== null) return done(stop);
+            if (await step(o, side, false) !== null) break;
+            trail.push(bot.entity!.position.floored());
+          }
+          dir = side;
+          continue;
+        }
         logger.info({ at: bot.entity?.position.floored(), why: stepped }, "branch mine: stair blocked near depth; tunnelling here");
         break;
       }

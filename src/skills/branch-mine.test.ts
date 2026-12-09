@@ -126,6 +126,20 @@ test("a tunnel blocked by a cave on every side backs up and branches into fresh 
   assert.equal(result.mined, 1, result.reason);
 });
 
+test("a stair blocked by a cave far above its depth detours through rock and goes on down", async () => {
+  // 2026-12-09 12:43: the first diamond stair met a cave 100 blocks above
+  // y=-54 and came home empty. Here a cave roofs y=30-48 north of z=5.
+  const cave: Record<string, string> = {};
+  for (let x = -10; x <= 30; x++) for (let z = -10; z <= 4; z++) for (let y = 30; y <= 48; y++) cave[String(new Vec3(x, y, z))] = "air";
+  const m = miner(new Vec3(0, 64, 0), cave);
+  let lowest = 64;
+  const travel = m.actions.travel;
+  const actions = { ...m.actions, floor: async () => false, travel: async (bot: Bot, to: Vec3, signal?: AbortSignal) => { lowest = Math.min(lowest, Math.floor(to.y)); return travel(bot, to, signal); } };
+  const result = await branchMine({ bot: m.bot, logger: pino({ level: "silent" }), isOre: isIron, drop: "raw_iron", target: 1, targetY: 20, tunnelLength: 4, deadline: Date.now() + 10_000, actions });
+  assert.ok(!result.reason.startsWith("stair blocked"), result.reason);
+  assert.ok(lowest <= 20, `reached y=${lowest}`);
+});
+
 test("a branch leaves two blocks of rock beside an earlier branch", () => {
   const w = world();
   const feet = new Vec3(30, 20, 0);
