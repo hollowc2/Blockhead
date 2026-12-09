@@ -56,6 +56,18 @@ const STAIR_SETTLE_RANGE = 24;
  * a skeleton and two zombies, unarmored (2026-10-28 19:41).
  */
 const CAVE_OPEN_CELLS = 8;
+/**
+ * Steps walked through already-open tunnel before the miner branches off
+ * into fresh rock. Every iron run from 2026-12-08 18:29 on took the same
+ * stair to the same tunnel at y=21, walked 200 cells of it to the walk cap
+ * and came home with nothing: 1 iron in 28 runs, with thousands of ore
+ * within 100 blocks of home.
+ */
+const OLD_TUNNEL_STEPS = 24;
+/** A branch leaves this much rock on each side, so its walls are fresh. */
+const BRANCH_SPACING = 2;
+/** Cells along a new branch that must be untouched rock. */
+const BRANCH_FRESH_DEPTH = 3;
 /** Blocks that fall into the opening when the cell under them is dug. */
 const FALLING = /^(gravel|sand|red_sand|suspicious_sand|suspicious_gravel|[a-z_]+_concrete_powder)$/;
 /** Faces to place a floor block against, the one below first. */
@@ -277,6 +289,7 @@ export async function branchMine(o: BranchMineOptions): Promise<BranchMineResult
   // it wanders through open cave.
   logger.info({ at: bot.entity?.position.floored(), dir }, "branch mine: tunnelling");
   let digs = 0;
+  let open = 0;
   const counting: BranchMineOptions = { ...o, actions: { ...act(o), dig: async (b, block, signal) => { digs += 1; await act(o).dig(b, block, signal); } } };
   for (let n = 0, walked = 0; n < o.tunnelLength && walked < o.tunnelLength * 4; walked++) {
     const stop = stopNow();
@@ -289,7 +302,18 @@ export async function branchMine(o: BranchMineOptions): Promise<BranchMineResult
       dir = turned;
     }
     trail.push(bot.entity!.position.floored());
-    if (digs === before) continue;
+    if (digs === before) {
+      // Deep in an old tunnel: turn off it into rock no run has opened.
+      const here = bot.entity!.position.floored();
+      const side: readonly [number, number] | null = ++open >= OLD_TUNNEL_STEPS ? freshSide(bot, here, dir) : null;
+      if (side !== null) {
+        logger.info({ at: here, dir: side, walked: open }, "branch mine: old tunnel; branching into fresh rock");
+        dir = side;
+        open = 0;
+      }
+      continue;
+    }
+    open = 0;
     n += 1;
     await mineVisibleOre(o);
     if (n % TORCH_EVERY === 0) await placeTorch(o, dir);
@@ -333,6 +357,30 @@ async function retrace(o: BranchMineOptions, trail: readonly Vec3[]): Promise<nu
     walked += 1;
   }
   return walked;
+}
+
+/**
+ * A side of `feet` (perpendicular to `dir`) whose next few cells, and the
+ * spacing beside them, are all untouched natural rock; null when neither is.
+ * The preferred side alternates along the tunnel so branches fan both ways.
+ */
+export function freshSide(bot: Pick<Bot, "blockAt">, feet: Vec3, dir: readonly [number, number]): readonly [number, number] | null {
+  // `+ 0` turns -0 into 0, so a heading compares equal to DIRECTIONS.
+  const sides = [[dir[1] + 0, -dir[0] + 0], [-dir[1] + 0, dir[0] + 0]] as const;
+  const order = (feet.x + feet.z) % 2 === 0 ? sides : [sides[1], sides[0]] as const;
+  const rock = (p: Vec3): boolean => {
+    const block = bot.blockAt(p);
+    return block !== null && block.boundingBox === "block" && isNaturalBlock(block.name) && !/water|lava/.test(block.name) && !FALLING.test(block.name);
+  };
+  return order.find((side) => {
+    for (let k = 1; k <= BRANCH_FRESH_DEPTH; k++) {
+      for (let l = -BRANCH_SPACING; l <= BRANCH_SPACING; l++) {
+        const cell = feet.offset(side[0] * k + dir[0] * l, 0, side[1] * k + dir[1] * l);
+        if (!rock(cell) || !rock(cell.offset(0, 1, 0))) return false;
+      }
+    }
+    return true;
+  }) ?? null;
 }
 
 function act(o: BranchMineOptions): BranchMineActions {

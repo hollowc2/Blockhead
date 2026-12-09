@@ -4,7 +4,7 @@ import type { Bot } from "mineflayer";
 import type { Block } from "prismarine-block";
 import pino from "pino";
 import { Vec3 } from "vec3";
-import { branchMine, nearFailedStair, noteFailedStair, pickMineEntrance, stepCells, type BranchMineActions } from "./branch-mine.js";
+import { branchMine, freshSide, nearFailedStair, noteFailedStair, pickMineEntrance, stepCells, type BranchMineActions } from "./branch-mine.js";
 
 /** A solid stone world with a few overrides; dug cells become air. */
 function world(overrides: Record<string, string> = {}) {
@@ -103,6 +103,30 @@ test("a repeat run walks the old tunnel and extends it into fresh rock", async (
   for (let x = 1; x <= 16; x++) { m.w.dug.add(new Vec3(x, 20, 0).toString()); m.w.dug.add(new Vec3(x, 21, 0).toString()); }
   const result = await branchMine({ bot: m.bot, logger: pino({ level: "silent" }), isOre: isIron, drop: "raw_iron", target: 1, targetY: 20, tunnelLength: 8, deadline: Date.now() + 10_000, actions: m.actions });
   assert.equal(result.mined, 1, "reached the ore beyond the old tunnel's end");
+});
+
+test("a run deep in an old tunnel branches off into fresh rock instead of walking it to the end", async () => {
+  // 2026-12-08 18:29 on: every iron run walked the same 200-cell tunnel at
+  // y=21 to the walk cap and mined nothing (1 iron in 28 runs). Here the old
+  // tunnel runs 100 cells east; the iron sits in the wall of the branch
+  // 24 cells in, nowhere near the old tunnel.
+  const m = miner(new Vec3(0, 20, 0), { "(25, 20, -8)": "iron_ore" });
+  for (let x = 1; x <= 100; x++) { m.w.dug.add(new Vec3(x, 20, 0).toString()); m.w.dug.add(new Vec3(x, 21, 0).toString()); }
+  const result = await branchMine({ bot: m.bot, logger: pino({ level: "silent" }), isOre: isIron, drop: "raw_iron", target: 1, targetY: 20, tunnelLength: 16, deadline: Date.now() + 10_000, actions: m.actions });
+  assert.equal(result.mined, 1, result.reason);
+});
+
+test("a branch leaves two blocks of rock beside an earlier branch", () => {
+  const w = world();
+  const feet = new Vec3(30, 20, 0);
+  // The main tunnel, and an old branch going north two cells east of here.
+  for (let x = 0; x <= 40; x++) { w.dug.add(new Vec3(x, 20, 0).toString()); w.dug.add(new Vec3(x, 21, 0).toString()); }
+  for (let z = -1; z >= -5; z--) { w.dug.add(new Vec3(32, 20, z).toString()); w.dug.add(new Vec3(32, 21, z).toString()); }
+  const bot = { blockAt: w.blockAt } as unknown as Bot;
+  assert.deepEqual(freshSide(bot, feet, [1, 0]), [0, 1], "north is too close to the old branch; south is fresh");
+  assert.deepEqual(freshSide(bot, new Vec3(36, 20, 0), [1, 0]), [0, -1], "far enough past the old branch, north is fresh");
+  for (let z = 1; z <= 5; z++) { w.dug.add(new Vec3(30, 20, z).toString()); w.dug.add(new Vec3(30, 21, z).toString()); }
+  assert.equal(freshSide(bot, feet, [1, 0]), null);
 });
 
 test("the way back joins the trail at the nearest cell and skips one that will not take a step", async () => {
