@@ -142,7 +142,10 @@ test("from evening the paused errand waits for morning; going home and sleeping 
     const restock = h.scheduler.enqueue({ type: "stockpile_maintenance", source: "background", priority: TaskPriority.BACKGROUND, objective: "food", parameters: { kind: "food" } });
     assert.equal(taskSafeToRun(h.bot, restock), false, "6 bread carried: the food restock waits for morning (13:25)");
     h.bot.inventory = { items: () => [] } as never;
-    assert.equal(taskSafeToRun(h.bot, restock), true, "nothing to eat: food runs at night");
+    assert.equal(taskSafeToRun(h.bot, restock), false, "respawned with a full bar: the restock still waits (14:01)");
+    h.bot.food = 10;
+    assert.equal(taskSafeToRun(h.bot, restock), true, "hungry with nothing to eat: food runs at night");
+    h.bot.food = 20;
     h.bot.inventory = { items: () => [{ name: "bread", count: 6 }] } as never;
     (h.bot as unknown as { game: { dimension: string } }).game = { dimension: "the_nether" };
     assert.equal(taskSafeToRun(h.bot, errand), true, "no night in the nether");

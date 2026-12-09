@@ -8,6 +8,9 @@ import { SURVIVAL_TASK_TYPES, TaskPriority, type Task } from "./task.js";
 import { hasFoodForWork } from "./work-readiness.js";
 import { EVENING_TICK } from "../skills/night-shelter.js";
 
+/** Below this hunger, with nothing carried to eat, food work runs at night. */
+const NIGHT_FOOD_HUNGER = 14;
+
 /** Survival work remains runnable while discretionary checkpoints wait. */
 export function taskSafeToRun(bot: Bot, task: Task): boolean {
   if (isCreativeMode(bot) || task.source === "user" || task.source === "system") return true;
@@ -16,7 +19,10 @@ export function taskSafeToRun(bot: Bot, task: Task): boolean {
   // pack, a food restock walked the fields 50 blocks out at night and the
   // zombies killed the bot twice (2026-12-09 13:25, 13:27).
   const food = (task.type === "stockpile_maintenance" && task.parameters.kind === "food") || (task.type === "ensure_item" && task.parameters.item === "bread");
-  if (food && (!eveningOutside(bot) || !hasFoodForWork(bot))) return true;
+  // Hungry, not merely empty-handed: just respawned with a full bar and no
+  // bread, the restock walked the bot back out at every dusk return (14:01).
+  const hungry = !hasFoodForWork(bot) && Number.isFinite(bot.food) && bot.food < NIGHT_FOOD_HUNGER;
+  if (food && (!eveningOutside(bot) || hungry)) return true;
   if (eveningOutside(bot)) return false;
   return bot.entity !== null && bot.health >= 14 && nearestThreat(bot) === null && hasFoodForWork(bot);
 }
