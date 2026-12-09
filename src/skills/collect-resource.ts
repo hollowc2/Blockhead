@@ -104,6 +104,12 @@ const GATHER_RADIUS = 48;
 /** Tunnel length and time budget for one branch-mining run. */
 const BRANCH_TUNNEL_LENGTH = 48;
 const BRANCH_MINE_BUDGET_MS = 5 * 60_000;
+/**
+ * Extra budget per block of stair down. The stair to diamond depth (y=-54)
+ * is ~120 steps through deepslate and would spend a flat 5 minutes before
+ * the tunnel began.
+ */
+const BRANCH_MINE_MS_PER_DEPTH = 2_000;
 /** New stairs tried elsewhere when one meets a cave near the surface. */
 const BRANCH_MINE_RELOCATIONS = 2;
 /** Cave search radius for a branch-minable ore before digging for it instead. */
@@ -461,7 +467,8 @@ export class CollectResourceRunner {
     const depth = BRANCH_MINE_DEPTH[bare];
     if (depth !== undefined && abort === null && countItem(bot, carriedName) < quantity) {
       this.announce(`No more exposed ${stem} nearby; branch mining for it.`);
-      const deadline = Date.now() + BRANCH_MINE_BUDGET_MS;
+      const descent = Math.max(0, Math.floor(bot.entity?.position.y ?? depth) - depth);
+      const deadline = Date.now() + BRANCH_MINE_BUDGET_MS + descent * BRANCH_MINE_MS_PER_DEPTH;
       // Walk to fresh solid rock away from every stair start that failed.
       const relocate = async (why: string): Promise<boolean> => {
         const here = bot.entity?.position.floored();

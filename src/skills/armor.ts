@@ -121,7 +121,9 @@ export function missingIronKitFor(bot: Bot): typeof IRON_KIT[number][] {
  * pickaxe and sword in full iron armor (2026-12-09).
  */
 export const IRON_TOOL_LADDERS: readonly (readonly string[])[] = [
-  ["wooden_pickaxe", "stone_pickaxe", "iron_pickaxe"],
+  // The pickaxe goes on to diamond: with the iron pickaxe the bot can mine
+  // diamond ore, and the diamond pickaxe is its next tool goal.
+  ["wooden_pickaxe", "stone_pickaxe", "iron_pickaxe", "diamond_pickaxe"],
   ["wooden_sword", "stone_sword", "iron_sword"],
   ["wooden_axe", "stone_axe", "iron_axe"],
 ];
