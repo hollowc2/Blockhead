@@ -534,7 +534,7 @@ export class BackgroundManager {
     // A bed already carried goes down before anything else: no other work
     // runs at night, and without it the night is spent failing to shelter.
     if (carriesBed(bot) && !this.kindBlocked("bed") && homeLacksBed(bot, this.opts.state.home)
-      && scheduler.active?.workKey !== "obtain-bed" && !scheduler.queued.some((task) => task.workKey === "obtain-bed")) {
+      && !scheduler.queued.some((task) => task.workKey === "obtain-bed")) {
       logger.info("carrying a bed and home has none; placing it");
       scheduler.enqueue({ type: "obtain_bed", priority: TaskPriority.BACKGROUND, source: "background", objective: "Place the carried bed at home.", parameters: {}, workKey: "obtain-bed" });
       scheduler.claim();
