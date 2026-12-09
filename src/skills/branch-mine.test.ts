@@ -248,6 +248,19 @@ test("a run that came back empty spends its stair start, whatever stopped it", (
   assert.equal(emptyBranchRun({ mined: 0, reason: "tunnel finished" }), true);
   assert.equal(emptyBranchRun({ mined: 0, reason: "stair blocked: oak_planks in the way" }), true);
   assert.equal(emptyBranchRun({ mined: 2, reason: "tunnel blocked: no floor (a cave or drop)" }), false, "it found ore there");
+  assert.equal(emptyBranchRun({ mined: 0, reason: "water or lava on every side" }), true, "a start in a pond");
   assert.equal(emptyBranchRun({ mined: 0, reason: "interrupted" }), false, "not the start's fault");
   assert.equal(emptyBranchRun({ mined: 0, reason: "time budget spent" }), false);
+});
+
+test("a new entrance is never a dirt islet in a pond", () => {
+  // 2026-12-09 12:31: the start at 6,63,-58 had water on most sides a step down.
+  const w = world();
+  const from = new Vec3(0, 64, 0);
+  // Open air above y=63 over stone, one water cell beside the east start.
+  for (let x = -40; x <= 40; x++) for (let z = -40; z <= 40; z++) for (let y = 64; y <= 74; y++) w.names.set(new Vec3(x, y, z).toString(), "air");
+  w.names.set(new Vec3(15, 63, 0).toString(), "water");
+  const entrance = pickMineEntrance(w.blockAt, from);
+  assert.ok(entrance !== null);
+  assert.ok(!(entrance.x === 16 && entrance.z === 0), `picked ${entrance}`);
 });

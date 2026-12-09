@@ -194,7 +194,7 @@ export function noteFailedStair(bot: object, at: Vec3): void {
  * to the same caved-in pocket at 24,37,-20 and back empty (2026-12-09).
  */
 export function emptyBranchRun(result: BranchMineResult): boolean {
-  return result.mined === 0 && /^(stair blocked|tunnel blocked|tunnel finished)/.test(result.reason);
+  return result.mined === 0 && /^(stair blocked|tunnel blocked|tunnel finished|water or lava on every side)/.test(result.reason);
 }
 
 /** True when a stair from `at` would start beside one that already failed. */
@@ -221,6 +221,12 @@ export function pickMineEntrance(
     const block = blockAt(p);
     return block !== null && block.boundingBox !== "block" && !/water|lava/.test(block.name);
   };
+  const wetAround = (feet: Vec3): boolean => {
+    for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) for (const dy of [-1, -2]) {
+      if (/water|lava/.test(blockAt(feet.offset(dx, dy, dz))?.name ?? "")) return true;
+    }
+    return false;
+  };
   for (const shift of ENTRANCE_RINGS) {
     for (const [dx, dz] of [[1, 0], [0, 1], [-1, 0], [0, -1], [1, 1], [-1, 1], [-1, -1], [1, -1]] as const) {
       const x = from.x + dx * shift;
@@ -231,7 +237,9 @@ export function pickMineEntrance(
         if (!open(feet) || !open(feet.offset(0, 1, 0)) || !solid(feet.offset(0, -1, 0))) continue;
         let rock = true;
         for (let d = 2; d <= ENTRANCE_SOLID_DEPTH + 1 && rock; d++) rock = solid(feet.offset(0, -d, 0));
-        if (rock) return feet;
+        // The first steps go down beside the start: a dirt islet in a pond
+        // passed the rock test and every way down was water (2026-12-09 12:31).
+        if (rock && !wetAround(feet)) return feet;
         break;
       }
     }
