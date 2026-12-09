@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { EventBus } from "../events/bus.js";
-import { TaskDispatcher, type TaskDispatcherOptions } from "./task-dispatcher.js";
+import { TaskDispatcher, type TaskDispatcherOptions, deepOwnFill } from "./task-dispatcher.js";
 import { TaskPriority, TaskStatus, type Task } from "./task.js";
 
 function dispatcher(): TaskDispatcher {
@@ -70,4 +70,15 @@ test("a failure that explains its shortage carries the explanation and announces
   assert.deepEqual(failed, ["Need 18 glass; missing 18 sand. I can gather it."]);
   assert.deepEqual(blockers, [blocker]);
   d.dispose();
+});
+
+test("cobblestone deep under home counts as the bot's own fill; near the surface it stays protected", () => {
+  // 2026-12-09 10:14 and 10:25: iron runs stopped at cobblestone 29 blocks
+  // under home, refused by the home protection.
+  const home = { y: 66 };
+  assert.equal(deepOwnFill("cobblestone", 37, home), true);
+  assert.equal(deepOwnFill("minecraft:cobbled_deepslate", -10, home), true);
+  assert.equal(deepOwnFill("cobblestone", 60, home), false, "the base and its foundations");
+  assert.equal(deepOwnFill("stone_bricks", 20, home), false, "only rough fill");
+  assert.equal(deepOwnFill("cobblestone", 20, null), false);
 });

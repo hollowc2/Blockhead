@@ -209,6 +209,7 @@ export class TaskDispatcher {
     const worldId = this.opts.state.worldId;
     if (mutation.action !== "dig" || mutation.point === undefined || mutation.blockName === undefined || worldId === null || this.opts.placedBlocks === undefined) return false;
     const cell = { x: Math.floor(mutation.point.x), y: Math.floor(mutation.point.y), z: Math.floor(mutation.point.z) };
+    if (deepOwnFill(mutation.blockName, cell.y, this.opts.state.home)) return true;
     try { return this.opts.placedBlocks.placedHere(worldId, dimension, cell, mutation.blockName); }
     catch { return false; }
   }
@@ -1100,4 +1101,17 @@ function taskSpanVerdict(task: Task): { status: SpanStatus; reason: Reason | nul
 
 function isAbortError(err: unknown): boolean {
   return (err instanceof Error && err.name === "AbortError") || /AbortError|operation was aborted/.test(String(err));
+}
+
+/** Depth below home past which cobblestone in the home region is the bot's own fill. */
+const DEEP_FILL_DEPTH = 12;
+
+/**
+ * Cobblestone deep under home is the bot's own: refilled shafts and stair
+ * patches from before the placed-block ledger. Nobody builds 30 blocks down;
+ * the home protection refused it at y=37 under home and two iron runs ended
+ * there with nothing (2026-12-09 10:14, 10:25).
+ */
+export function deepOwnFill(blockName: string, y: number, home: { y: number } | null): boolean {
+  return home !== null && /^cobble(stone|d_deepslate)$/.test(blockName.replace(/^minecraft:/, "")) && y <= home.y - DEEP_FILL_DEPTH;
 }
