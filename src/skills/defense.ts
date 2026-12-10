@@ -9,7 +9,7 @@ import type { EventBus } from "../events/bus.js";
 import type { SkillsRepository } from "../memory/skills.js";
 import { findItem, itemsSummary } from "../minecraft/inventory.js";
 import { hasRoof, pillarBlockCount, swimToShore, towerUp, travelAndWait } from "../minecraft/movement.js";
-import { hutPlacements, type CellLookup } from "./night-shelter.js";
+import { findHutSite, hutPlacements, type CellLookup } from "./night-shelter.js";
 import { CROWD_ZONE_MS, CROWD_ZONE_RADIUS, dangerZones } from "../minecraft/danger-zones.js";
 import { asEscapeMove } from "../agent/world-actions.js";
 import { equipItem, placeBlock, pvpAttack, pvpStop } from "../minecraft/primitives.js";
@@ -132,6 +132,9 @@ export interface DefenseActions {
   wallIn?: (bot: Bot, signal?: AbortSignal) => Promise<true | string>;
 }
 
+/** How far a wall-in looks for a sealable cell, and how long it may take to step there. */
+const WALL_IN_SEARCH_RADIUS = 3;
+const WALL_IN_STEP_MS = 4_000;
 /** Carried blocks a wall-in spends, cheapest first. */
 const WALL_BLOCKS = ["cobblestone", "cobbled_deepslate", "dirt", "andesite", "diorite", "granite", "tuff", "stone", "deepslate", "netherrack"];
 
@@ -148,9 +151,21 @@ export async function wallInPlace(bot: Bot, signal?: AbortSignal): Promise<true 
     const block = bot.blockAt(new Vec3(x, y, z));
     return block === null ? null : block.name.replace(/^minecraft:/, "");
   };
-  const feet = { x: Math.floor(self.x), y: Math.floor(self.y), z: Math.floor(self.z) };
-  const placements = hutPlacements(lookup, feet);
-  if (placements === null) return "no sealable cell here (an open side without a floor, or no roof anchor)";
+  let feet = { x: Math.floor(self.x), y: Math.floor(self.y), z: Math.floor(self.z) };
+  let placements = hutPlacements(lookup, feet);
+  if (placements === null) {
+    // Uneven cave floor leaves the bot's own cell unsealable: an open side
+    // with no floor under it (2026-12-09 23:03, 62,33,8). A sealable cell a
+    // few steps away is walked to first.
+    const blocks = WALL_BLOCKS.reduce((sum, name) => sum + (findItem(bot, name)?.count ?? 0), 0);
+    const site = findHutSite(lookup, feet, blocks, WALL_IN_SEARCH_RADIUS);
+    if (site === null) return "no sealable cell within 3 blocks (open sides without floors, or no roof anchor)";
+    const moved = await travelAndWait(bot, { x: site.feet.x + 0.5, y: site.feet.y, z: site.feet.z + 0.5 }, { range: 0.4, timeoutMs: WALL_IN_STEP_MS, allowDig: false, signal });
+    if (moved.status !== "arrived" && moved.status !== "already_there") return `could not reach the sealable cell at ${site.feet.x},${site.feet.y},${site.feet.z}`;
+    feet = site.feet;
+    placements = hutPlacements(lookup, feet);
+    if (placements === null) return "the sealable cell changed under the bot";
+  }
   for (const { cell, reference } of placements) {
     if (signal?.aborted === true) return "aborted";
     if (bot.blockAt(new Vec3(cell.x, cell.y, cell.z))?.boundingBox === "block") continue;
