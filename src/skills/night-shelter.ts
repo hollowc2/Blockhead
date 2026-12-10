@@ -59,6 +59,8 @@ const SPOT_SEARCH_RADIUS = 6;
  * would have done (2026-11-30, 30 failed shelters in one night).
  */
 const WIDE_SPOT_SEARCH_RADIUS = 12;
+/** The last hut search, past home's floors and pits to open ground. */
+const FAR_SPOT_SEARCH_RADIUS = 24;
 /** How far above/below the bot's feet the surface of a candidate column may be. */
 const SPOT_SEARCH_HEIGHT = 2;
 /** Shaft depth below the surface feet level. */
@@ -425,7 +427,9 @@ export class NightShelterRunner {
     const nearHut = spot === null ? findHutSite(cell, origin, blocks) : null;
     if (spot === null && nearHut === null) spot = findShelterSpot(cell, origin, hasPickaxe, WIDE_SPOT_SEARCH_RADIUS);
     if (spot === null) {
-      const hut = nearHut ?? findHutSite(cell, origin, blocks, WIDE_SPOT_SEARCH_RADIUS);
+      // Home's floors, pits and walls fill the wide ring too: a bedless night
+      // there failed to shelter every minute (2026-12-09 15:46-15:56).
+      const hut = nearHut ?? findHutSite(cell, origin, blocks, WIDE_SPOT_SEARCH_RADIUS) ?? findHutSite(cell, origin, blocks, FAR_SPOT_SEARCH_RADIUS);
       if (hut === null) return { ...this.fail(data, "RESOURCE_NOT_FOUND", "no safe ground to dig a night shelter in nearby"), reason: "world.no_safe_ground" };
       return this.buildHut(data, hut.feet);
     }

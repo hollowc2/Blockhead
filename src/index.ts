@@ -29,6 +29,7 @@ import { BackgroundFailuresRepository } from "./memory/background-failures.js";
 import { GoalsRepository } from "./memory/goals.js";
 import { ResourceSitesRepository } from "./memory/resource-sites.js";
 import { DeathEventsRepository } from "./memory/deaths.js";
+import { DEATH_ZONE_MS, DEATH_ZONE_RADIUS, dangerZones } from "./minecraft/danger-zones.js";
 import { AgentState } from "./agent/state.js";
 import { Scheduler } from "./agent/scheduler.js";
 import { WorldProjectManager } from "./agent/world-projects.js";
@@ -277,6 +278,13 @@ if (planner !== undefined) logger.info({ maxRecoveries: config.llm?.planner_max_
 const storage = new StorageRepository(db);
 const sites = new ResourceSitesRepository(db);
 const deaths = new DeathEventsRepository(db);
+// Deaths in the last hour still mark their sites after a restart.
+if (state.worldId !== null) {
+  for (const death of deaths.list(state.worldId, 20)) {
+    const age = Date.now() - Date.parse(death.createdAt);
+    if (Number.isFinite(age) && age < DEATH_ZONE_MS) dangerZones.add(death, "died here", DEATH_ZONE_MS - age, DEATH_ZONE_RADIUS);
+  }
+}
 
 // Tool registration is process-lifetime: the registry rejects duplicates and
 // both registration functions resolve their per-session runners through the

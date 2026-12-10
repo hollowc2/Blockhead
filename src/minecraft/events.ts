@@ -23,6 +23,11 @@ import { parseBlockerAnswer, type BlockerDesk } from "../agent/blockers.js";
 import { stopWorldPrimitives } from "../agent/world-actions.js";
 import type { TerrainToolName } from "../tools/terrain.js";
 import { loadSavedBuildPlan } from "../building/saved-plan.js";
+import { DEATH_ZONE_MS, DEATH_ZONE_RADIUS, dangerZones } from "./danger-zones.js";
+
+/** Home blocks whose loss is worth a log line, and how far around home to watch. */
+const HOME_FIXTURE = /(?:^|_)bed$|chest$|barrel$|furnace$|smoker$/;
+const HOME_FIXTURE_RADIUS = 32;
 
 /** Shared wiring handed to mineflayer event registration. */
 export interface AgentContext {
@@ -463,6 +468,23 @@ export function registerEvents(bot: Bot, config: MinecraftConfig, logger: Logger
       inventory,
     });
     recentAttackers.length = 0;
+    if (pos) dangerZones.add(pos, `died${killer === null ? "" : ` to a ${killer.name}`}`, DEATH_ZONE_MS, DEATH_ZONE_RADIUS);
+  });
+
+  // A bed, chest or furnace near home vanishing is logged with whatever the
+  // bot was doing: the home bed went missing between 15:36 and 15:42 on
+  // 2026-12-09 and nothing recorded what removed it.
+  bot.on("blockUpdate", (before: { name: string; position: { x: number; y: number; z: number } } | null, after: { name: string } | null) => {
+    if (before === null || after === null || before.name === after.name || !HOME_FIXTURE.test(before.name)) return;
+    const home = ctx.state.home;
+    if (home === null || Math.hypot(before.position.x - home.x, before.position.z - home.z) > HOME_FIXTURE_RADIUS) return;
+    const self = bot.entity?.position;
+    logger.warn({
+      at: before.position, was: before.name, now: after.name,
+      task: ctx.scheduler.active?.type ?? null, workKey: ctx.scheduler.active?.workKey ?? null,
+      bot: self ? { x: Math.floor(self.x), y: Math.floor(self.y), z: Math.floor(self.z) } : null,
+      digging: (bot as unknown as { targetDigBlock?: { position: unknown } | null }).targetDigBlock?.position ?? null,
+    }, "home fixture removed");
   });
 
   bot.on("respawn", () => {

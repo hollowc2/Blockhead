@@ -10,6 +10,7 @@ import type { SkillsRepository } from "../memory/skills.js";
 import { findItem, itemsSummary } from "../minecraft/inventory.js";
 import { hasRoof, pillarBlockCount, swimToShore, towerUp, travelAndWait } from "../minecraft/movement.js";
 import { hutPlacements, type CellLookup } from "./night-shelter.js";
+import { CROWD_ZONE_MS, CROWD_ZONE_RADIUS, dangerZones } from "../minecraft/danger-zones.js";
 import { asEscapeMove } from "../agent/world-actions.js";
 import { equipItem, placeBlock, pvpAttack, pvpStop } from "../minecraft/primitives.js";
 import { attackTargetAllowed, combatOutcomeObserved, isHumanTarget, isMobEntity, HOSTILE_MOB_NAMES, PROVOKED_ONLY_MOB_NAMES } from "../policy/combat.js";
@@ -686,6 +687,8 @@ export class DefenseRunner {
   }
 
   private async retreatResult(data: DefenseData, reason: string): Promise<SkillResult<DefenseData>> {
+    const here = this.opts.bot.entity?.position;
+    if (data.kind === "self" && /outnumbered/.test(reason) && here !== undefined && here !== null) dangerZones.add(here, reason, CROWD_ZONE_MS, CROWD_ZONE_RADIUS);
     if (data.kind === "self") {
       const perched = await this.perchFight(data, reason);
       if (perched !== null) return perched;

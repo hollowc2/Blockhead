@@ -9,6 +9,7 @@ import type { WorldActionLease } from "../agent/world-actions.js";
 import { enableCreativeFlight, isCreativeMode } from "./mode.js";
 import { isNaturalBlock } from "./natural-blocks.js";
 import { digBedExit } from "./primitives.js";
+import { dangerZones } from "./danger-zones.js";
 import type { Reason, ReasonCode } from "../trace/reasons.js";
 import { withSpan } from "../trace/span.js";
 
@@ -228,6 +229,8 @@ function correctDoorwayPath(bot: Bot): void {
 
 export function configureMovements(bot: Bot, movements: Pathfinder.Movements): void {
   correctDoorwayPath(bot);
+  // Routes go around where the bot recently died or was overrun.
+  (movements as unknown as { exclusionAreasStep?: Array<(block: { position: { x: number; y: number; z: number } }) => number> }).exclusionAreasStep?.push((block) => dangerZones.stepPenalty(block.position));
   const registry = bot.registry;
   // Pathfinder treats every door shape as a full obstruction, even after
   // the server reports it open. An open door's panel leaves the cell centre

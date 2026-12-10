@@ -17,6 +17,7 @@ import { shedJunk } from "../minecraft/primitives.js";
 import { craftPickaxeInField } from "./field-craft.js";
 import { travelHomeAndWait, travelAndWait } from "../minecraft/movement.js";
 import { branchMine, BRANCH_MINE_DEPTH, emptyBranchRun, nearFailedStair, noteFailedStair, pickMineEntrance } from "./branch-mine.js";
+import { dangerZones } from "../minecraft/danger-zones.js";
 import { collectBlocks, findBlockNear, findBlocksNear, findBlocksNearPointRefined, findBlocksNearRefined, hasAirNeighbor, isRawLog, isHarvestableLog } from "../minecraft/world.js";
 import { normalizeDimension, regionContains } from "../minecraft/protection.js";
 import { checkLavaEntry, digsNearHome, isStraightDownTarget, lavaAvoidanceRadius } from "../policy/safety.js";
@@ -472,7 +473,7 @@ export class CollectResourceRunner {
       // Walk to fresh solid rock away from every stair start that failed.
       const relocate = async (why: string): Promise<boolean> => {
         const here = bot.entity?.position.floored();
-        const entrance = here === undefined ? null : pickMineEntrance((p) => bot.blockAt(p), here, (p) => nearFailedStair(bot, p));
+        const entrance = here === undefined ? null : pickMineEntrance((p) => bot.blockAt(p), here, (p) => nearFailedStair(bot, p) || dangerZones.at(p) !== null);
         if (entrance === null) return false;
         this.opts.logger.info({ from: here, entrance, why }, "branch mine: moving the stair to solid rock");
         const moved = await travelAndWait(bot, entrance.offset(0.5, 0, 0.5), { range: 1, timeoutMs: 60_000, signal: this.signals?.signal });
@@ -788,6 +789,7 @@ export class CollectResourceRunner {
         (block) => blockMatchesResource(block, bare),
         (position) => isUsefulSite(position, bare, attempted, this.opts.state.home)
           && !nearRecentDeath(position, deaths)
+          && dangerZones.at(position) === null
           && !touchesWater(bot, position)
           && withinRadiusOfHome(position, this.opts.state.home, this.maxRadius)
           && (/_log$/.test(bare) ? isHarvestableLog(bot, position) : hasAirNeighbor(bot, position)),
