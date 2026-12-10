@@ -135,6 +135,9 @@ export interface DefenseActions {
 /** How far a wall-in looks for a sealable cell, and how long it may take to step there. */
 const WALL_IN_SEARCH_RADIUS = 3;
 const WALL_IN_STEP_MS = 4_000;
+/** Budget and tolerance for sneaking to the middle of the cell before walling. */
+const CENTER_MS = 1_500;
+const CENTER_TOLERANCE = 0.15;
 const OPEN_CELL = /^(air|cave_air|void_air|short_grass|grass|tall_grass|fern|large_fern|dead_bush|snow|torch|wall_torch)$/;
 
 /**
@@ -202,6 +205,31 @@ export async function wallInPlace(bot: Bot, signal?: AbortSignal): Promise<true 
   }
 }
 
+/**
+ * Sneak to the middle of the cell: standing off-centre, the body overlaps a
+ * neighbouring cell and the server refuses a wall there (2026-12-10 01:03,
+ * "refused to place cobblestone at 25,45,-35"). The night shelter does the same.
+ */
+async function centerInCell(bot: Bot, feet: { x: number; z: number }, signal?: AbortSignal): Promise<void> {
+  const target = new Vec3(feet.x + 0.5, 0, feet.z + 0.5);
+  const deadline = Date.now() + CENTER_MS;
+  try {
+    while (Date.now() < deadline && signal?.aborted !== true) {
+      const p = bot.entity?.position;
+      if (p === undefined || p === null) return;
+      if (Math.abs(p.x - target.x) <= CENTER_TOLERANCE && Math.abs(p.z - target.z) <= CENTER_TOLERANCE) return;
+      await bot.lookAt(new Vec3(target.x, p.y + 1.62, target.z), true);
+      bot.setControlState("sneak", true);
+      bot.setControlState("forward", true);
+      await new Promise<void>((resolve) => setTimeout(resolve, 50));
+      bot.setControlState("forward", false);
+    }
+  } finally {
+    bot.setControlState("forward", false);
+    bot.setControlState("sneak", false);
+  }
+}
+
 async function sealInPlace(bot: Bot, signal?: AbortSignal): Promise<true | string> {
   const self = bot.entity?.position;
   if (self === undefined || self === null) return "not spawned";
@@ -224,6 +252,7 @@ async function sealInPlace(bot: Bot, signal?: AbortSignal): Promise<true | strin
     placements = wallInPlacements(lookup, feet);
     if (placements === null) return "the sealable cell changed under the bot";
   }
+  await centerInCell(bot, feet, signal);
   for (const { cell, reference } of placements) {
     if (signal?.aborted === true) return "aborted";
     if (bot.blockAt(new Vec3(cell.x, cell.y, cell.z))?.boundingBox === "block") continue;
