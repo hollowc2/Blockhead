@@ -200,7 +200,10 @@ export class NightShelterWatch {
       isSleeping: bot.isSleeping === true,
       distance: Math.hypot(self.x - home.x, self.z - home.z) + 2 * Math.max(0, home.y - self.y),
       ownerWorkPending: ownerWorkPending(scheduler),
-      returnLive: live(DUSK_WORK_KEY) || live(WORK_KEY),
+      // A return the anti-loop watchdog holds still counts: re-enqueued every
+      // 5 s it was held every time, 30 times in one dusk (2026-12-09 20:16).
+      // The shelter, which skips held tasks, still covers the night.
+      returnLive: live(DUSK_WORK_KEY) || live(WORK_KEY) || scheduler.queued.some((task) => task.workKey === DUSK_WORK_KEY),
       cooldownActive: this.duskFailedAt !== null && this.now() - this.duskFailedAt < FAILURE_COOLDOWN_MS,
     });
     if (!decision.go) return false;
