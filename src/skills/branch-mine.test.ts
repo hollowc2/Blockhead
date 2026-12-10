@@ -4,7 +4,7 @@ import type { Bot } from "mineflayer";
 import type { Block } from "prismarine-block";
 import pino from "pino";
 import { Vec3 } from "vec3";
-import { branchMine, emptyBranchRun, freshSide, nearFailedStair, noteFailedStair, pickMineEntrance, stepCells, type BranchMineActions } from "./branch-mine.js";
+import { branchMine, emptyBranchRun, freshSide, nearFailedStair, noteFailedStair, pickMineEntrance, setFailedStairStore, stepCells, type BranchMineActions } from "./branch-mine.js";
 
 /** A solid stone world with a few overrides; dug cells become air. */
 function world(overrides: Record<string, string> = {}) {
@@ -322,4 +322,18 @@ test("a new entrance is never a dirt islet in a pond", () => {
   const entrance = pickMineEntrance(w.blockAt, from);
   assert.ok(entrance !== null);
   assert.ok(!(entrance.x === 16 && entrance.z === 0), `picked ${entrance}`);
+});
+
+test("failed stair starts go to the durable store when one is set, so a restart remembers them", () => {
+  // 2026-12-09: after each deploy the bot retried 86,72,21, a start that had already failed.
+  const saved: Vec3[] = [];
+  setFailedStairStore({ list: () => saved, add: (_bot, at) => { saved.push(at.clone()); } });
+  try {
+    const bot = {};
+    noteFailedStair(bot, new Vec3(86, 72, 21));
+    assert.equal(saved.length, 1);
+    assert.equal(nearFailedStair({}, new Vec3(88, 72, 23)), true, "another bot object (a new session) sees it too");
+  } finally {
+    setFailedStairStore(null);
+  }
 });

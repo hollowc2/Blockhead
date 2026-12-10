@@ -543,4 +543,17 @@ export const MIGRATIONS: readonly string[] = [
       PRIMARY KEY (world_id, dimension, x, y, z)
   );
   `,
+  // Branch-mine stair starts that came back empty: a restart forgot them and
+  // the next run started on the same dead cave (2026-12-09).
+  `
+  CREATE TABLE IF NOT EXISTS failed_stair_starts (
+      world_id INTEGER NOT NULL,
+      dimension TEXT NOT NULL,
+      x INTEGER NOT NULL,
+      y INTEGER NOT NULL,
+      z INTEGER NOT NULL,
+      failed_at TEXT NOT NULL,
+      PRIMARY KEY (world_id, dimension, x, y, z)
+  );
+  `,
 ];

@@ -111,8 +111,11 @@ const BRANCH_MINE_BUDGET_MS = 5 * 60_000;
  * the tunnel began.
  */
 const BRANCH_MINE_MS_PER_DEPTH = 2_000;
-/** New stairs tried elsewhere when one meets a cave near the surface. */
-const BRANCH_MINE_RELOCATIONS = 2;
+/**
+ * New stairs tried elsewhere per run. Two left most iron runs under the
+ * cave-riddled ground around home empty (2026-12-09: 1 iron in 10 runs).
+ */
+const BRANCH_MINE_RELOCATIONS = 4;
 /** Cave search radius for a branch-minable ore before digging for it instead. */
 const BRANCH_FIRST_RADIUS = 32;
 /** Nearest blocks handed to collectBlock in one pass. */

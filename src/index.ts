@@ -6,6 +6,7 @@ import { PublicActionController } from "./agent/public-actions.js";
 import { PublicInteractions } from "./dashboard/public-interactions.js";
 import { homedir } from "node:os";
 import type { Bot } from "mineflayer";
+import { Vec3 } from "vec3";
 import { loadConfig } from "./config/load.js";
 import { createCobbleBob } from "./minecraft/bot.js";
 import { registerEvents } from "./minecraft/events.js";
@@ -29,6 +30,7 @@ import { BackgroundFailuresRepository } from "./memory/background-failures.js";
 import { GoalsRepository } from "./memory/goals.js";
 import { ResourceSitesRepository } from "./memory/resource-sites.js";
 import { DeathEventsRepository } from "./memory/deaths.js";
+import { setFailedStairStore } from "./skills/branch-mine.js";
 import { DEATH_ZONE_MS, DEATH_ZONE_RADIUS, dangerZones } from "./minecraft/danger-zones.js";
 import { AgentState } from "./agent/state.js";
 import { Scheduler } from "./agent/scheduler.js";
@@ -225,6 +227,26 @@ setBlockLedgerObserver((bot, cell, blockName) => {
   const dimension = normalizeDimension(bot.game?.dimension ?? "");
   if (blockName === null) placedBlocks.forget(worldId, dimension, cell);
   else placedBlocks.record(worldId, dimension, cell, blockName);
+});
+// Failed branch-mine stair starts outlive restarts (a day, newest 64).
+setFailedStairStore({
+  list: (bot) => {
+    const worldId = state.worldId;
+    if (worldId === null) return [];
+    const dimension = normalizeDimension((bot as Bot).game?.dimension ?? "");
+    const since = new Date(Date.now() - 24 * 60 * 60_000).toISOString();
+    const rows = db.sql.prepare("SELECT x, y, z FROM failed_stair_starts WHERE world_id = ? AND dimension = ? AND failed_at >= ? ORDER BY failed_at DESC LIMIT 64")
+      .all(worldId, dimension, since) as Array<{ x: number; y: number; z: number }>;
+    return rows.map((row) => new Vec3(row.x, row.y, row.z));
+  },
+  add: (bot, at) => {
+    const worldId = state.worldId;
+    if (worldId === null) return;
+    const dimension = normalizeDimension((bot as Bot).game?.dimension ?? "");
+    db.sql.prepare(`INSERT INTO failed_stair_starts (world_id, dimension, x, y, z, failed_at) VALUES (?, ?, ?, ?, ?, ?)
+      ON CONFLICT(world_id, dimension, x, y, z) DO UPDATE SET failed_at = excluded.failed_at`)
+      .run(worldId, dimension, Math.floor(at.x), Math.floor(at.y), Math.floor(at.z), new Date().toISOString());
+  },
 });
 // Any trip that starts deep in a shaft the bot dug climbs out by its steps.
 setEscapeRouteProvider((position, dimension) => {

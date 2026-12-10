@@ -194,7 +194,21 @@ const FAILED_STAIR_LIMIT = 32;
  */
 const failedStairs = new WeakMap<object, Vec3[]>();
 
+/** Durable failed starts, surviving restarts; the in-memory list when unset. */
+export interface FailedStairStore {
+  list(bot: object): Vec3[];
+  add(bot: object, at: Vec3): void;
+}
+let failedStairStore: FailedStairStore | null = null;
+
+export function setFailedStairStore(store: FailedStairStore | null): void {
+  failedStairStore = store;
+}
+
 export function noteFailedStair(bot: object, at: Vec3): void {
+  if (failedStairStore !== null) {
+    try { failedStairStore.add(bot, at); return; } catch { /* fall back to memory */ }
+  }
   let starts = failedStairs.get(bot);
   if (starts === undefined) { starts = []; failedStairs.set(bot, starts); }
   if (starts.some((s) => s.equals(at))) return;
@@ -213,7 +227,11 @@ export function emptyBranchRun(result: BranchMineResult): boolean {
 
 /** True when a stair from `at` would start beside one that already failed. */
 export function nearFailedStair(bot: object, at: Vec3): boolean {
-  return (failedStairs.get(bot) ?? []).some((s) => Math.hypot(s.x - at.x, s.z - at.z) <= FAILED_STAIR_RADIUS);
+  let starts = failedStairs.get(bot) ?? [];
+  if (failedStairStore !== null) {
+    try { starts = failedStairStore.list(bot); } catch { /* memory only */ }
+  }
+  return starts.some((s) => Math.hypot(s.x - at.x, s.z - at.z) <= FAILED_STAIR_RADIUS);
 }
 
 /**
