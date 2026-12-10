@@ -17,12 +17,17 @@ export interface DangerZone {
   reason: string;
 }
 
-/** A death marks its site this long. */
-export const DEATH_ZONE_MS = 60 * 60_000;
+/**
+ * A death marks its site this long. An hour was too short: the caves east
+ * of home stayed full of skeletons, zombies and endermen, and the dusk trip
+ * home crossed them two hours after the deaths there had lapsed
+ * (2026-12-09 18:30).
+ */
+export const DEATH_ZONE_MS = 3 * 60 * 60_000;
 export const DEATH_ZONE_RADIUS = 16;
 /** Being overrun marks the spot for a shorter while. */
-export const CROWD_ZONE_MS = 15 * 60_000;
-export const CROWD_ZONE_RADIUS = 12;
+export const CROWD_ZONE_MS = 60 * 60_000;
+export const CROWD_ZONE_RADIUS = 16;
 /** Extra path cost per step inside a zone: a detour of this many blocks is preferred. */
 const STEP_PENALTY = 20;
 const MAX_ZONES = 32;

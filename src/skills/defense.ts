@@ -701,6 +701,7 @@ export class DefenseRunner {
           data.retreated = true;
           return { ok: true, status: "completed", data, message: `walled in: ${reason}` };
         }
+        this.opts.logger.warn({ reason, at: this.opts.bot.entity?.position.floored() }, "defense: could not wall in; running instead");
       }
     }
     const escaped = await this.retreat(reason);
