@@ -128,8 +128,8 @@ export interface DefenseActions {
   tower?: (bot: Bot, steps: number, signal?: AbortSignal) => Promise<number>;
   /** Hold the off-hand shield toward `threat` until it is gone or `ms` passes. */
   shieldBlock?: (bot: Bot, threat: Entity, ms: number, signal?: AbortSignal) => Promise<void>;
-  /** Seal the bot into its own 1x2 cell with carried blocks; true when sealed. */
-  wallIn?: (bot: Bot, signal?: AbortSignal) => Promise<boolean>;
+  /** Seal the bot into its own 1x2 cell with carried blocks; true when sealed, else why not. */
+  wallIn?: (bot: Bot, signal?: AbortSignal) => Promise<true | string>;
 }
 
 /** Carried blocks a wall-in spends, cheapest first. */
@@ -141,31 +141,32 @@ const WALL_BLOCKS = ["cobblestone", "cobbled_deepslate", "dirt", "andesite", "di
  * runs into rock: in a cave of zombies, a witch and endermen the run failed
  * at 7 health and the bot died with its whole iron kit (2026-12-09 12:56).
  */
-export async function wallInPlace(bot: Bot, signal?: AbortSignal): Promise<boolean> {
+export async function wallInPlace(bot: Bot, signal?: AbortSignal): Promise<true | string> {
   const self = bot.entity?.position;
-  if (self === undefined || self === null) return false;
+  if (self === undefined || self === null) return "not spawned";
   const lookup: CellLookup = (x, y, z) => {
     const block = bot.blockAt(new Vec3(x, y, z));
     return block === null ? null : block.name.replace(/^minecraft:/, "");
   };
   const feet = { x: Math.floor(self.x), y: Math.floor(self.y), z: Math.floor(self.z) };
   const placements = hutPlacements(lookup, feet);
-  if (placements === null) return false;
+  if (placements === null) return "no sealable cell here (an open side without a floor, or no roof anchor)";
   for (const { cell, reference } of placements) {
-    if (signal?.aborted === true) return false;
+    if (signal?.aborted === true) return "aborted";
     if (bot.blockAt(new Vec3(cell.x, cell.y, cell.z))?.boundingBox === "block") continue;
     const item = WALL_BLOCKS.map((name) => findItem(bot, name)).find((found) => found !== null) ?? null;
     const against = bot.blockAt(new Vec3(reference.x, reference.y, reference.z));
-    if (item === null || against === null) return false;
+    if (item === null) return "no blocks to wall in with";
+    if (against === null) return "placement reference unloaded";
     try {
       await equipItem(bot, item, signal);
       await placeBlock(bot, against, new Vec3(cell.x - reference.x, cell.y - reference.y, cell.z - reference.z), signal, cell, item.name);
-    } catch {
-      return false;
+    } catch (err) {
+      return `could not place at ${cell.x},${cell.y},${cell.z}: ${String(err).slice(0, 120)}`;
     }
   }
   const sealed = (dx: number, dy: number, dz: number): boolean => bot.blockAt(new Vec3(feet.x + dx, feet.y + dy, feet.z + dz))?.boundingBox === "block";
-  return sealed(0, 2, 0) && [[1, 0], [-1, 0], [0, 1], [0, -1]].every(([dx, dz]) => sealed(dx!, 0, dz!) && sealed(dx!, 1, dz!));
+  return sealed(0, 2, 0) && [[1, 0], [-1, 0], [0, 1], [0, -1]].every(([dx, dz]) => sealed(dx!, 0, dz!) && sealed(dx!, 1, dz!)) ? true : "placed, but a gap remains";
 }
 
 /**
@@ -694,14 +695,14 @@ export class DefenseRunner {
       if (perched !== null) return perched;
       // Underground there is nowhere to run: seal in and let the shelter heal.
       if (this.underground() && this.actions.wallIn !== undefined) {
-        const sealed = await asEscapeMove(() => this.actions.wallIn!(this.opts.bot, this.signals?.signal)).catch(() => false);
+        const sealed = await asEscapeMove(() => this.actions.wallIn!(this.opts.bot, this.signals?.signal)).catch((err: unknown) => `threw: ${String(err).slice(0, 120)}`);
         if (this.stopRequested) return this.interrupted(data);
-        if (sealed) {
+        if (sealed === true) {
           this.opts.logger.warn({ reason, health: this.opts.bot.health }, "defense: underground with nowhere to run; walled in");
           data.retreated = true;
           return { ok: true, status: "completed", data, message: `walled in: ${reason}` };
         }
-        this.opts.logger.warn({ reason, at: this.opts.bot.entity?.position.floored() }, "defense: could not wall in; running instead");
+        this.opts.logger.warn({ reason, why: sealed, at: this.opts.bot.entity?.position.floored() }, "defense: could not wall in; running instead");
       }
     }
     const escaped = await this.retreat(reason);
