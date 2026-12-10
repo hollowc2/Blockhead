@@ -190,6 +190,19 @@ const WALL_BLOCKS = ["cobblestone", "cobbled_deepslate", "dirt", "andesite", "di
  * at 7 health and the bot died with its whole iron kit (2026-12-09 12:56).
  */
 export async function wallInPlace(bot: Bot, signal?: AbortSignal): Promise<true | string> {
+  // Auto-eat swaps food into the hand at low health: a wall-in at 5 health
+  // tried to place bread (2026-12-10 00:35). Hold it off until sealed.
+  const autoEat = (bot as unknown as { autoEat?: { disableAuto?: () => void; enableAuto?: () => void; cancelEat?: () => Promise<void> | void } }).autoEat;
+  autoEat?.disableAuto?.();
+  try {
+    await Promise.resolve(autoEat?.cancelEat?.()).catch(() => undefined);
+    return await sealInPlace(bot, signal);
+  } finally {
+    autoEat?.enableAuto?.();
+  }
+}
+
+async function sealInPlace(bot: Bot, signal?: AbortSignal): Promise<true | string> {
   const self = bot.entity?.position;
   if (self === undefined || self === null) return "not spawned";
   const lookup: CellLookup = (x, y, z) => {
