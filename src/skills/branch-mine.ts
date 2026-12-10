@@ -318,9 +318,17 @@ export async function branchMine(o: BranchMineOptions): Promise<BranchMineResult
     if (stepped !== null) {
       const turned = await turn(o, dir, true);
       if (turned === null) {
-        if ((bot.entity?.position.y ?? Infinity) > o.targetY + STAIR_SETTLE_RANGE) {
-          const side: readonly [number, number] | null = detours < MAX_STAIR_DETOURS ? await backUpToFreshRock(o, trail, dir) : null;
-          if (side === null) return done(`stair blocked: ${stepped}`);
+        const far = (bot.entity?.position.y ?? Infinity) > o.targetY + STAIR_SETTLE_RANGE;
+        // Near depth a detour is tried only from where the bot stands: the
+        // stair at 16,21,-41 settled five above iron depth and tunnelled past
+        // ore lying three below it (2026-12-09 19:51). Backing up there
+        // would only start the tunnel higher.
+        const here = bot.entity?.position.floored();
+        const side: readonly [number, number] | null = detours >= MAX_STAIR_DETOURS ? null
+          : far ? await backUpToFreshRock(o, trail, dir)
+          : here === undefined ? null : freshSide(bot, here, dir);
+        if (side === null && far) return done(`stair blocked: ${stepped}`);
+        if (side !== null) {
           detours += 1;
           logger.info({ at: bot.entity?.position.floored(), dir: side, why: stepped }, "branch mine: stair blocked; detouring through fresh rock");
           for (let k = 0; k < STAIR_DETOUR_STEPS; k++) {

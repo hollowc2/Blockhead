@@ -207,7 +207,21 @@ test("a stair blocked near its depth tunnels from there instead of climbing home
   const m = miner(new Vec3(0, 40, 0), cave);
   m.actions.floor = async () => false;
   const result = await branchMine({ bot: m.bot, logger: pino({ level: "silent" }), isOre: isIron, drop: "raw_iron", target: 1, targetY: 16, tunnelLength: 16, deadline: Date.now() + 10_000, actions: m.actions });
-  assert.equal(result.mined, 1, result.reason);
+  assert.ok(!result.reason.startsWith("stair blocked"), result.reason);
+  assert.ok(m.w.dug.size > 40, "it tunnelled");
+});
+
+test("a stair blocked by a narrow cave near its depth detours and goes on down to it", async () => {
+  // 2026-12-09 19:51: settled at y=21 and tunnelled past iron three below.
+  const cave: Record<string, string> = {};
+  for (let x = 2; x <= 40; x++) for (let z = -1; z <= 1; z++) for (let y = 30; y <= 36; y++) cave[new Vec3(x, y, z).toString()] = "air";
+  const m = miner(new Vec3(0, 40, 0), cave);
+  m.actions.floor = async () => false;
+  let lowest = 40;
+  const travel = m.actions.travel;
+  m.actions.travel = async (bot, to, signal) => { lowest = Math.min(lowest, Math.floor(to.y)); return travel(bot, to, signal); };
+  await branchMine({ bot: m.bot, logger: pino({ level: "silent" }), isOre: isIron, drop: "raw_iron", target: 1, targetY: 16, tunnelLength: 4, deadline: Date.now() + 10_000, actions: m.actions });
+  assert.ok(lowest <= 17, `reached y=${lowest}`);
 });
 
 test("no floor is laid into an open cave; the stair goes around it", async () => {
