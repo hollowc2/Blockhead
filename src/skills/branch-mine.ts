@@ -255,7 +255,11 @@ export function pickMineEntrance(
         for (let d = 2; d <= depth + 1 && rock; d++) rock = solid(feet.offset(0, -d, 0));
         // The first steps go down beside the start: a dirt islet in a pond
         // passed the rock test and every way down was water (2026-12-09 12:31).
-        if (rock && !wetAround(feet)) return feet;
+        // The first step lands beside the start, one down: rock under the
+        // start alone left every way down open at a cave mouth, and runs
+        // stopped on the first step (2026-12-09 19:47).
+        const firstStep = ([[1, 0], [-1, 0], [0, 1], [0, -1]] as const).some(([sx, sz]) => solid(feet.offset(sx, -2, sz)));
+        if (rock && firstStep && !wetAround(feet)) return feet;
         break;
       }
     }

@@ -263,6 +263,18 @@ test("an entrance over deep rock beats a nearer one over a deeper cave", () => {
   assert.ok(pickMineEntrance(everywhere, new Vec3(0, 64, 0)) !== null);
 });
 
+test("an entrance needs a floor for its first step down beside it", () => {
+  // 2026-12-09 19:47: rock under the start, a hollow all around one down.
+  const blockAt = (p: Vec3) => {
+    const ring = (Math.abs(p.x - 16) === 1 && p.z === 0) || (p.x === 16 && Math.abs(p.z) === 1);
+    const solid = p.y < 64 && !(ring && p.y >= 50 && p.y <= 62);
+    return { name: solid ? "stone" : "air", boundingBox: solid ? "block" : "empty" };
+  };
+  const entrance = pickMineEntrance(blockAt, new Vec3(0, 64, 0));
+  assert.ok(entrance !== null);
+  assert.ok(!(entrance.x === 16 && entrance.z === 0), `picked ${entrance}`);
+});
+
 test("a new entrance skips stair starts that already failed, reaching 32 blocks out (2026-12-01)", () => {
   // Flat stone at y=64 everywhere: every 16-block candidate qualifies.
   const blockAt = (p: Vec3) => ({ name: p.y < 64 ? "stone" : "air", boundingBox: p.y < 64 ? "block" : "empty" });
