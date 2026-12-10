@@ -9,7 +9,7 @@ import { EventBus } from "../events/bus.js";
 import type { SkillsRepository } from "../memory/skills.js";
 import type { TravelWaitOptions, TravelWaitResult } from "../minecraft/movement.js";
 import { deathSiteDanger, waitForClearSite } from "./death-recovery.js";
-import { DefenseRunner, perchHolds, retreatTarget, unprotected, type DefenseActions } from "./defense.js";
+import { DefenseRunner, perchHolds, retreatTarget, unprotected, wallInPlacements, type DefenseActions } from "./defense.js";
 
 type Point = { x: number; y: number; z: number };
 type Mob = { id: number; type: string; name: string; position: Point; health?: number };
@@ -513,4 +513,23 @@ test("with no armor and no shield the bot breaks off at 12 health, not 8", async
   h.hooks.attack = async () => { h.bot.health = 11; await new Promise((resolve) => setTimeout(resolve, 600)); skeleton.health = 0; };
   const result = await h.runner.defendSelf({ reflex: true, radius: 24 });
   assert.equal(result.data?.retreated, true, result.message);
+});
+
+test("a wall-in lays the missing floor under an open side before the wall", () => {
+  // 2026-12-10 00:23: uneven cave floor, an open side with nothing under it.
+  // Bot at 0,40,0 on stone; east side open with a hole below it; roof of stone.
+  const world = (x: number, y: number, z: number): string => {
+    if (x === 0 && z === 0 && (y === 40 || y === 41)) return "air";
+    if (x === 1 && z === 0 && y >= 38 && y <= 41) return "air"; // the open side and the hole under it
+    return "stone";
+  };
+  const plan = wallInPlacements(world, { x: 0, y: 40, z: 0 });
+  assert.ok(plan !== null);
+  assert.deepEqual(plan.map((p) => `${p.cell.x},${p.cell.y},${p.cell.z}<-${p.reference.x},${p.reference.y},${p.reference.z}`), [
+    "1,39,0<-0,39,0", // floor against the side of the bot's own floor
+    "1,40,0<-1,39,0", // wall on that floor
+    "1,41,0<-1,40,0", // head wall on the wall
+  ]);
+  // Water beside the bot cannot be walled.
+  assert.equal(wallInPlacements((x, y, z) => (x === 1 && z === 0 && y === 40 ? "water" : world(x, y, z)), { x: 0, y: 40, z: 0 }), null);
 });

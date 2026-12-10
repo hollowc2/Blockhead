@@ -9,7 +9,7 @@ import type { EventBus } from "../events/bus.js";
 import type { SkillsRepository } from "../memory/skills.js";
 import { findItem, itemsSummary } from "../minecraft/inventory.js";
 import { hasRoof, pillarBlockCount, swimToShore, towerUp, travelAndWait } from "../minecraft/movement.js";
-import { findHutSite, hutPlacements, type CellLookup } from "./night-shelter.js";
+import { findHutSite, type CellLookup } from "./night-shelter.js";
 import { CROWD_ZONE_MS, CROWD_ZONE_RADIUS, dangerZones } from "../minecraft/danger-zones.js";
 import { asEscapeMove } from "../agent/world-actions.js";
 import { equipItem, placeBlock, pvpAttack, pvpStop } from "../minecraft/primitives.js";
@@ -135,6 +135,51 @@ export interface DefenseActions {
 /** How far a wall-in looks for a sealable cell, and how long it may take to step there. */
 const WALL_IN_SEARCH_RADIUS = 3;
 const WALL_IN_STEP_MS = 4_000;
+const OPEN_CELL = /^(air|cave_air|void_air|short_grass|grass|tall_grass|fern|large_fern|dead_bush|snow|torch|wall_torch)$/;
+
+/**
+ * Blocks to place, in order, to seal `feet` into a 1x2 cell: like the
+ * night shelter's hut, but an open side with no floor under it gets that
+ * floor first, laid against the side of the bot's own floor. Cave floors
+ * are uneven, and requiring a floor under every open side left no
+ * sealable cell within 3 blocks in three underground fights in an hour
+ * (2026-12-09 23:03 - 2026-12-10 00:23). Null when it cannot be sealed.
+ */
+export function wallInPlacements(cell: CellLookup, feet: { x: number; y: number; z: number }): Array<{ cell: { x: number; y: number; z: number }; reference: { x: number; y: number; z: number } }> | null {
+  const open = (name: string | null): boolean => name !== null && OPEN_CELL.test(name);
+  const solid = (name: string | null): boolean => name !== null && !open(name) && !/water|lava/.test(name);
+  const { x, y, z } = feet;
+  if (!open(cell(x, y, z)) || !open(cell(x, y + 1, z)) || !solid(cell(x, y - 1, z))) return null;
+  const floors: Array<{ cell: { x: number; y: number; z: number }; reference: { x: number; y: number; z: number } }> = [];
+  const walls: typeof floors = [];
+  const heads: typeof floors = [];
+  for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+    const low = { x: x + dx, y, z: z + dz };
+    const high = { x: low.x, y: y + 1, z: low.z };
+    const lowName = cell(low.x, low.y, low.z);
+    if (open(lowName)) {
+      const under = { x: low.x, y: y - 1, z: low.z };
+      const underName = cell(under.x, under.y, under.z);
+      if (open(underName)) floors.push({ cell: under, reference: { x, y: y - 1, z } });
+      else if (!solid(underName)) return null;
+      walls.push({ cell: low, reference: under });
+    } else if (!solid(lowName)) return null;
+    const highName = cell(high.x, high.y, high.z);
+    if (open(highName)) heads.push({ cell: high, reference: low });
+    else if (!solid(highName)) return null;
+  }
+  const roof = { x, y: y + 2, z };
+  const roofName = cell(roof.x, roof.y, roof.z);
+  if (solid(roofName)) return [...floors, ...walls, ...heads];
+  if (!open(roofName)) return null;
+  const beside = ([[1, 0], [-1, 0], [0, 1], [0, -1]] as const).map(([dx, dz]) => ({ x: x + dx, y: y + 2, z: z + dz }));
+  const anchor = beside.find((c) => solid(cell(c.x, c.y, c.z)));
+  if (anchor !== undefined) return [...floors, ...walls, ...heads, { cell: roof, reference: anchor }];
+  const cap = beside.find((c) => open(cell(c.x, c.y, c.z)));
+  if (cap === undefined) return null;
+  return [...floors, ...walls, ...heads, { cell: cap, reference: { x: cap.x, y: y + 1, z: cap.z } }, { cell: roof, reference: cap }];
+}
+
 /** Carried blocks a wall-in spends, cheapest first. */
 const WALL_BLOCKS = ["cobblestone", "cobbled_deepslate", "dirt", "andesite", "diorite", "granite", "tuff", "stone", "deepslate", "netherrack"];
 
@@ -152,7 +197,7 @@ export async function wallInPlace(bot: Bot, signal?: AbortSignal): Promise<true 
     return block === null ? null : block.name.replace(/^minecraft:/, "");
   };
   let feet = { x: Math.floor(self.x), y: Math.floor(self.y), z: Math.floor(self.z) };
-  let placements = hutPlacements(lookup, feet);
+  let placements = wallInPlacements(lookup, feet);
   if (placements === null) {
     // Uneven cave floor leaves the bot's own cell unsealable: an open side
     // with no floor under it (2026-12-09 23:03, 62,33,8). A sealable cell a
@@ -163,7 +208,7 @@ export async function wallInPlace(bot: Bot, signal?: AbortSignal): Promise<true 
     const moved = await travelAndWait(bot, { x: site.feet.x + 0.5, y: site.feet.y, z: site.feet.z + 0.5 }, { range: 0.4, timeoutMs: WALL_IN_STEP_MS, allowDig: false, signal });
     if (moved.status !== "arrived" && moved.status !== "already_there") return `could not reach the sealable cell at ${site.feet.x},${site.feet.y},${site.feet.z}`;
     feet = site.feet;
-    placements = hutPlacements(lookup, feet);
+    placements = wallInPlacements(lookup, feet);
     if (placements === null) return "the sealable cell changed under the bot";
   }
   for (const { cell, reference } of placements) {
