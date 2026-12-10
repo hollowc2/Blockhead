@@ -244,6 +244,25 @@ test("a new mine entrance is picked over solid rock, not over the cave", () => {
   assert.equal(Math.abs(entrance.x) + Math.abs(entrance.z) >= 16, true);
 });
 
+test("an entrance over deep rock beats a nearer one over a deeper cave", () => {
+  // 2026-12-09 18:33-19:33: 9 of 10 iron runs broke into caves 10-30 blocks
+  // below starts that had six solid cells under them.
+  const blockAt = (p: Vec3) => {
+    const deepCave = Math.abs(p.x) <= 40 && Math.abs(p.z) <= 40 && p.y >= 40 && p.y <= 52;
+    const solid = p.y < 64 && !deepCave;
+    return { name: solid ? "stone" : "air", boundingBox: solid ? "block" : "empty" };
+  };
+  const entrance = pickMineEntrance(blockAt, new Vec3(0, 64, 0));
+  assert.ok(entrance !== null);
+  assert.ok(Math.max(Math.abs(entrance.x), Math.abs(entrance.z)) > 40, `picked ${entrance}, over the cave`);
+  // With deep rock nowhere, the shallow test still finds a start.
+  const everywhere = (p: Vec3) => {
+    const solid = p.y < 64 && !(p.y >= 40 && p.y <= 52);
+    return { name: solid ? "stone" : "air", boundingBox: solid ? "block" : "empty" };
+  };
+  assert.ok(pickMineEntrance(everywhere, new Vec3(0, 64, 0)) !== null);
+});
+
 test("a new entrance skips stair starts that already failed, reaching 32 blocks out (2026-12-01)", () => {
   // Flat stone at y=64 everywhere: every 16-block candidate qualifies.
   const blockAt = (p: Vec3) => ({ name: p.y < 64 ? "stone" : "air", boundingBox: p.y < 64 ? "block" : "empty" });

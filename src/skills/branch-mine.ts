@@ -170,11 +170,17 @@ export interface BranchMineResult {
 const ENTRANCE_SHIFT = 16;
 /** Solid cells under a mine entrance before it counts as rock, not a cave roof. */
 const ENTRANCE_SOLID_DEPTH = 6;
+/**
+ * Rock this deep is looked for first. The caves under home lie 10-30
+ * blocks down: six solid cells passed over them, and 9 of 10 iron runs
+ * after 18:33 on 2026-12-09 broke into one ("stair blocked: no floor").
+ */
+const ENTRANCE_DEEP_ROCK = 16;
 /** Feet heights searched around the start for the entrance's ground. */
 const ENTRANCE_SEARCH_DY = 10;
 
 /** Rings searched for a new entrance, nearest first. */
-const ENTRANCE_RINGS = [ENTRANCE_SHIFT, ENTRANCE_SHIFT * 2];
+const ENTRANCE_RINGS = [ENTRANCE_SHIFT, ENTRANCE_SHIFT * 2, ENTRANCE_SHIFT * 3, ENTRANCE_SHIFT * 4];
 /** A stair start this close to one that failed meets the same cave or base. */
 const FAILED_STAIR_RADIUS = 6;
 /** Failed stair starts remembered per bot. */
@@ -235,7 +241,9 @@ export function pickMineEntrance(
     }
     return false;
   };
-  for (const shift of ENTRANCE_RINGS) {
+  // Deep rock anywhere in the rings first; the old shallow test after.
+  for (const depth of [ENTRANCE_DEEP_ROCK, ENTRANCE_SOLID_DEPTH]) for (const shift of ENTRANCE_RINGS) {
+    if (depth === ENTRANCE_SOLID_DEPTH && shift > ENTRANCE_SHIFT * 2) continue;
     for (const [dx, dz] of [[1, 0], [0, 1], [-1, 0], [0, -1], [1, 1], [-1, 1], [-1, -1], [1, -1]] as const) {
       const x = from.x + dx * shift;
       const z = from.z + dz * shift;
@@ -244,7 +252,7 @@ export function pickMineEntrance(
         const feet = new Vec3(x, y, z);
         if (!open(feet) || !open(feet.offset(0, 1, 0)) || !solid(feet.offset(0, -1, 0))) continue;
         let rock = true;
-        for (let d = 2; d <= ENTRANCE_SOLID_DEPTH + 1 && rock; d++) rock = solid(feet.offset(0, -d, 0));
+        for (let d = 2; d <= depth + 1 && rock; d++) rock = solid(feet.offset(0, -d, 0));
         // The first steps go down beside the start: a dirt islet in a pond
         // passed the rock test and every way down was water (2026-12-09 12:31).
         if (rock && !wetAround(feet)) return feet;
