@@ -289,7 +289,7 @@ test("an entrance needs a floor for its first step down beside it", () => {
   assert.ok(!(entrance.x === 16 && entrance.z === 0), `picked ${entrance}`);
 });
 
-test("a new entrance skips stair starts that already failed, reaching 32 blocks out (2026-12-01)", () => {
+test("a new entrance skips stair starts that already failed, trying between them before reaching farther out (2026-12-01)", () => {
   // Flat stone at y=64 everywhere: every 16-block candidate qualifies.
   const blockAt = (p: Vec3) => ({ name: p.y < 64 ? "stone" : "air", boundingBox: p.y < 64 ? "block" : "empty" });
   const bot = {};
@@ -299,7 +299,15 @@ test("a new entrance skips stair starts that already failed, reaching 32 blocks 
   for (const [dx, dz] of [[1, 0], [0, 1], [-1, 0], [0, -1], [1, 1], [-1, 1], [-1, -1], [1, -1]]) noteFailedStair(bot, new Vec3(dx! * 16, 64, dz! * 16));
   assert.equal(nearFailedStair(bot, new Vec3(14, 70, 2)), true);
   assert.equal(nearFailedStair(bot, new Vec3(8, 64, 0)), false);
-  assert.deepEqual(pickMineEntrance(blockAt, from, (p) => nearFailedStair(bot, p))?.toArray(), [32, 64, 0]);
+  // Every compass start at 16 failed: the next pick sits between them, same ring.
+  const between = pickMineEntrance(blockAt, from, (p) => nearFailedStair(bot, p));
+  assert.ok(between !== null);
+  assert.equal(nearFailedStair(bot, between), false);
+  assert.ok(Math.abs(Math.hypot(between.x, between.z) - 16) < 1, `picked ${between}`);
+  // 2026-12-11: with the whole first ring spent, it still finds a start farther out.
+  for (let k = 1; k < 16; k += 2) noteFailedStair(bot, new Vec3(Math.round(16 * Math.cos((k * Math.PI) / 8)), 64, Math.round(16 * Math.sin((k * Math.PI) / 8))));
+  const farther = pickMineEntrance(blockAt, from, (p) => nearFailedStair(bot, p));
+  assert.ok(farther !== null && Math.hypot(farther.x, farther.z) > 20, `picked ${farther}`);
 });
 
 test("a run that came back empty spends its stair start, whatever stopped it", () => {

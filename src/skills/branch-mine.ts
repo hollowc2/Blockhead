@@ -179,8 +179,18 @@ const ENTRANCE_DEEP_ROCK = 16;
 /** Feet heights searched around the start for the entrance's ground. */
 const ENTRANCE_SEARCH_DY = 10;
 
-/** Rings searched for a new entrance, nearest first. */
-const ENTRANCE_RINGS = [ENTRANCE_SHIFT, ENTRANCE_SHIFT * 2, ENTRANCE_SHIFT * 3, ENTRANCE_SHIFT * 4];
+/**
+ * Rings searched for a new entrance, nearest first, and the directions tried
+ * on each: the eight compass points, then the eight between them. Eight
+ * points on four rings ran out around home within two days (failed stairs,
+ * fields, water channels): every iron run from 03:00 on 2026-12-11 ended
+ * "No iron within 256 blocks" without digging at all.
+ */
+const ENTRANCE_RINGS = [ENTRANCE_SHIFT, ENTRANCE_SHIFT * 1.5, ENTRANCE_SHIFT * 2, ENTRANCE_SHIFT * 3, ENTRANCE_SHIFT * 4, ENTRANCE_SHIFT * 5];
+const ENTRANCE_DIRECTIONS: readonly (readonly [number, number])[] = [
+  ...([[1, 0], [0, 1], [-1, 0], [0, -1], [1, 1], [-1, 1], [-1, -1], [1, -1]] as const).map(([x, z]) => [x / Math.hypot(x, z), z / Math.hypot(x, z)] as const),
+  ...[1, 3, 5, 7, 9, 11, 13, 15].map((k) => [Math.cos((k * Math.PI) / 8), Math.sin((k * Math.PI) / 8)] as const),
+];
 /** A stair start this close to one that failed meets the same cave or base. */
 const FAILED_STAIR_RADIUS = 6;
 /** Failed stair starts remembered per bot. */
@@ -262,9 +272,11 @@ export function pickMineEntrance(
   // Deep rock anywhere in the rings first; the old shallow test after.
   for (const depth of [ENTRANCE_DEEP_ROCK, ENTRANCE_SOLID_DEPTH]) for (const shift of ENTRANCE_RINGS) {
     if (depth === ENTRANCE_SOLID_DEPTH && shift > ENTRANCE_SHIFT * 2) continue;
-    for (const [dx, dz] of [[1, 0], [0, 1], [-1, 0], [0, -1], [1, 1], [-1, 1], [-1, -1], [1, -1]] as const) {
-      const x = from.x + dx * shift;
-      const z = from.z + dz * shift;
+    for (const [dx, dz] of ENTRANCE_DIRECTIONS) {
+      // Diagonals keep the old corner points (16,16 on the first ring).
+      const scale = Math.abs(dx) > 0.01 && Math.abs(dz) > 0.01 && Math.abs(Math.abs(dx) - Math.abs(dz)) < 0.01 ? shift * Math.SQRT2 : shift;
+      const x = from.x + Math.round(dx * scale);
+      const z = from.z + Math.round(dz * scale);
       if (avoid(new Vec3(x, from.y, z))) continue;
       for (let y = from.y + ENTRANCE_SEARCH_DY; y >= from.y - ENTRANCE_SEARCH_DY; y--) {
         const feet = new Vec3(x, y, z);

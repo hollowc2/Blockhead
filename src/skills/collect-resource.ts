@@ -492,7 +492,10 @@ export class CollectResourceRunner {
       const relocate = async (why: string): Promise<boolean> => {
         const here = bot.entity?.position.floored();
         const entrance = here === undefined ? null : pickMineEntrance((p) => bot.blockAt(p), here, (p) => nearFailedStair(bot, p) || dangerZones.at(p) !== null);
-        if (entrance === null) return false;
+        if (entrance === null) {
+          this.opts.logger.info({ from: here, why }, "branch mine: no fresh entrance nearby");
+          return false;
+        }
         this.opts.logger.info({ from: here, entrance, why }, "branch mine: moving the stair to solid rock");
         const moved = await travelAndWait(bot, entrance.offset(0.5, 0, 0.5), { range: 1, timeoutMs: 60_000, signal: this.signals?.signal });
         return moved.status === "arrived" || moved.status === "already_there";
