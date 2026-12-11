@@ -247,6 +247,10 @@ export class DeathRecoveryRunner {
         }
         break;
       }
+      if (atGuardedSite(bot.entity?.position ?? null, params)) {
+        logger.warn({ reason: guarded }, "death site is guarded and the bot is already in it; leaving");
+        return this.finish(params, data, signals, baseline, "too_dangerous", false, startedAt);
+      }
       logger.warn({ reason: guarded, secondsLeft: Math.round((giveUpAt - Date.now()) / 1000) }, "death site is guarded; waiting for it to clear");
       const waited = await waitForClearSite(
         () => deathSiteDanger(bot.health, params, Object.values(bot.entities), params.killer) ?? (this.hostileMobNear(bot, DANGER_PROXIMITY) ? "hostile mob at the drops" : null),
@@ -573,6 +577,20 @@ const SPARE_TOOLS = {
 } as const;
 
 /** Another death this close to a site makes the site a trap. */
+/** Within this distance of a guarded site the bot leaves instead of waiting. */
+const GUARDED_SITE_LEAVE_RADIUS = 24;
+
+/**
+ * True when the bot is already at a guarded death site. Waiting it out is for
+ * a bot watching from afar: a recovery resumed after a fight in the cave at
+ * -35,3,-88 waited among the skeletons and creeper there, and the creeper
+ * killed it again (deaths 533, 534, 2026-12-10).
+ */
+export function atGuardedSite(self: { x: number; y: number; z: number } | null, site: { x: number; y: number; z: number }): boolean {
+  if (self === null) return false;
+  return Math.hypot(self.x - site.x, self.y - site.y, self.z - site.z) <= GUARDED_SITE_LEAVE_RADIUS;
+}
+
 const DEATH_TRAP_RADIUS = 24;
 /** ...when it was this recent. */
 const DEATH_TRAP_WINDOW_MS = 2 * 60 * 60_000;
