@@ -1518,3 +1518,25 @@ test("a director wait far from home is spent at home", () => {
   assert.equal(h.enqueued.length, 0, "already home: just wait");
   h.manager.stop();
 });
+
+test("at night, walled in far from home, the bot is not sent home through the wall", async () => {
+  // 2026-12-11 12:50-13:20: the night trip home dug out of a wall-in cell,
+  // the reflex walled in again, and the two took turns 1400 times.
+  const h = newHarness(20, 20);
+  try {
+    h.crisis = null;
+    const state = h.options.state as unknown as { home: { x: number; y: number; z: number }; timePhase: string };
+    state.home = { x: 24, y: 66, z: -43 }; state.timePhase = "night";
+    h.options.bot.entity.position = { x: 49.5, y: 39, z: -45.5 } as never;
+    const cell = (open: boolean) => (v: { x: number; y: number; z: number }) => {
+      const air = open ? Math.floor(v.y) >= 39 : Math.floor(v.x) === 49 && Math.floor(v.z) === -46 && (Math.floor(v.y) === 39 || Math.floor(v.y) === 40);
+      return (air ? { name: "air", boundingBox: "empty" } : { name: "stone", boundingBox: "block" }) as never;
+    };
+    (h.options.bot as unknown as { blockAt: unknown }).blockAt = cell(false);
+    await h.manager.tick();
+    assert.equal(h.enqueued.filter((task) => task.workKey === "night-return-home").length, 0, "sealed: the shelter has the night");
+    (h.options.bot as unknown as { blockAt: unknown }).blockAt = cell(true);
+    await h.manager.tick();
+    assert.equal(h.enqueued.filter((task) => task.workKey === "night-return-home").length, 1, "in the open: walk home");
+  } finally { h.manager.stop(); }
+});

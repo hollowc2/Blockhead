@@ -1,3 +1,4 @@
+import { sealedIn } from "./self-defense.js";
 import { randomUUID } from "node:crypto";
 import { developmentExclusions, type DevelopmentDiagnostics } from "../skills/develop-land.js";
 import { activeTracer } from "../trace/span.js";
@@ -492,7 +493,10 @@ export class BackgroundManager {
     if (this.nightFalling() || isThundering(this.opts.bot)) {
       const home = this.opts.state.home;
       const self = this.opts.bot.entity?.position;
-      if (home !== null && self !== undefined && self !== null && Math.hypot(self.x - home.x, self.z - home.z) > NIGHT_HOME_RADIUS) {
+      // Walled in, the night shelter has the night: a trip home dug out of the
+      // cell into the mobs outside, the reflex walled in again, and the two
+      // took turns 1400 times in 30 minutes (2026-12-11 12:50-13:20).
+      if (home !== null && self !== undefined && self !== null && Math.hypot(self.x - home.x, self.z - home.z) > NIGHT_HOME_RADIUS && !sealedIn(this.opts.bot)) {
         scheduler.enqueue({
           type: "go_home",
           priority: TaskPriority.BACKGROUND,
