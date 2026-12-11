@@ -27,6 +27,8 @@ const WORK_KEY = "night-shelter";
 const DUSK_WORK_KEY = "dusk-return";
 /** Within this distance of home the bot is home for the night. */
 const DUSK_HOME_RADIUS = 16;
+/** After dark, from this close the bot still walks home to its bed. */
+const NIGHT_WALK_HOME_RADIUS = 40;
 
 export interface ShelterDecisionInput {
   timeOfDay: number;
@@ -74,7 +76,11 @@ export interface DuskReturnInput {
 
 /** Pure trigger decision for heading home before dark, in time to sleep. */
 export function duskReturnDecision(input: DuskReturnInput): { go: boolean; reason: string } {
-  if (input.timeOfDay >= SHELTER_START_TICK) return { go: false, reason: "too late; the shelter covers the night" };
+  // After dark a short walk to the bed still beats digging in: 17 blocks
+  // from home, the bot tried to wall in on open ground among skeletons, had
+  // no pickaxe to dig, and died there (death 540, 2026-12-11). A failed walk
+  // starts the cooldown below and the shelter takes over.
+  if (input.timeOfDay >= SHELTER_START_TICK && input.distance > NIGHT_WALK_HOME_RADIUS) return { go: false, reason: "too late; the shelter covers the night" };
   if (input.thundering === true) return { go: false, reason: "thunderstorm" };
   if (!input.sameDimension) return { go: false, reason: "home is in another dimension" };
   if (input.isSleeping) return { go: false, reason: "asleep" };

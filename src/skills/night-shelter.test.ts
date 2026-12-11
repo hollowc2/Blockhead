@@ -282,6 +282,10 @@ test("at dusk the bot heads home in time to sleep, leaving earlier the farther o
   assert.equal(duskReturnTick(400), null);
   assert.equal(duskReturnDecision({ ...dusk, distance: 400, timeOfDay: 11_900 }).go, false, "too far: shelter where it is");
   assert.equal(duskReturnDecision({ ...dusk, timeOfDay: 12_600 }).go, false, "past the shelter tick");
+  // Death 540 (2026-12-11): 17 blocks from the bed after dark, it dug in among skeletons.
+  assert.equal(duskReturnDecision({ ...dusk, distance: 17, timeOfDay: 18_000 }).go, true, "a short night walk to the bed");
+  assert.equal(duskReturnDecision({ ...dusk, distance: 17, timeOfDay: 18_000, cooldownActive: true }).go, false, "after a failed walk, the shelter");
+  assert.equal(duskReturnDecision({ ...dusk, distance: 60, timeOfDay: 18_000 }).go, false, "farther out, the shelter");
   assert.equal(duskReturnDecision({ ...dusk, thundering: true }).go, false);
   assert.equal(duskReturnDecision({ ...dusk, sameDimension: false }).go, false);
   assert.equal(duskReturnDecision({ ...dusk, ownerWorkPending: true }).go, false);
