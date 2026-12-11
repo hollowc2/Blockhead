@@ -801,16 +801,22 @@ export class CollectResourceRunner {
       // afterwards let the nearest buried or near-home ore fill all 24 slots
       // at every radius, so "No coal within 256 blocks" came back in
       // milliseconds while exposed cave coal sat unsearched.
+      // Why each matching block was passed over, for the "none found" log.
+      const rejected: Record<string, number> = {};
+      const reject = (why: string): false => { rejected[why] = (rejected[why] ?? 0) + 1; return false; };
       const found = findBlocksNearPointRefined(
         bot,
         anchor,
         (block) => blockMatchesResource(block, bare),
-        (position) => isUsefulSite(position, bare, attempted, this.opts.state.home)
-          && !nearRecentDeath(position, deaths)
-          && dangerZones.at(position) === null
-          && !touchesWater(bot, position)
-          && withinRadiusOfHome(position, this.opts.state.home, this.maxRadius)
-          && (/_log$/.test(bare) ? isHarvestableLog(bot, position) : hasAirNeighbor(bot, position)),
+        (position) => {
+          if (!isUsefulSite(position, bare, attempted, this.opts.state.home)) return reject("tried_or_home_clear");
+          if (nearRecentDeath(position, deaths)) return reject("near_recent_death");
+          if (dangerZones.at(position) !== null) return reject("danger_zone");
+          if (touchesWater(bot, position)) return reject("water");
+          if (!withinRadiusOfHome(position, this.opts.state.home, this.maxRadius)) return reject("too_far_from_home");
+          if (/_log$/.test(bare) ? !isHarvestableLog(bot, position) : !hasAirNeighbor(bot, position)) return reject(/_log$/.test(bare) ? "not_harvestable_log" : "buried");
+          return true;
+        },
         radius,
         SITE_CANDIDATES_PER_RADIUS,
       );
@@ -837,6 +843,7 @@ export class CollectResourceRunner {
         };
       }
       if (candidates.length === 0) {
+        this.opts.logger.info({ resource: bare, radius, rejected }, "gather: matches passed over");
         this.announce(expansionMessage(stem, radius));
         data.expansionCount += 1;
         continue;
