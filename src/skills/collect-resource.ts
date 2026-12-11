@@ -117,9 +117,14 @@ const TRAVEL_TIMEOUT_MS = 120_000;
 const COLLECT_TIMEOUT_MS = 240_000;
 /** Blocks scanned around the bot when working one site. */
 const GATHER_RADIUS = 48;
-/** Tunnel length and time budget for one branch-mining run. */
-const BRANCH_TUNNEL_LENGTH = 48;
-const BRANCH_MINE_BUDGET_MS = 5 * 60_000;
+/**
+ * Tunnel length and time budget for one branch-mining run. A stair is ~50
+ * blocks down and ~50 back for 48 of tunnel, a third of the digging at ore
+ * depth; seven full 48-block tunnels on 2026-12-11 (08:29-09:10) found no
+ * iron and each cost a new stair. A tunnel takes ~2.5 min per 48 blocks.
+ */
+const BRANCH_TUNNEL_LENGTH = 96;
+const BRANCH_MINE_BUDGET_MS = 8 * 60_000;
 /**
  * Extra budget per block of stair down. The stair to diamond depth (y=-54)
  * is ~120 steps through deepslate and would spend a flat 5 minutes before
