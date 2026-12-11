@@ -555,3 +555,19 @@ test("a wall-in gap with a mob standing in it is named, not placed into", () => 
   assert.equal(occupantOf(bot, { x: 0, y: 40, z: 0 }), null, "the bot itself does not count");
   assert.equal(occupantOf(bot, { x: -1, y: 40, z: 0 }), null, "a dropped item does not block a block");
 });
+
+test("on open ground, a failed retreat walls in where the bot stands", async () => {
+  // Death 549 (2026-12-11): three zombies and an enderman in a forest at
+  // midday; the run failed at 6.7 health with the new iron kit on.
+  const h = harness();
+  let walled = 0;
+  (h.runner as unknown as { actions: DefenseActions }).actions.wallIn = async () => { walled += 1; return true; };
+  h.hooks.travel = () => ({ status: "failed", error: "no path" } as never);
+  h.add(mob(7, "zombie", { x: 22, y: 64, z: 0 }));
+  h.add(mob(8, "zombie", { x: 24, y: 64, z: 2 }));
+  h.add(mob(9, "enderman", { x: 25, y: 64, z: -2 }));
+  const result = await h.runner.defendSelf({ reflex: true, radius: 24 });
+  assert.equal(walled, 1);
+  assert.equal(result.ok, true, result.message);
+  assert.match(result.message ?? "", /walled in after a failed retreat/);
+});

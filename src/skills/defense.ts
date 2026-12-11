@@ -826,12 +826,17 @@ export class DefenseRunner {
   private async retreatResult(data: DefenseData, reason: string): Promise<SkillResult<DefenseData>> {
     const here = this.opts.bot.entity?.position;
     if (data.kind === "self" && /outnumbered/.test(reason) && here !== undefined && here !== null) dangerZones.add(here, reason, CROWD_ZONE_MS, CROWD_ZONE_RADIUS);
+    let triedWallIn = false;
+    const wallIn = async (): Promise<true | string> => {
+      triedWallIn = true;
+      return asEscapeMove(() => this.actions.wallIn!(this.opts.bot, this.signals?.signal)).catch((err: unknown) => `threw: ${String(err).slice(0, 120)}`);
+    };
     if (data.kind === "self") {
       const perched = await this.perchFight(data, reason);
       if (perched !== null) return perched;
       // Underground there is nowhere to run: seal in and let the shelter heal.
       if (this.underground() && this.actions.wallIn !== undefined) {
-        const sealed = await asEscapeMove(() => this.actions.wallIn!(this.opts.bot, this.signals?.signal)).catch((err: unknown) => `threw: ${String(err).slice(0, 120)}`);
+        const sealed = await wallIn();
         if (this.stopRequested) return this.interrupted(data);
         if (sealed === true) {
           this.opts.logger.warn({ reason, health: this.opts.bot.health }, "defense: underground with nowhere to run; walled in");
@@ -843,6 +848,21 @@ export class DefenseRunner {
     }
     const escaped = await this.retreat(reason);
     if (this.stopRequested) return this.interrupted(data);
+    // A failed retreat on open ground was the end of the bot: three zombies
+    // and an enderman in a forest at midday, the run failed at 6.7 health and
+    // it died with a new iron helmet, chestplate and shield (death 549,
+    // 2026-12-11). A sealed cell stops zombies and endermen alike.
+    if (!escaped && data.kind === "self" && !triedWallIn && this.actions.wallIn !== undefined) {
+      const sealed = await wallIn();
+      if (this.stopRequested) return this.interrupted(data);
+      if (sealed === true) {
+        this.opts.logger.warn({ reason, health: this.opts.bot.health }, "defense: could not run; walled in where it stood");
+        data.retreated = true;
+        return { ok: true, status: "completed", data, message: `walled in after a failed retreat: ${reason}` };
+      }
+      const at = this.opts.bot.entity?.position;
+      this.opts.logger.warn({ reason, why: sealed, at: at === undefined || at === null ? null : { x: Math.floor(at.x), y: Math.floor(at.y), z: Math.floor(at.z) } }, "defense: could not run or wall in");
+    }
     if (!escaped) return this.fail(data, "PATH_UNREACHABLE", `could not retreat: ${reason}`, true);
     data.retreated = true;
     this.announce(data);
