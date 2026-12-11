@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { WorldActionExecutor } from "../agent/world-actions.js";
-import { craftRecipe, deposit, openContainer } from "./primitives.js";
+import { EventEmitter } from "node:events";
+import { craftRecipe, deposit, openContainer, placeBlock } from "./primitives.js";
 import { placeItemAt, type PlacementSpot } from "./world.js";
 
 test("a hanging container mutation retains the lease until the plugin settles", async () => {
@@ -158,4 +159,20 @@ test("placement confirmation supports a bounded fast polling policy", async () =
   const result = await executor.run("fast-placement-poll", new AbortController().signal, async () => placeItemAt(bot, item, spot, undefined, { maxPolls: 3, pollIntervalMs: 1 }));
   assert.equal(result, null);
   assert.equal(polls, 3);
+});
+
+test("a placement waits for the server to take the block out of the hand", async () => {
+  const executor = new WorldActionExecutor();
+  const inventory = Object.assign(new EventEmitter(), { hotbarStart: 36, slots: [] as any[] });
+  inventory.slots[36] = { name: "dirt", count: 1 };
+  const bot = { inventory, quickBarSlot: 0, game: { gameMode: "survival" }, placeBlock: async () => undefined } as any;
+  setTimeout(() => {
+    inventory.slots[36] = null;
+    inventory.emit("updateSlot", 36, { name: "dirt", count: 1 }, null);
+  }, 30);
+  const started = Date.now();
+  await executor.run("hand-spent", new AbortController().signal, async () => placeBlock(bot, { position: { x: 0, y: 63, z: 0 } } as any, { x: 0, y: 1, z: 0 } as any));
+  assert.equal(inventory.slots[36], null);
+  assert.ok(Date.now() - started >= 25);
+  assert.equal(inventory.listenerCount("updateSlot"), 0);
 });

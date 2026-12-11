@@ -113,9 +113,49 @@ export function noteOwnBlock(bot: Bot, point: { x: number; y: number; z: number 
 export async function placeBlock(bot: Bot, reference: Parameters<Bot["placeBlock"]>[0], face: Parameters<Bot["placeBlock"]>[1], signal?: AbortSignal, mutationPoint?: { x: number; y: number; z: number }, blockName?: string): Promise<void> {
   const lease = requireWorldActionLease(signal); signal ??= lease.signal;
   beforeMutation(lease, "place", mutationPoint ?? blockPoint(reference), blockName);
+  const hand = heldSlot(bot);
   await traced("place", { position: mutationPoint ?? blockPoint(reference), name: blockName }, () => bot.placeBlock(reference, face));
   if (mutationPoint !== undefined && blockName !== undefined) noteOwnBlock(bot, mutationPoint, blockName);
+  if (hand !== null) await handSpent(bot, hand, signal);
   throwIfAborted(signal);
+}
+
+/** Longest wait for the server to take a placed block out of the hand. */
+const HAND_UPDATE_MS = 1_000;
+
+/** The held hotbar slot and its stack before a placement, or null when unknown or empty. */
+function heldSlot(bot: Bot): { slot: number; name: string; count: number } | null {
+  if (bot.game?.gameMode === "creative" || typeof bot.inventory?.on !== "function" || typeof bot.quickBarSlot !== "number") return null;
+  const slot = bot.inventory.hotbarStart + bot.quickBarSlot;
+  const item = bot.inventory.slots?.[slot];
+  return item === null || item === undefined ? null : { slot, name: item.name, count: item.count };
+}
+
+/**
+ * Wait for the server's update of the hand slot after a placement. It lands
+ * after the block update: placing a stack's last block, the hand still showed
+ * it, the next pick chose it again and went out empty-handed, and the server
+ * refused that block and every one after it (local repro 2026-12-10; live,
+ * the shelter refill at 33,58,-28 and a wall-in roof at 39,42,-42).
+ */
+async function handSpent(bot: Bot, before: { slot: number; name: string; count: number }, signal: AbortSignal): Promise<void> {
+  const spent = (): boolean => {
+    const now = bot.inventory.slots[before.slot];
+    return now === null || now === undefined || now.name !== before.name || now.count < before.count;
+  };
+  if (spent()) return;
+  await new Promise<void>((resolve) => {
+    const finish = (): void => {
+      clearTimeout(timer);
+      bot.inventory.off("updateSlot", onUpdate);
+      signal.removeEventListener("abort", finish);
+      resolve();
+    };
+    const onUpdate = (): void => { if (spent()) finish(); };
+    const timer = setTimeout(finish, HAND_UPDATE_MS);
+    bot.inventory.on("updateSlot", onUpdate);
+    signal.addEventListener("abort", finish, { once: true });
+  });
 }
 
 /**
