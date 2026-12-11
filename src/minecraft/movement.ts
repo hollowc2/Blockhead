@@ -587,6 +587,9 @@ async function digCell(bot: Bot, block: import("prismarine-block").Block, signal
   });
 }
 
+/** Blocks that fall when the cell under them opens. */
+const CLIMB_FALLING = /^(gravel|sand|red_sand|suspicious_sand|suspicious_gravel|[a-z_]+_concrete_powder)$/;
+
 /**
  * One step of an upward staircase: clear the block over the bot's head and
  * the two cells of the next step (feet+1, feet+2 one block ahead), then jump
@@ -606,6 +609,10 @@ async function climbStep(
   const cells = [new Vec3(feet.x, feet.y + 2, feet.z), new Vec3(feet.x + dx, feet.y + 1, feet.z + dz), new Vec3(feet.x + dx, feet.y + 2, feet.z + dz)];
   // Opening a cell next to lava (or under water) floods the stair.
   if (cells.some((cell) => cellTouchesLiquid(bot, cell))) return false;
+  // Opening a cell under gravel or sand drops it into the stair: a climb
+  // home dug under gravel at -3,51,-107, it fell into the bot's own cells,
+  // and the bot suffocated (death 547, 2026-12-11).
+  if (cells.some((cell) => !cells.some((other) => other.equals(cell.offset(0, 1, 0))) && CLIMB_FALLING.test(bot.blockAt(cell.offset(0, 1, 0))?.name ?? ""))) return false;
   for (const cell of cells) {
     const block = bot.blockAt(cell);
     if (block === null) return false;
@@ -1128,6 +1135,7 @@ async function pillarStep(
   if (below === null || below.boundingBox !== "block") return false;
   for (const cell of [feet.offset(0, 2, 0)]) {
     if (cellTouchesLiquid(bot, cell)) return false;
+    if (CLIMB_FALLING.test(bot.blockAt(cell.offset(0, 1, 0))?.name ?? "")) return false;
     const block = bot.blockAt(cell);
     if (block === null) return false;
     if (block.boundingBox !== "block") continue;

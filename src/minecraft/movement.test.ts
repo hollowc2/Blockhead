@@ -1408,3 +1408,23 @@ test("route ends are the bot and every point of the goal", () => {
   assert.deepEqual(routeEnds(bot).map((p) => [p.x, p.z]), [[1, 2], [24, -43], [22, -41], [5, 6]]);
   assert.deepEqual(routeEnds({ entity: null, pathfinder: { goal: null } } as any), []);
 });
+
+test("the staircase never opens a cell with gravel or sand over it", async () => {
+  // Death 547 (2026-12-11): a climb home dug under gravel at -3,51,-107 and
+  // the gravel fell into the bot's own cells.
+  const world = stoneWorld([new Vec3(0, 60, 0), new Vec3(0, 61, 0)], { "(0, 63, 0)": "gravel" });
+  const dug: string[] = [];
+  const bot = {
+    entity: { position: new Vec3(0.5, 60, 0.5) },
+    blockAt: world.blockAt,
+    inventory: { items: () => [{ name: "cobblestone", count: 16 }] },
+    equip: async () => {},
+    lookAt: async () => {},
+    dig: async (block: { position: Vec3 }) => { dug.push(block.position.toString()); world.open.add(block.position.toString()); },
+    stopDigging: () => {},
+    setControlState: () => {},
+    pathfinder: { setGoal: () => {}, goto: async () => { throw new Error("blocked"); } },
+  } as unknown as Parameters<typeof climbToward>[0];
+  await climbToward(bot, { x: 20, y: 70, z: 0 }, (block) => block !== null && block.boundingBox === "block", () => {}, { deadline: Date.now() + 2_000 });
+  assert.ok(!dug.includes(new Vec3(0, 62, 0).toString()), `dug under the gravel: ${dug.join(" ")}`);
+});
