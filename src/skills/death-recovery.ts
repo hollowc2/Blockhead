@@ -217,6 +217,11 @@ export class DeathRecoveryRunner {
       logger.warn({ deathId: params.deathId, earlierDeathId: earlier.id }, "death site is near another recent death; not going back");
       return this.finish(params, data, signals, baseline, "too_dangerous", false, startedAt);
     }
+    const flooded = floodedSite((x, y, z) => bot.blockAt(new Vec3(x, y, z))?.name ?? null, params);
+    if (flooded !== null) {
+      logger.warn({ deathId: params.deathId, flooded }, "death site is flooded; not going back");
+      return this.finish(params, data, signals, baseline, "too_dangerous", false, startedAt);
+    }
 
     // A guarded site is waited out, not abandoned: drops last five minutes,
     // and giving up on the first creeper or skeleton in sight lost two full
@@ -577,6 +582,22 @@ const SPARE_TOOLS = {
 } as const;
 
 /** Another death this close to a site makes the site a trap. */
+/**
+ * Why a death site is flooded, or null: water at the body or the head, or
+ * lava close by. The bot can neither fight nor wall in while swimming, and
+ * drops drift: a recovery into a cave of water and lava at 51,47,-90 picked
+ * up a raw copper and some wheat and died there to the same skeletons
+ * (deaths 544, 545, 2026-12-11).
+ */
+export function floodedSite(name: (x: number, y: number, z: number) => string | null, site: { x: number; y: number; z: number }): string | null {
+  const x = Math.floor(site.x), y = Math.floor(site.y), z = Math.floor(site.z);
+  for (const dy of [0, 1]) if (/water|bubble_column/.test(name(x, y + dy, z) ?? "")) return `water at ${x},${y + dy},${z}`;
+  for (let dx = -2; dx <= 2; dx++) for (let dy = -1; dy <= 2; dy++) for (let dz = -2; dz <= 2; dz++) {
+    if (/lava/.test(name(x + dx, y + dy, z + dz) ?? "")) return `lava at ${x + dx},${y + dy},${z + dz}`;
+  }
+  return null;
+}
+
 /** Within this distance of a guarded site the bot leaves instead of waiting. */
 const GUARDED_SITE_LEAVE_RADIUS = 24;
 
