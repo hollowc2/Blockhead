@@ -94,7 +94,7 @@ const FLOOR_FACES = [new Vec3(0, -1, 0), new Vec3(1, 0, 0), new Vec3(-1, 0, 0), 
 export interface BranchMineActions {
   dig: (bot: Bot, block: Block, signal?: AbortSignal) => Promise<void>;
   travel: (bot: Bot, to: Vec3, signal?: AbortSignal) => Promise<boolean>;
-  collect: (bot: Bot, targets: Block[], drop: string, target: number, signal?: AbortSignal) => Promise<void>;
+  collect: (bot: Bot, targets: Block[], drop: string, target: number, signal?: AbortSignal, logger?: Logger) => Promise<void>;
   torch: (bot: Bot, floor: Block, at: Vec3, signal?: AbortSignal) => Promise<void>;
   /** Drop surplus junk (see `shedJunk`) so tunnel stone never crowds out the ore. */
   shed: (bot: Bot, protect: readonly string[], signal?: AbortSignal) => Promise<number>;
@@ -111,8 +111,12 @@ const DEFAULT_ACTIONS: BranchMineActions = {
     const travel = await travelAndWait(bot, to, { range: 0.6, timeoutMs: STEP_TIMEOUT_MS, signal });
     return travel.status === "arrived" || travel.status === "already_there";
   },
-  collect: async (bot, targets, drop, target, signal) => {
-    await collectBlocks(bot, targets, () => countItem(bot, drop), target, () => {}, COLLECT_TIMEOUT_MS, undefined, signal);
+  collect: async (bot, targets, drop, target, signal, logger) => {
+    // Skips were silent: 26 ores seen in tunnel walls over 12 hours on
+    // 2026-12-11 came to 5 raw iron, with nothing logged about the rest.
+    const gained = await collectBlocks(bot, targets, () => countItem(bot, drop), target, () => {}, COLLECT_TIMEOUT_MS,
+      (block, err) => logger?.warn({ ore: block.name, at: block.position, err: String(err).slice(0, 160) }, "branch mine: ore skipped"), signal);
+    logger?.info({ seen: targets.length, gained, drop }, "branch mine: ore collected");
   },
   torch: async (bot, floor, at, signal) => {
     const torch = findItem(bot, "torch");
@@ -598,7 +602,7 @@ async function mineVisibleOre(o: BranchMineOptions): Promise<void> {
     .filter((block): block is Block => block !== null);
   if (targets.length === 0) return;
   o.logger.info({ ores: targets.length, at: bot.entity?.position.floored() }, "branch mine: ore in the walls");
-  await act(o).collect(bot, targets, o.drop, o.target, o.signal).catch((err) => {
+  await act(o).collect(bot, targets, o.drop, o.target, o.signal, o.logger).catch((err) => {
     if (o.signal?.aborted === true) throw err;
     o.logger.warn({ err: String(err) }, "branch mine: ore collection failed");
   });
