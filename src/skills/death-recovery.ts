@@ -624,13 +624,27 @@ export async function waitForClearSite(
   pause: (ms: number) => Promise<void> = sleep,
   now: () => number = Date.now,
 ): Promise<"clear" | "expired" | "interrupted"> {
+  let clearSince: number | null = null;
   for (;;) {
     if (!checkpoint()) return "interrupted";
-    if (danger() === null) return "clear";
+    if (danger() === null) {
+      clearSince ??= now();
+      if (now() - clearSince >= SITE_CLEAR_HOLD_MS) return "clear";
+    } else {
+      clearSince = null;
+    }
     if (now() >= giveUpAt) return "expired";
     await pause(GUARD_POLL_MS);
   }
 }
+
+/**
+ * How long a guarded site must stay clear before the bot goes back. Mobs in
+ * a cave drift in and out of the guard radius: a site read "3 hostiles", then
+ * clear two seconds later, and the bot walked back into the pit and died to
+ * the same zombies (deaths 536, 537, 2026-12-10).
+ */
+const SITE_CLEAR_HOLD_MS = 20_000;
 
 /**
  * Why walking to the death site is too dangerous right now, or null: the bot

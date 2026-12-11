@@ -479,6 +479,14 @@ test("a guarded death site is waited out until the drops are due to despawn", as
   assert.ok(clock >= 60_000);
   // A pause (self-defense preempting) ends the wait as an interruption.
   assert.equal(await waitForClearSite(() => "skeleton", 60_000, () => false, pause, now), "interrupted");
+  // Deaths 536, 537: zombies drifting in and out of the radius. A two-second
+  // gap is not clear; the site must stay clear for a stretch.
+  clock = 0;
+  const drifting = () => (clock % 10_000 < 8_000 ? "3 hostiles" : null);
+  assert.equal(await waitForClearSite(drifting, 60_000, () => true, pause, now), "expired");
+  clock = 0;
+  assert.equal(await waitForClearSite(() => (clock < 10_000 ? "zombie" : null), 60_000, () => true, pause, now), "clear");
+  assert.ok(clock >= 30_000, "clear only after holding clear");
 });
 
 test("outnumbered underground, the reflex walls in instead of running into rock", async () => {
