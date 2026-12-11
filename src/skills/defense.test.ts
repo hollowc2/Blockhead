@@ -571,3 +571,29 @@ test("on open ground, a failed retreat walls in where the bot stands", async () 
   assert.equal(result.ok, true, result.message);
   assert.match(result.message ?? "", /walled in after a failed retreat/);
 });
+
+test("a creeper closing in on a retreat is blocked with the shield, then the run goes on", async () => {
+  // Death 550 (2026-12-11): retreating from three hostiles in full iron with
+  // a shield, the bot ran on while a creeper closed in and blew it up.
+  const h = harness();
+  (h.bot as unknown as { inventory: { slots: unknown[] } }).inventory.slots = Object.assign([], { 45: { name: "shield" } });
+  const blocked: string[] = [];
+  (h.runner as unknown as { actions: DefenseActions }).actions.shieldBlock = async (_bot, threat) => { blocked.push(threat.name ?? "?"); (threat as unknown as Mob).health = 0; };
+  h.add(mob(7, "zombie", { x: 26, y: 64, z: 0 }));
+  h.add(mob(8, "zombie", { x: 26, y: 64, z: 2 }));
+  h.add(mob(9, "skeleton", { x: 27, y: 64, z: -2 }));
+  let runs = 0;
+  h.hooks.travel = (_to, options) => {
+    runs += 1;
+    // On the first run a creeper steps out right beside the bot.
+    if (runs === 1) {
+      h.add(mob(10, "creeper", { x: 22, y: 64, z: 0 }));
+      if (options.shouldAbort?.() === true) return { status: "aborted" } as never;
+    }
+    return { status: "arrived" };
+  };
+  const result = await h.runner.defendSelf({ reflex: true, radius: 24 });
+  assert.deepEqual(blocked, ["creeper"]);
+  assert.ok(runs >= 2, "the run resumes after the block");
+  assert.equal(result.ok, true, result.message);
+});

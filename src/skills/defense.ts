@@ -752,7 +752,24 @@ export class DefenseRunner {
       to: { x: Math.round(target.x), z: Math.round(target.z) },
       health: bot.health,
     }, "defense: retreating");
-    const travel = await this.actions.travel(bot, target, { range: 3, timeoutMs: RETREAT_TIMEOUT_MS, shouldAbort: this.travelAbort, signal: this.signals?.signal });
+    // A creeper closing in on the run is blocked, not run past: retreating
+    // from three hostiles in full iron with a shield, the bot was blown up
+    // mid-run, 20 to 0 health (death 550, 2026-12-11).
+    let closeCreeper: Entity | null = null;
+    const shouldAbort = (): boolean => {
+      if (this.travelAbort()) return true;
+      const creeper = this.creeperWithin(CREEPER_BLOCK_RADIUS);
+      if (creeper !== null && this.creeperClose(creeper)) { closeCreeper = creeper; return true; }
+      return false;
+    };
+    let travel = await this.actions.travel(bot, target, { range: 3, timeoutMs: RETREAT_TIMEOUT_MS, shouldAbort, signal: this.signals?.signal });
+    for (let blocks = 0; closeCreeper !== null && blocks < 2 && !this.stopRequested; blocks++) {
+      const creeper: Entity = closeCreeper;
+      closeCreeper = null;
+      await this.blockCreeper(creeper);
+      if (this.stopRequested) break;
+      travel = await this.actions.travel(bot, target, { range: 3, timeoutMs: RETREAT_TIMEOUT_MS, shouldAbort, signal: this.signals?.signal });
+    }
     return travel.status === "arrived" || travel.status === "already_there";
   }
 
