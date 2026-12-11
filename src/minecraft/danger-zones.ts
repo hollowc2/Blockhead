@@ -53,19 +53,36 @@ export class DangerZones {
   at(point: { x: number; y: number; z: number }): DangerZone | null {
     const now = this.now();
     for (const zone of this.zones) {
-      if (zone.until > now && Math.hypot(point.x - zone.x, point.z - zone.z) <= zone.radius) return zone;
+      if (zone.until > now && inZone(zone, point)) return zone;
     }
     return null;
   }
 
-  /** Path cost added for stepping onto `point`. */
-  stepPenalty(point: { x: number; y: number; z: number }): number {
-    return this.zones.length > 0 && this.at(point) !== null ? STEP_PENALTY : 0;
+  /**
+   * Path cost added for stepping onto `point`. A zone holding either end of
+   * the route (`ends`) costs nothing: with home inside one, every step home
+   * paid the penalty, the search ran out of time 6 blocks from the door, and
+   * the bot was locked out for hours ("entrance needs repair", 78 times on
+   * 2026-12-10 after a death in a cave under home). Zones are for crossing.
+   */
+  stepPenalty(point: { x: number; y: number; z: number }, ends: readonly { x: number; z: number }[] = []): number {
+    if (this.zones.length === 0) return 0;
+    const now = this.now();
+    for (const zone of this.zones) {
+      if (zone.until <= now || !inZone(zone, point)) continue;
+      if (ends.some((end) => inZone(zone, end))) continue;
+      return STEP_PENALTY;
+    }
+    return 0;
   }
 
   clear(): void {
     this.zones = [];
   }
+}
+
+function inZone(zone: DangerZone, point: { x: number; z: number }): boolean {
+  return Math.hypot(point.x - zone.x, point.z - zone.z) <= zone.radius;
 }
 
 /** The bot's zones (one bot per process). */

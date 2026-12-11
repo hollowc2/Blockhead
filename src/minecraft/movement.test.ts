@@ -5,7 +5,7 @@ import minecraftData from "minecraft-data";
 import { Vec3 } from "vec3";
 import { WorldActionExecutor } from "../agent/world-actions.js";
 import { stopWorldPrimitives } from "../agent/world-actions.js";
-import { climbToward, creativeFlyToAndWait, digToolKind, thriftyPickaxe, hasRoof, nearestShore, stepOffPerch, swimToShore, followPlayer, dropAhead, raceTrip, stepOffPartialBlock, travelAndWait, unwedge, avoidStuckCell, stuckCellCost, travelHomeAndWait, walkToward, equipDigTool, setPickaxeFallback, SWIM_COST } from "./movement.js";
+import { climbToward, creativeFlyToAndWait, digToolKind, thriftyPickaxe, hasRoof, nearestShore, stepOffPerch, swimToShore, followPlayer, dropAhead, raceTrip, stepOffPartialBlock, travelAndWait, unwedge, avoidStuckCell, stuckCellCost, travelHomeAndWait, walkToward, equipDigTool, setPickaxeFallback, SWIM_COST, routeEnds } from "./movement.js";
 import { openReachableDoor, configureMovements, walledOffFromHome } from "./movement.js";
 import prismarineBlock from "prismarine-block";
 import pathfinderPkg from "mineflayer-pathfinder";
@@ -1398,4 +1398,13 @@ test("walled in on the home bed, the bot digs its own fill on the side with a fl
   assert.ok(dug.every((cell) => cell.endsWith(",-45") || cell.endsWith(",-43")), "north or south, not into the east drop");
   assert.ok(mutations.every((m) => m.action !== "dig" || m.bedExit === true));
   assert.notEqual(position.z, -43.5, "walked off the bed");
+});
+
+test("route ends are the bot and every point of the goal", () => {
+  const bot = {
+    entity: { position: { x: 1, y: 64, z: 2 } },
+    pathfinder: { goal: { goals: [{ x: 24, y: 66, z: -43, rangeSq: 4 }, { x: 22, z: -41 }, { entity: { position: { x: 5, z: 6 } } }] } },
+  } as any;
+  assert.deepEqual(routeEnds(bot).map((p) => [p.x, p.z]), [[1, 2], [24, -43], [22, -41], [5, 6]]);
+  assert.deepEqual(routeEnds({ entity: null, pathfinder: { goal: null } } as any), []);
 });

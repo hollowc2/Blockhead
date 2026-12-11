@@ -227,10 +227,26 @@ function correctDoorwayPath(bot: Bot): void {
   });
 }
 
+/** Where the current route starts and ends, horizontally: the bot and the goal's points. */
+export function routeEnds(bot: Bot): { x: number; z: number }[] {
+  const ends: { x: number; z: number }[] = [];
+  const self = bot.entity?.position;
+  if (self !== undefined && self !== null) ends.push(self);
+  type GoalShape = { x?: unknown; z?: unknown; goals?: GoalShape[]; entity?: { position?: { x: number; z: number } } };
+  const collect = (goal: GoalShape | null | undefined, depth: number): void => {
+    if (goal === null || goal === undefined || ends.length > 16) return;
+    if (typeof goal.x === "number" && typeof goal.z === "number") ends.push({ x: goal.x, z: goal.z });
+    else if (goal.entity?.position !== undefined) ends.push(goal.entity.position);
+    if (Array.isArray(goal.goals) && depth < 2) for (const inner of goal.goals) collect(inner, depth + 1);
+  };
+  collect((bot.pathfinder as { goal?: GoalShape | null } | undefined)?.goal, 0);
+  return ends;
+}
+
 export function configureMovements(bot: Bot, movements: Pathfinder.Movements): void {
   correctDoorwayPath(bot);
   // Routes go around where the bot recently died or was overrun.
-  (movements as unknown as { exclusionAreasStep?: Array<(block: { position: { x: number; y: number; z: number } }) => number> }).exclusionAreasStep?.push((block) => dangerZones.stepPenalty(block.position));
+  (movements as unknown as { exclusionAreasStep?: Array<(block: { position: { x: number; y: number; z: number } }) => number> }).exclusionAreasStep?.push((block) => dangerZones.stepPenalty(block.position, routeEnds(bot)));
   const registry = bot.registry;
   // Pathfinder treats every door shape as a full obstruction, even after
   // the server reports it open. An open door's panel leaves the cell centre
