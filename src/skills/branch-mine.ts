@@ -188,9 +188,12 @@ const ENTRANCE_SEARCH_DY = 10;
  * on each: the eight compass points, then the eight between them. Eight
  * points on four rings ran out around home within two days (failed stairs,
  * fields, water channels): every iron run from 03:00 on 2026-12-11 ended
- * "No iron within 256 blocks" without digging at all.
+ * "No iron within 256 blocks" without digging at all. Sixteen directions on
+ * rings to 64 give 80 starts; an 80-block ring (113 out on the diagonals)
+ * walked the bot through far forests to its death three times in three
+ * hours (deaths 549-551, 2026-12-11).
  */
-const ENTRANCE_RINGS = [ENTRANCE_SHIFT, ENTRANCE_SHIFT * 1.5, ENTRANCE_SHIFT * 2, ENTRANCE_SHIFT * 3, ENTRANCE_SHIFT * 4, ENTRANCE_SHIFT * 5];
+const ENTRANCE_RINGS = [ENTRANCE_SHIFT, ENTRANCE_SHIFT * 1.5, ENTRANCE_SHIFT * 2, ENTRANCE_SHIFT * 3, ENTRANCE_SHIFT * 4];
 const ENTRANCE_DIRECTIONS: readonly (readonly [number, number])[] = [
   ...([[1, 0], [0, 1], [-1, 0], [0, -1], [1, 1], [-1, 1], [-1, -1], [1, -1]] as const).map(([x, z]) => [x / Math.hypot(x, z), z / Math.hypot(x, z)] as const),
   ...[1, 3, 5, 7, 9, 11, 13, 15].map((k) => [Math.cos((k * Math.PI) / 8), Math.sin((k * Math.PI) / 8)] as const),
