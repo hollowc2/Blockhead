@@ -9,7 +9,7 @@ import { EventBus } from "../events/bus.js";
 import type { SkillsRepository } from "../memory/skills.js";
 import type { TravelWaitOptions, TravelWaitResult } from "../minecraft/movement.js";
 import { deathSiteDanger, waitForClearSite } from "./death-recovery.js";
-import { DefenseRunner, occupantOf, perchHolds, retreatTarget, unprotected, wallInPlacements, type DefenseActions } from "./defense.js";
+import { bodyOverlaps, DefenseRunner, occupantOf, perchHolds, retreatTarget, unprotected, wallInPlacements, type DefenseActions } from "./defense.js";
 
 type Point = { x: number; y: number; z: number };
 type Mob = { id: number; type: string; name: string; position: Point; health?: number };
@@ -596,4 +596,18 @@ test("a creeper closing in on a retreat is blocked with the shield, then the run
   assert.deepEqual(blocked, ["creeper"]);
   assert.ok(runs >= 2, "the run resumes after the block");
   assert.equal(result.ok, true, result.message);
+});
+
+test("a cave bat in a wall-in gap is named; the bot's own off-centre body is caught too", () => {
+  // Death 552 (2026-12-11 14:41): a refused gap at 59,47,-68 with no occupant
+  // named; bats are "ambient", which the check skipped.
+  const self = { type: "player", name: "CobbleBob", position: { x: 58.5, y: 47, z: -67.5 }, width: 0.6, height: 1.8 };
+  const bat = { type: "ambient", name: "bat", position: { x: 59.5, y: 47.3, z: -67.5 }, width: 0.5, height: 0.9 };
+  const arrow = { type: "projectile", name: "arrow", position: { x: 57.5, y: 47.2, z: -67.5 }, width: 0.5, height: 0.5 };
+  const bot = { entity: self, entities: { 1: self, 2: bat, 3: arrow } } as any;
+  assert.equal(occupantOf(bot, { x: 59, y: 47, z: -68 }), "bat");
+  assert.equal(occupantOf(bot, { x: 57, y: 47, z: -68 }), null, "an arrow does not block a block");
+  assert.equal(bodyOverlaps({ x: 58.5, y: 47, z: -67.5 }, { x: 59, y: 47, z: -68 }), false, "centred: clear of the side cell");
+  assert.equal(bodyOverlaps({ x: 58.85, y: 47, z: -67.5 }, { x: 59, y: 47, z: -68 }), true, "knocked toward it");
+  assert.equal(bodyOverlaps({ x: 58.5, y: 47, z: -67.5 }, { x: 58, y: 49, z: -68 }), false, "the roof is above the head");
 });

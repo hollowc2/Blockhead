@@ -272,6 +272,8 @@ async function sealInPlace(bot: Bot, signal?: AbortSignal): Promise<true | strin
     if (against === null) { gaps.push(`${cell.x},${cell.y},${cell.z} has nothing to place against`); continue; }
     const occupant = occupantOf(bot, cell);
     if (occupant !== null) { gaps.push(`${cell.x},${cell.y},${cell.z} has a ${occupant} in it`); continue; }
+    // Knocked back off-centre by a hit, the bot's own body is in the gap.
+    if (bodyOverlaps(bot.entity?.position, cell)) await centerInCell(bot, feet, signal);
     try {
       await equipItem(bot, item, signal);
       await placeBlock(bot, against, new Vec3(cell.x - against.position.x, cell.y - against.position.y, cell.z - against.position.z), signal, cell, item.name);
@@ -289,12 +291,20 @@ function faceNeighbours(cell: { x: number; y: number; z: number }): { x: number;
   return [[0, -1, 0], [0, 1, 0], [1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1]].map(([dx, dy, dz]) => ({ x: cell.x + dx!, y: cell.y + dy!, z: cell.z + dz! }));
 }
 
+/** True when a player body (0.6 wide, 1.8 tall) at `position` reaches into `cell`. */
+export function bodyOverlaps(position: { x: number; y: number; z: number } | undefined | null, cell: { x: number; y: number; z: number }): boolean {
+  if (position === undefined || position === null) return false;
+  return position.x + 0.3 > cell.x && position.x - 0.3 < cell.x + 1 && position.z + 0.3 > cell.z && position.z - 0.3 < cell.z + 1 && position.y + 1.8 > cell.y && position.y < cell.y + 1;
+}
+
 /** The name of an entity (not the bot, not a dropped item) whose body overlaps `cell`, or null. */
 export function occupantOf(bot: Pick<Bot, "entities" | "entity">, cell: { x: number; y: number; z: number }): string | null {
   for (const entity of Object.values(bot.entities ?? {})) {
     if (entity === bot.entity || entity.position === undefined) continue;
+    // Every body counts but items, orbs and arrows: a cave bat ("ambient")
+    // left a refused gap with no occupant named (2026-12-11 14:41, death 552).
     const type = String(entity.type);
-    if (type !== "mob" && type !== "hostile" && type !== "animal" && type !== "player") continue;
+    if (type === "other" || type === "projectile" || type === "orb" || type === "object" || type === "global") continue;
     const half = (entity.width ?? 0.6) / 2;
     const height = entity.height ?? 1.8;
     const p = entity.position;
