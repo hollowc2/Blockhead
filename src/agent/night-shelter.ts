@@ -8,6 +8,7 @@ import { normalizeDimension } from "../minecraft/protection.js";
 import { duskReturnTick, isShelterNight, isThundering, SHELTER_START_TICK } from "../skills/night-shelter.js";
 import { isBedBlock } from "../skills/utility.js";
 import type { Scheduler } from "./scheduler.js";
+import { sealedIn } from "./self-defense.js";
 import type { AgentState } from "./state.js";
 import { TaskPriority, TaskStatus, type Task } from "./task.js";
 
@@ -159,7 +160,15 @@ export class NightShelterWatch {
     const bot = this.opts.bot;
     if (bot.entity === null || bot.entity === undefined || bot.health <= 0) return;
     const scheduler = this.opts.scheduler;
-    if (this.checkDuskReturn()) return;
+    // Walled in, a trip home digs out into whatever the wall keeps off: a
+    // dusk return resumed after every wall-in through a whole night, dug out,
+    // met the zombies outside and was walled in again (2026-12-11 12:51-13:25).
+    // The shelter has the night instead.
+    if (sealedIn(bot)) {
+      for (const task of [scheduler.active, ...scheduler.queued]) {
+        if (task !== null && task !== undefined && task.workKey === DUSK_WORK_KEY) scheduler.cancel(task.id);
+      }
+    } else if (this.checkDuskReturn()) return;
     const decision = shelterDecision({
       timeOfDay: bot.time?.timeOfDay ?? 0,
       thundering: isThundering(bot as { thunderState?: number; isRaining?: boolean }),
