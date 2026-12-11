@@ -269,6 +269,14 @@ export function pickMineEntrance(
     }
     return false;
   };
+  // The stair never digs farmland: a start picked on a field of the bot's
+  // own stopped at the first step (2026-12-11 04:59, "farmland in the way").
+  const nearField = (feet: Vec3): boolean => {
+    for (let dx = -2; dx <= 2; dx++) for (let dz = -2; dz <= 2; dz++) for (const dy of [-1, 0]) {
+      if (/^(farmland|wheat|carrots|potatoes|beetroots)$/.test(blockAt(feet.offset(dx, dy, dz))?.name ?? "")) return true;
+    }
+    return false;
+  };
   // Deep rock anywhere in the rings first; the old shallow test after.
   for (const depth of [ENTRANCE_DEEP_ROCK, ENTRANCE_SOLID_DEPTH]) for (const shift of ENTRANCE_RINGS) {
     if (depth === ENTRANCE_SOLID_DEPTH && shift > ENTRANCE_SHIFT * 2) continue;
@@ -289,7 +297,7 @@ export function pickMineEntrance(
         // start alone left every way down open at a cave mouth, and runs
         // stopped on the first step (2026-12-09 19:47).
         const firstStep = ([[1, 0], [-1, 0], [0, 1], [0, -1]] as const).some(([sx, sz]) => solid(feet.offset(sx, -2, sz)));
-        if (rock && firstStep && !wetAround(feet)) return feet;
+        if (rock && firstStep && !wetAround(feet) && !nearField(feet)) return feet;
         break;
       }
     }

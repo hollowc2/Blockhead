@@ -345,3 +345,15 @@ test("failed stair starts go to the durable store when one is set, so a restart 
     setFailedStairStore(null);
   }
 });
+
+test("a new entrance is never on a field", () => {
+  // 2026-12-11 04:59: a start on the bot's own field stopped at once, "farmland in the way".
+  const blockAt = (p: Vec3) => {
+    const field = p.x >= 10 && p.x <= 20 && Math.abs(p.z) <= 4 && p.y === 63;
+    const name = p.y < 64 ? (field ? "farmland" : "stone") : "air";
+    return { name, boundingBox: p.y < 64 ? "block" : "empty" };
+  };
+  const entrance = pickMineEntrance(blockAt, new Vec3(0, 64, 0));
+  assert.ok(entrance !== null);
+  assert.ok(!(entrance.x >= 8 && entrance.x <= 22 && Math.abs(entrance.z) <= 6), `picked ${entrance}`);
+});
