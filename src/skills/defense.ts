@@ -262,14 +262,19 @@ async function sealInPlace(bot: Bot, signal?: AbortSignal): Promise<true | strin
     if (signal?.aborted === true) return "aborted";
     if (bot.blockAt(new Vec3(cell.x, cell.y, cell.z))?.boundingBox === "block") continue;
     const item = WALL_BLOCKS.map((name) => findItem(bot, name)).find((found) => found !== null) ?? null;
-    const against = bot.blockAt(new Vec3(reference.x, reference.y, reference.z));
     if (item === null) return gaps.length > 0 ? `no blocks left; gaps: ${gaps.join("; ")}` : "no blocks to wall in with";
-    if (against === null || against.boundingBox !== "block") { gaps.push(`${cell.x},${cell.y},${cell.z} has nothing to place against`); continue; }
+    // The planned anchor may be a gap left open (a zombie stood in the floor
+    // cell under 71,52,-45 and both wall cells above lost their anchor,
+    // 2026-12-11 04:43): any solid face of the cell will do.
+    const against = [reference, ...faceNeighbours(cell)]
+      .map((at) => bot.blockAt(new Vec3(at.x, at.y, at.z)))
+      .find((block) => block !== null && block.boundingBox === "block" && !(block.position.x === feet.x && block.position.z === feet.z && (block.position.y === feet.y || block.position.y === feet.y + 1))) ?? null;
+    if (against === null) { gaps.push(`${cell.x},${cell.y},${cell.z} has nothing to place against`); continue; }
     const occupant = occupantOf(bot, cell);
     if (occupant !== null) { gaps.push(`${cell.x},${cell.y},${cell.z} has a ${occupant} in it`); continue; }
     try {
       await equipItem(bot, item, signal);
-      await placeBlock(bot, against, new Vec3(cell.x - reference.x, cell.y - reference.y, cell.z - reference.z), signal, cell, item.name);
+      await placeBlock(bot, against, new Vec3(cell.x - against.position.x, cell.y - against.position.y, cell.z - against.position.z), signal, cell, item.name);
     } catch (err) {
       gaps.push(`${cell.x},${cell.y},${cell.z}: ${String(err).slice(0, 100)}`);
     }
@@ -277,6 +282,11 @@ async function sealInPlace(bot: Bot, signal?: AbortSignal): Promise<true | strin
   const sealed = (dx: number, dy: number, dz: number): boolean => bot.blockAt(new Vec3(feet.x + dx, feet.y + dy, feet.z + dz))?.boundingBox === "block";
   if (sealed(0, 2, 0) && [[1, 0], [-1, 0], [0, 1], [0, -1]].every(([dx, dz]) => sealed(dx!, 0, dz!) && sealed(dx!, 1, dz!))) return true;
   return gaps.length > 0 ? `gaps left: ${gaps.join("; ")}` : "placed, but a gap remains";
+}
+
+/** The six cells sharing a face with `cell`. */
+function faceNeighbours(cell: { x: number; y: number; z: number }): { x: number; y: number; z: number }[] {
+  return [[0, -1, 0], [0, 1, 0], [1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1]].map(([dx, dy, dz]) => ({ x: cell.x + dx!, y: cell.y + dy!, z: cell.z + dz! }));
 }
 
 /** The name of an entity (not the bot, not a dropped item) whose body overlaps `cell`, or null. */
