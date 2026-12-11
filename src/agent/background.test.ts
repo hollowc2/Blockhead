@@ -1499,3 +1499,22 @@ test("an idle day near a bedless home gets a bed, and a failure backs off", asyn
   assert.equal(h.enqueued.filter((task) => task.type === "obtain_bed").length, 1, "the bed hunt waits out its cooldown");
   manager.stop();
 });
+
+test("a director wait far from home is spent at home", () => {
+  // Death 536 (2026-12-10): out of work at a field 25 blocks off, the bot
+  // stood beside a cave mouth until zombies came up.
+  const h = newHarness(20, 20);
+  const state = h.options.state as unknown as { home: { x: number; y: number; z: number } };
+  state.home = { x: 24, y: 66, z: -43 };
+  const apply = (decision: unknown) => (h.manager as unknown as { applyDirectedDecision(d: unknown, s: unknown): boolean }).applyDirectedDecision(decision, {});
+  h.options.bot.entity.position = { x: 47, y: 56, z: -57 } as never;
+  assert.equal(apply({ task: { type: "wait" } }), true);
+  assert.equal(h.enqueued.length, 1);
+  assert.equal(h.enqueued[0]!.type, "go_home");
+  assert.equal(h.enqueued[0]!.workKey, "idle-return-home");
+  h.enqueued.length = 0;
+  h.options.bot.entity.position = { x: 30, y: 66, z: -40 } as never;
+  assert.equal(apply({ task: { type: "wait" } }), true);
+  assert.equal(h.enqueued.length, 0, "already home: just wait");
+  h.manager.stop();
+});

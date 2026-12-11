@@ -77,6 +77,8 @@ const UNCHANGED_REASK_MS = 10 * 60_000;
 const AUTO_SLEEP_HOME_RADIUS = 12;
 /** At night an idle bot farther than this from home walks back. */
 const NIGHT_HOME_RADIUS = 16;
+/** With nothing to do, a bot farther than this from home waits there instead. */
+const IDLE_HOME_RADIUS = 16;
 
 export interface BackgroundManagerOptions {
   bot: Bot;
@@ -1037,9 +1039,26 @@ export class BackgroundManager {
     bus.emit("director.decided", { task: task.type, rationale: decision.rationale ?? null });
 
     switch (task.type) {
-      case "wait":
+      case "wait": {
         logger.info({}, "director standing by");
+        // Waiting is done at home. Out of work at a field 25 blocks off, the
+        // bot stood beside a cave mouth for four minutes until zombies came
+        // up and killed it at full health (death 536, 2026-12-10).
+        const home = this.opts.state.home;
+        const self = this.opts.bot.entity?.position;
+        if (home !== null && self !== undefined && self !== null && Math.hypot(self.x - home.x, self.z - home.z) > IDLE_HOME_RADIUS) {
+          scheduler.enqueue({
+            type: "go_home",
+            priority: TaskPriority.BACKGROUND,
+            source: "background",
+            objective: "Nothing to do; wait at home.",
+            parameters: {},
+            workKey: "idle-return-home",
+          });
+          scheduler.claim();
+        }
         return true;
+      }
       case "collect_resource": {
         if (this.kindBlocked(`resource:${task.resource}`)) return false;
         const quantity = Math.min(task.quantity, AUTONOMOUS_GATHER_MAX);
