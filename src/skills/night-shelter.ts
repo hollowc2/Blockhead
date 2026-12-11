@@ -5,10 +5,11 @@ import type { TaskSignals } from "../agent/scheduler.js";
 import { asEscapeMove, throwIfAborted } from "../agent/world-actions.js";
 import { bareName } from "../minecraft/inventory.js";
 import { travelAndWait } from "../minecraft/movement.js";
-import { digBlock, equipItem, equipToolForBlock, placeBlock } from "../minecraft/primitives.js";
+import { cancelEating, digBlock, eatFood, equipItem, equipToolForBlock, placeBlock } from "../minecraft/primitives.js";
+import { FOOD_ITEM_NAMES } from "./gather-food.js";
 import { HOSTILE_MOB_NAMES, isMobEntity } from "../policy/combat.js";
 import { TOOL_FAMILIES } from "./expedition.js";
-import { sleep as waitMs, type SkillResult } from "./skill-library.js";
+import { sleep as waitMs, withTimeout, type SkillResult } from "./skill-library.js";
 import { withTravel } from "./reasons.js";
 
 /**
@@ -25,6 +26,10 @@ import { withTravel } from "./reasons.js";
  * two blocks of untouched ground over his head, and the shaft is solid again.
  * In the morning the pathfinder digs and towers him back out.
  */
+
+/** Longest one meal may take in the shelter, and the wait after a failed one. */
+const SHELTER_EAT_TIMEOUT_MS = 10_000;
+const SHELTER_EAT_RETRY_MS = 30_000;
 
 /** Ticks (time of day) from which the bot heads underground: before mobs spawn at ~13000. */
 export const SHELTER_START_TICK = 12_500;
@@ -348,6 +353,8 @@ export class NightShelterRunner {
   private running = false;
   private signals: TaskSignals | null = null;
   private stopRequested = false;
+  /** When a failed meal may be tried again (epoch ms). */
+  private eatRetryAt = 0;
   private interruptions = 0;
 
   constructor(private readonly opts: NightShelterOptions) {}
@@ -396,7 +403,25 @@ export class NightShelterRunner {
         this.opts.logger.info("night shelter: owner work is waiting; leaving the shelter early");
         break;
       }
-      // Health only comes back at 18 hunger. Hungry with nothing to eat, the
+      // Health only comes back at 18 hunger: eat what is carried, in place.
+      // At 5.9 health and 17 food with 4 bread, the bot dug out of a sealed
+      // pocket at y=3 "to find food" and 4 cave zombies killed it in the gap
+      // (death 538, 2026-12-11).
+      if (Number.isFinite(bot.food) && bot.food < REGEN_FOOD && Date.now() >= this.eatRetryAt) {
+        const food = (bot.inventory?.items?.() ?? []).find((item) => FOOD_ITEM_NAMES[bareName(item.name)] === true);
+        if (food !== undefined) {
+          this.opts.logger.info({ health: bot.health, food: bot.food, eating: food.name }, "night shelter: eating to heal");
+          try {
+            await withTimeout(SHELTER_EAT_TIMEOUT_MS, eatFood(bot, food.name, this.signals?.signal), () => cancelEating(bot, this.signals?.signal), this.signals?.signal);
+          } catch (err) {
+            if (this.signals?.signal.aborted === true) return this.interrupted(data);
+            this.opts.logger.warn({ err: String(err) }, "night shelter: could not eat");
+            this.eatRetryAt = Date.now() + SHELTER_EAT_RETRY_MS;
+          }
+          continue;
+        }
+      }
+      // Hungry with nothing to eat, the
       // bot sat sealed at 5 health from 13:36 into the next day waiting for
       // a heal that could not come (2026-12-09); by day with no mob about,
       // it goes for food instead.

@@ -4,6 +4,7 @@ import type { Bot } from "mineflayer";
 import { Vec3 } from "vec3";
 import pino from "pino";
 import { NightShelterRunner } from "./night-shelter.js";
+import { WorldActionExecutor } from "../agent/world-actions.js";
 import { duskReturnDecision, ownerWorkPending, shelterDecision, type DuskReturnInput, type ShelterDecisionInput } from "../agent/night-shelter.js";
 import { duskReturnTick } from "./night-shelter.js";
 import { findHutSite, findShelterSpot, hutPlacements, inSurfaceHut, isSealedPocket, isShelterNight, isThundering, shelterDigCells, shelterPocketFeet, validShelterSpot, shelterCanLeave, type CellLookup } from "./night-shelter.js";
@@ -66,6 +67,25 @@ test("too hungry to heal, an emergency shelter lets the bot out by day to find f
   const result = await running;
   assert.equal(left, true);
   assert.match(result.message ?? "", /Too hungry to heal/);
+});
+
+test("hungry in the shelter with food carried, the bot eats in place instead of leaving", async () => {
+  // Death 538 (2026-12-11): 5.9 health, 17 food, 4 bread; it dug out at y=3
+  // "to find food" and cave zombies came in through the gap.
+  const bot = {
+    entity: { position: new Vec3(0, 64, 0) }, health: 6, food: 17, time: { timeOfDay: 3_000 }, entities: {},
+    inventory: { items: () => [{ name: "bread", count: 4 }] },
+    autoEat: { eat: async () => { bot.food = 20; bot.health = 20; }, cancelEat: async () => undefined },
+    blockAt: (at: Vec3) => ({ name: at.x === 0 && at.z === 0 && (at.y === 64 || at.y === 65) ? "air" : "stone" }),
+  } as unknown as Bot & { food: number; health: number };
+  const runner = new NightShelterRunner({ bot, logger: pino({ level: "silent" }) });
+  let ate = false;
+  (bot as unknown as { autoEat: { eat: () => Promise<void> } }).autoEat.eat = async () => { ate = true; bot.food = 20; bot.health = 20; };
+  (runner as unknown as { breakOut(): Promise<null> }).breakOut = async () => null;
+  const result = await new WorldActionExecutor().run("shelter-eat", new AbortController().signal, () => runner.run({ healUntilHealth: 14 }));
+  assert.equal(ate, true);
+  assert.doesNotMatch(result?.message ?? "", /Too hungry/);
+  assert.match(result?.message ?? "", /Health recovered/);
 });
 
 test("shelter triggers at dusk with no bed, and not by day", () => {
