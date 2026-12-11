@@ -82,6 +82,21 @@ export function nearRecentDeath(position: { x: number; y: number; z: number }, d
   return deaths.some((death) => death.at >= now - DEATH_AVOID_TTL_MS && Math.hypot(position.x - death.x, position.y - death.y, position.z - death.z) <= DEATH_AVOID_RADIUS);
 }
 
+/** Deaths this close to home (horizontally) do not close the land around it for a day. */
+const HOME_DEATH_EXEMPT_RADIUS = 32;
+
+/**
+ * The deaths that keep gathering away for a day: those away from home. Home
+ * is where the bot lives; seven deaths there on 2026-12-10 (night caves and a
+ * lockout, not the trees) closed every tree on its own farm for 24 hours and
+ * it found "No oak within 256 blocks" beside three grown oaks. Danger zones
+ * still keep it off a fresh death site near home for three hours.
+ */
+export function deathsAwayFromHome<T extends { x: number; z: number }>(deaths: readonly T[], home: { x: number; z: number } | null): T[] {
+  if (home === null) return [...deaths];
+  return deaths.filter((death) => Math.hypot(death.x - home.x, death.z - home.z) > HOME_DEATH_EXEMPT_RADIUS);
+}
+
 /** True when water touches any face of the block: reaching it means swimming. */
 export function touchesWater(bot: Bot, position: Vec3): boolean {
   for (const [dx, dy, dz] of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]] as const) {
@@ -733,7 +748,7 @@ export class CollectResourceRunner {
   private recentDeaths(): { x: number; y: number; z: number; at: number }[] {
     const worldId = this.opts.state.worldId;
     if (worldId === null || this.opts.deaths === undefined) return [];
-    return this.opts.deaths.list(worldId, 16).map((death) => ({ x: death.x, y: death.y, z: death.z, at: Date.parse(death.createdAt) }));
+    return deathsAwayFromHome(this.opts.deaths.list(worldId, 16).map((death) => ({ x: death.x, y: death.y, z: death.z, at: Date.parse(death.createdAt) })), this.opts.state.home);
   }
 
   private async gatherFromSearch(

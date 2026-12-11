@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { carriedItemName, hasFamilyTool, nearRecentDeath, sourceBlockName, withinRadiusOfHome, woodenToolLogTarget } from "./collect-resource.js";
+import { carriedItemName, hasFamilyTool, deathsAwayFromHome, nearRecentDeath, sourceBlockName, withinRadiusOfHome, woodenToolLogTarget } from "./collect-resource.js";
 import minecraftData from "minecraft-data";
 
 test("a wooden pickaxe can harvest coal but cannot qualify for an iron trip", () => {
@@ -133,4 +133,14 @@ test("a resource site near a recent death is not gathered from", () => {
   assert.equal(nearRecentDeath({ x: 64, y: 60, z: 125 }, deaths, now), true, "six hours later, still avoided");
   assert.equal(nearRecentDeath({ x: 20, y: 64, z: 60 }, deaths, now), false, "elsewhere is fine");
   assert.equal(nearRecentDeath({ x: 64, y: 60, z: 125 }, deaths, now + 24 * 60 * 60_000), false, "a day later it is open again");
+});
+
+test("deaths near home do not close the land around home for a day", () => {
+  // 2026-12-10: seven deaths around home closed every farm tree for 24 h.
+  const home = { x: 24, z: -43 };
+  const deaths = [{ x: 15, y: 56, z: -42, at: 0 }, { x: 16, y: 61, z: -58, at: 0 }, { x: -35, y: 3, z: -88, at: 0 }];
+  const kept = deathsAwayFromHome(deaths, home);
+  assert.deepEqual(kept.map((d) => d.x), [-35]);
+  assert.equal(nearRecentDeath({ x: 24, y: 66, z: -26 }, kept, 1), false, "the farm oak is open");
+  assert.equal(deathsAwayFromHome(deaths, null).length, 3);
 });
