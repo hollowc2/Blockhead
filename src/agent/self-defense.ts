@@ -5,6 +5,7 @@ import { Vec3 } from "vec3";
 import type { EventBus } from "../events/bus.js";
 import { HOSTILE_MOB_NAMES, isMobEntity, PROVOKED_ONLY_MOB_NAMES } from "../policy/combat.js";
 import type { Scheduler } from "./scheduler.js";
+import { isSealedPocket } from "../skills/night-shelter.js";
 import { TaskPriority, type Task } from "./task.js";
 
 /** A hostile this close (horizontally) is treated as an incoming attack. */
@@ -98,6 +99,10 @@ export class SelfDefenseReflex {
     // ground (a creeper in an adjacent cave pulled the bot out at midnight).
     // Only real damage (entityHurt) calls the reflex there.
     if (this.opts.scheduler.active?.type === "night_shelter") return;
+    // Walled in, mobs outside cannot reach: re-firing walled in again once a
+    // second for as long as they milled about (2026-12-11 12:44, 4 zombies
+    // outside a sealed cell at full health). Damage still calls the reflex.
+    if (sealedIn(this.opts.bot)) return;
     const threat = nearestThreat(this.opts.bot);
     if (threat !== null) this.trigger(`${threat.name ?? "hostile"} nearby`, threat);
   }
@@ -172,4 +177,15 @@ export function threatLineClear(bot: Bot, entity: Entity): boolean {
     if (block === null || block.boundingBox === "block") return false;
   }
   return true;
+}
+
+/** True when the bot stands in a cell sealed on all four sides and the roof. */
+export function sealedIn(bot: Pick<Bot, "entity" | "blockAt">): boolean {
+  const p = bot.entity?.position;
+  if (p === undefined || p === null || typeof bot.blockAt !== "function") return false;
+  try {
+    return isSealedPocket((x, y, z) => bot.blockAt(new Vec3(x, y, z))?.name.replace(/^minecraft:/, "") ?? null, { x: Math.floor(p.x), y: Math.floor(p.y), z: Math.floor(p.z) });
+  } catch {
+    return false;
+  }
 }

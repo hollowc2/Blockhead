@@ -178,3 +178,24 @@ test("dead and invalid entities cannot repeatedly trigger passive defense", () =
     assert.equal(activeType(h), undefined);
   } finally { h.reflex.detach(); h.db.close(); }
 });
+
+test("walled in, mobs outside the cell do not re-trigger the reflex; damage still does", () => {
+  // 2026-12-11 12:44: sealed at full health with four zombies outside, the
+  // reflex walled in again once a second for as long as they stayed.
+  const h = harness();
+  try {
+    // The bot's cell and the open diagonal cell the zombie stands in are air.
+    const sealed = (x: number, y: number, z: number): boolean => !(((x === 0 && z === 0) || (x === 1 && z === 1)) && (y === 64 || y === 65));
+    (h.bot as unknown as { blockAt: (v: { x: number; y: number; z: number }) => { name: string } }).blockAt = (v) => (sealed(Math.floor(v.x), Math.floor(v.y), Math.floor(v.z)) ? { name: "stone", boundingBox: "block" } : { name: "air", boundingBox: "empty" }) as never;
+    h.self.position = { x: 0.5, y: 64, z: 0.5 };
+    // Diagonal, beside the corner: the sight line passes between two wall
+    // blocks through the open corner cell.
+    h.bot.entities[7] = { id: 7, type: "hostile", name: "zombie", position: { x: 1.5, y: 64, z: 1.5 } };
+    h.reflex.scan();
+    const defending = (): number => h.scheduler.queued.filter((task) => task.type === "defend_self").length + (activeType(h) === "defend_self" ? 1 : 0);
+    assert.equal(defending(), 0, "sealed: the zombie cannot reach");
+    (h.bot as unknown as { blockAt: (v: { x: number; y: number; z: number }) => { name: string } }).blockAt = (v) => (Math.floor(v.y) >= 64 ? { name: "air", boundingBox: "empty" } : { name: "stone", boundingBox: "block" }) as never;
+    h.reflex.scan();
+    assert.equal(defending(), 1, "open: the reflex fires");
+  } finally { h.reflex.detach(); h.db.close(); }
+});
