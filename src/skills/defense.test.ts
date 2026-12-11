@@ -9,7 +9,7 @@ import { EventBus } from "../events/bus.js";
 import type { SkillsRepository } from "../memory/skills.js";
 import type { TravelWaitOptions, TravelWaitResult } from "../minecraft/movement.js";
 import { deathSiteDanger, waitForClearSite } from "./death-recovery.js";
-import { DefenseRunner, perchHolds, retreatTarget, unprotected, wallInPlacements, type DefenseActions } from "./defense.js";
+import { DefenseRunner, occupantOf, perchHolds, retreatTarget, unprotected, wallInPlacements, type DefenseActions } from "./defense.js";
 
 type Point = { x: number; y: number; z: number };
 type Mob = { id: number; type: string; name: string; position: Point; health?: number };
@@ -540,4 +540,18 @@ test("a wall-in lays the missing floor under an open side before the wall", () =
   ]);
   // Water beside the bot cannot be walled.
   assert.equal(wallInPlacements((x, y, z) => (x === 1 && z === 0 && y === 40 ? "water" : world(x, y, z)), { x: 0, y: 40, z: 0 }), null);
+});
+
+test("a wall-in gap with a mob standing in it is named, not placed into", () => {
+  // 2026-12-11 04:26, 04:29: two tunnel wall-ins holding cobblestone were
+  // refused; the server will not put a block inside a body.
+  const self = { type: "player", name: "CobbleBob", position: { x: 0.5, y: 40, z: 0.5 }, width: 0.6, height: 1.8 };
+  const zombie = { type: "hostile", name: "zombie", position: { x: 1.4, y: 40, z: 0.5 }, width: 0.6, height: 1.95 };
+  const item = { type: "object", name: "item", position: { x: -0.5, y: 40, z: 0.5 } };
+  const bot = { entity: self, entities: { 1: self, 2: zombie, 3: item } } as any;
+  assert.equal(occupantOf(bot, { x: 1, y: 40, z: 0 }), "zombie", "feet cell");
+  assert.equal(occupantOf(bot, { x: 1, y: 41, z: 0 }), "zombie", "head cell");
+  assert.equal(occupantOf(bot, { x: 0, y: 42, z: 0 }), null, "the roof is clear");
+  assert.equal(occupantOf(bot, { x: 0, y: 40, z: 0 }), null, "the bot itself does not count");
+  assert.equal(occupantOf(bot, { x: -1, y: 40, z: 0 }), null, "a dropped item does not block a block");
 });

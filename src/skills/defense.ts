@@ -253,22 +253,46 @@ async function sealInPlace(bot: Bot, signal?: AbortSignal): Promise<true | strin
     if (placements === null) return "the sealable cell changed under the bot";
   }
   await centerInCell(bot, feet, signal);
+  // Every cell that can be filled is: a gap a mob stands in (the server
+  // refuses a block inside a body) leaves the rest of the wall worth having.
+  // Two wall-ins holding cobblestone were refused in one tunnel fight
+  // (2026-12-11 04:26, 04:29) and stopped at the first gap.
+  const gaps: string[] = [];
   for (const { cell, reference } of placements) {
     if (signal?.aborted === true) return "aborted";
     if (bot.blockAt(new Vec3(cell.x, cell.y, cell.z))?.boundingBox === "block") continue;
     const item = WALL_BLOCKS.map((name) => findItem(bot, name)).find((found) => found !== null) ?? null;
     const against = bot.blockAt(new Vec3(reference.x, reference.y, reference.z));
-    if (item === null) return "no blocks to wall in with";
-    if (against === null) return "placement reference unloaded";
+    if (item === null) return gaps.length > 0 ? `no blocks left; gaps: ${gaps.join("; ")}` : "no blocks to wall in with";
+    if (against === null || against.boundingBox !== "block") { gaps.push(`${cell.x},${cell.y},${cell.z} has nothing to place against`); continue; }
+    const occupant = occupantOf(bot, cell);
+    if (occupant !== null) { gaps.push(`${cell.x},${cell.y},${cell.z} has a ${occupant} in it`); continue; }
     try {
       await equipItem(bot, item, signal);
       await placeBlock(bot, against, new Vec3(cell.x - reference.x, cell.y - reference.y, cell.z - reference.z), signal, cell, item.name);
     } catch (err) {
-      return `could not place at ${cell.x},${cell.y},${cell.z}: ${String(err).slice(0, 120)}`;
+      gaps.push(`${cell.x},${cell.y},${cell.z}: ${String(err).slice(0, 100)}`);
     }
   }
   const sealed = (dx: number, dy: number, dz: number): boolean => bot.blockAt(new Vec3(feet.x + dx, feet.y + dy, feet.z + dz))?.boundingBox === "block";
-  return sealed(0, 2, 0) && [[1, 0], [-1, 0], [0, 1], [0, -1]].every(([dx, dz]) => sealed(dx!, 0, dz!) && sealed(dx!, 1, dz!)) ? true : "placed, but a gap remains";
+  if (sealed(0, 2, 0) && [[1, 0], [-1, 0], [0, 1], [0, -1]].every(([dx, dz]) => sealed(dx!, 0, dz!) && sealed(dx!, 1, dz!))) return true;
+  return gaps.length > 0 ? `gaps left: ${gaps.join("; ")}` : "placed, but a gap remains";
+}
+
+/** The name of an entity (not the bot, not a dropped item) whose body overlaps `cell`, or null. */
+export function occupantOf(bot: Pick<Bot, "entities" | "entity">, cell: { x: number; y: number; z: number }): string | null {
+  for (const entity of Object.values(bot.entities ?? {})) {
+    if (entity === bot.entity || entity.position === undefined) continue;
+    const type = String(entity.type);
+    if (type !== "mob" && type !== "hostile" && type !== "animal" && type !== "player") continue;
+    const half = (entity.width ?? 0.6) / 2;
+    const height = entity.height ?? 1.8;
+    const p = entity.position;
+    if (p.x + half > cell.x && p.x - half < cell.x + 1 && p.z + half > cell.z && p.z - half < cell.z + 1 && p.y + height > cell.y && p.y < cell.y + 1) {
+      return entity.name ?? entity.type;
+    }
+  }
+  return null;
 }
 
 /**
