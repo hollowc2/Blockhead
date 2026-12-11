@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { BreathWatch, CRITICAL_OXYGEN, LOW_OXYGEN, nearestAir, shouldSurface } from "./breath-watch.js";
+import { BreathWatch, centredUnder, CRITICAL_OXYGEN, LOW_OXYGEN, nearestAir, shouldSurface } from "./breath-watch.js";
 
 const base = { alive: true, oxygen: 20, headUnderwater: true, pathfinderMoving: false, surfacing: false };
 
@@ -53,4 +53,38 @@ test("a control reset mid-surfacing is undone on the next check", () => {
   controls.jump = false; // bot.clearControlStates() from a pathfinder reset
   watch.check();
   assert.equal(controls.jump, true);
+});
+
+test("an escape from under a ceiling keeps steering until the body, not just the eyes, is clear", () => {
+  // Deaths 546, 548 (2026-12-11), reproduced locally: under an overhang ending
+  // at x=16, the eyes crossed into the open column at x=16.05 while the body
+  // still caught the ceiling; the watch stopped steering and the bot drifted back.
+  assert.equal(centredUnder({ x: 16.05, z: -59.5 }, { x: 16, z: -60 }), false);
+  assert.equal(centredUnder({ x: 16.45, z: -59.5 }, { x: 16, z: -60 }), true);
+  const controls: Record<string, boolean> = {};
+  const position = { x: 15.6, y: 61.2, z: -59.5, offset: (_dx: number, dy: number) => ({ floored: () => ({ x: Math.floor(position.x), y: Math.floor(position.y + dy), z: -60 }) }), floored: () => ({ x: Math.floor(position.x), y: 61, z: -60 }) };
+  const world = (x: number, y: number, z: number): string => {
+    if (z !== -60) return "stone";
+    if (y <= 62) return "water";
+    if (y === 63 && x <= 15) return "stone"; // the overhang
+    return "air";
+  };
+  const bot = {
+    entity: { position },
+    health: 20,
+    oxygenLevel: 3,
+    blockAt: (v: { x: number; y: number; z: number }) => ({ name: world(Math.floor(v.x), Math.floor(v.y), Math.floor(v.z)) }),
+    lookAt: async () => undefined,
+    setControlState: (name: string, on: boolean) => { controls[name] = on; },
+    pathfinder: { isMoving: () => false },
+  } as any;
+  const watch = new BreathWatch({ bot, logger: { warn: () => undefined } as any });
+  watch.check();
+  assert.equal(controls.forward, true, "under the overhang it steers toward the air");
+  position.x = 16.05; // the eyes are in the open column, the body is not
+  watch.check();
+  assert.equal(controls.forward, true, "still steering until the body is clear");
+  position.x = 16.5;
+  watch.check();
+  assert.equal(controls.forward, false, "clear of the ceiling: just swim up");
 });

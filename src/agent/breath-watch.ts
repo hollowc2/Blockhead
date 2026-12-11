@@ -67,6 +67,15 @@ export function nearestAir(cell: CellName, head: { x: number; y: number; z: numb
   return null;
 }
 
+/** A body 0.6 wide clears a one-cell column only within this of its centre. */
+const CENTRE_TOLERANCE = 0.2;
+
+/** True when `position` stands within the open column above `air`, body and all. */
+export function centredUnder(position: { x: number; z: number } | undefined | null, air: { x: number; z: number }): boolean {
+  if (position === undefined || position === null) return true;
+  return Math.abs(position.x - (air.x + 0.5)) <= CENTRE_TOLERANCE && Math.abs(position.z - (air.z + 0.5)) <= CENTRE_TOLERANCE;
+}
+
 export interface BreathWatchOptions {
   bot: Bot;
   logger: Logger;
@@ -77,6 +86,8 @@ export class BreathWatch {
   private timer: ReturnType<typeof setInterval> | null = null;
   private surfacing = false;
   private escaping = false;
+  /** The air cell an escape from under a ceiling is heading for. */
+  private target: { x: number; y: number; z: number } | null = null;
 
   constructor(private readonly opts: BreathWatchOptions) {}
 
@@ -128,19 +139,35 @@ export class BreathWatch {
     const cell: CellName = (x, y, z) => bot.blockAt?.(new Vec3(x, y, z))?.name ?? null;
     const above = cell(head.x, head.y + 1, head.z);
     if (above === null || SWIMMABLE.test(above) || BREATHABLE.test(above)) {
+      // The eyes clear the ceiling before the body does: at x=16.05 under an
+      // overhang ending at x=16 the body still caught the ceiling, the watch
+      // stopped steering, the bot drifted back under it, and it drowned there
+      // twice (deaths 546, 548, 2026-12-11; reproduced locally). Keep going
+      // until the body is centred under the open column.
+      if (this.escaping && this.target !== null && !centredUnder(bot.entity?.position, this.target)) {
+        this.steer(this.target);
+        return;
+      }
       if (this.escaping) this.stopEscape();
       return;
     }
     const air = nearestAir(cell, head);
     if (air === null) return;
+    if (!this.escaping) this.opts.logger.warn({ at: head, air }, "breath: ceiling overhead; swimming sideways to air");
+    this.target = air;
+    this.escaping = true;
+    this.steer(air);
+  }
+
+  private steer(air: { x: number; y: number; z: number }): void {
+    const bot = this.opts.bot;
     bot.lookAt?.(new Vec3(air.x + 0.5, air.y + 0.5, air.z + 0.5), true)?.catch(() => undefined);
     bot.setControlState("forward", true);
-    if (!this.escaping) this.opts.logger.warn({ at: head, air }, "breath: ceiling overhead; swimming sideways to air");
-    this.escaping = true;
   }
 
   private stopEscape(): void {
     this.escaping = false;
+    this.target = null;
     this.opts.bot.setControlState("forward", false);
   }
 }
