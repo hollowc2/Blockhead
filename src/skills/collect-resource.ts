@@ -111,6 +111,19 @@ export function isUsefulSite(position: { x: number; y: number; z: number }, reso
 
 // --- deterministic policy constants ---
 
+/**
+ * Common blocks taken only near the bot's own height: exposed stone 20
+ * blocks down was the wall of the mob cave under home, and a run for three
+ * cobblestone died in it (death 553, 2026-12-11). Deeper, they are dug.
+ */
+const SHALLOW_ONLY: ReadonlySet<string> = new Set(["stone"]);
+const SHALLOW_DROP = 6;
+
+/** True when a site of `resource` lies too far below the bot to walk down to. */
+export function tooDeepToWalkTo(resource: string, siteY: number, botY: number): boolean {
+  return SHALLOW_ONLY.has(resource) && siteY < botY - SHALLOW_DROP;
+}
+
 /** Wall-clock budget for one home/site trip. */
 const TRAVEL_TIMEOUT_MS = 120_000;
 /** Wall-clock budget for one block-collection pass. */
@@ -821,6 +834,7 @@ export class CollectResourceRunner {
           if (nearRecentDeath(position, deaths)) return reject("near_recent_death");
           if (dangerZones.at(position) !== null) return reject("danger_zone");
           if (touchesWater(bot, position)) return reject("water");
+          if (tooDeepToWalkTo(bare, position.y, anchor.y)) return reject("too_deep");
           if (!withinRadiusOfHome(position, this.opts.state.home, this.maxRadius)) return reject("too_far_from_home");
           if (/_log$/.test(bare) ? !isHarvestableLog(bot, position) : !hasAirNeighbor(bot, position)) return reject(/_log$/.test(bare) ? "not_harvestable_log" : "buried");
           return true;

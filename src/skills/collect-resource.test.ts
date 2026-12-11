@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { carriedItemName, hasFamilyTool, deathsAwayFromHome, nearRecentDeath, sourceBlockName, withinRadiusOfHome, woodenToolLogTarget } from "./collect-resource.js";
+import { carriedItemName, hasFamilyTool, tooDeepToWalkTo, deathsAwayFromHome, nearRecentDeath, sourceBlockName, withinRadiusOfHome, woodenToolLogTarget } from "./collect-resource.js";
 import minecraftData from "minecraft-data";
 
 test("a wooden pickaxe can harvest coal but cannot qualify for an iron trip", () => {
@@ -143,4 +143,14 @@ test("deaths near home do not close the land around home for a day", () => {
   assert.deepEqual(kept.map((d) => d.x), [-35]);
   assert.equal(nearRecentDeath({ x: 24, y: 66, z: -26 }, kept, 1), false, "the farm oak is open");
   assert.equal(deathsAwayFromHome(deaths, null).length, 3);
+});
+
+test("stone is taken near the bot's height, not from a cave far below; ore may be deep", async () => {
+  // Death 553 (2026-12-11): a run for three cobblestone walked 20 blocks
+  // down into the mob cave under home.
+  assert.equal(tooDeepToWalkTo("stone", 45, 66), true);
+  assert.equal(tooDeepToWalkTo("stone", 62, 66), false);
+  assert.equal(tooDeepToWalkTo("iron_ore", 20, 66), false, "ore is fetched where it is");
+  const { BRANCH_MINE_DEPTH } = await import("./branch-mine.js");
+  assert.ok(BRANCH_MINE_DEPTH.stone !== undefined, "with none shallow, stone is dug from a short stair");
 });

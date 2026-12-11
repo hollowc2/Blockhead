@@ -26,6 +26,11 @@ export const BRANCH_MINE_DEPTH: Readonly<Record<string, number>> = {
   redstone_ore: -32,
   lapis_lazuli_ore: 0,
   diamond_ore: -54,
+  // Stone comes from a short stair dug where the bot stands (targetY is
+  // capped at 8 below it), not from the walls of the nearest cave: a stone
+  // run walked 20 blocks down into the mob cave under home and died there
+  // (death 553, 2026-12-11).
+  stone: 320,
 };
 
 const DIRECTIONS: readonly (readonly [number, number])[] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
