@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CRITICAL_OXYGEN, LOW_OXYGEN, nearestAir, shouldSurface } from "./breath-watch.js";
+import { BreathWatch, CRITICAL_OXYGEN, LOW_OXYGEN, nearestAir, shouldSurface } from "./breath-watch.js";
 
 const base = { alive: true, oxygen: 20, headUnderwater: true, pathfinderMoving: false, surfacing: false };
 
@@ -32,4 +32,25 @@ test("under a stone ceiling the nearest air is found to the side", () => {
   assert.deepEqual(nearestAir(cell, { x: 45, y: 57, z: -96 }), { x: 45, y: 59, z: -96 }, "open water overhead still goes up");
   world.set("47,57,-96", "stone"); world.set("45,59,-96", "stone");
   assert.equal(nearestAir(cell, { x: 45, y: 57, z: -96 }), null);
+});
+
+test("a control reset mid-surfacing is undone on the next check", () => {
+  // Death 535 (2026-12-10): pathfinder resets cleared jump while the watch
+  // believed it was still swimming up; the bot sank 6 blocks and drowned.
+  const controls: Record<string, boolean> = {};
+  const water = { name: "water" };
+  const bot = {
+    entity: { position: { offset: () => ({ floored: () => ({ x: 0, y: 61, z: 0 }) }), floored: () => ({ x: 0, y: 60, z: 0 }) } },
+    health: 15,
+    oxygenLevel: 2,
+    blockAt: () => water,
+    setControlState: (name: string, on: boolean) => { controls[name] = on; },
+    pathfinder: { isMoving: () => false },
+  } as any;
+  const watch = new BreathWatch({ bot, logger: { warn: () => undefined } as any });
+  watch.check();
+  assert.equal(controls.jump, true);
+  controls.jump = false; // bot.clearControlStates() from a pathfinder reset
+  watch.check();
+  assert.equal(controls.jump, true);
 });

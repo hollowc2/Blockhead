@@ -111,6 +111,11 @@ export class BreathWatch {
     }
     if (want && eyes !== undefined) this.steerToAir(eyes.floored());
     else if (!want && this.escaping) this.stopEscape();
+    // Re-press jump every check: a pathfinder reset clears all controls. Three
+    // go_home tries reset it in the water at -39,61,-9, the watch thought it
+    // was still swimming up, and the bot sank 6 blocks and drowned with the
+    // iron it had just mined (death 535, 2026-12-10).
+    if (want) bot.setControlState("jump", true);
     if (want === this.surfacing) return;
     this.surfacing = want;
     bot.setControlState("jump", want);
