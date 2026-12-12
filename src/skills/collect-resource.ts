@@ -760,6 +760,10 @@ export class CollectResourceRunner {
       if (attempted.has(key)) continue;
       if (!withinRadiusOfHome(site, this.opts.state.home, this.maxRadius)) continue;
       if (touchesWater(this.opts.bot, new Vec3(site.x, site.y, site.z))) continue;
+      // Remembered sites keep the same depth rule as fresh ones: a known stone
+      // site 23 blocks down in the mob cave under home was walked to straight
+      // after a respawn, and the bot died there unarmored (death 559, 2026-12-12).
+      if (tooDeepToWalkTo(bare, site.y, this.opts.bot.entity?.position.y ?? site.y)) continue;
       attempted.add(key);
 
       // Spec 8.2: structural blocks inside the protected home region need an
