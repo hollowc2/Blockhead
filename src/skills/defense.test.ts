@@ -627,3 +627,20 @@ test("at the retreat floor with one zombie in melee and a skeleton shooting, the
   assert.ok(Date.now() - started < 5_000, "broke off in the fight, not at the kill timeout");
   assert.ok(zombie.health !== 0);
 });
+
+test("a creeper within blocking range is shielded before a crowd sends the bot to wall in", async () => {
+  // Death 556 (2026-12-11): the crowd rule walled the bot in, and a creeper
+  // beside the cell blew it up through the wall.
+  const h = harness();
+  (h.bot as unknown as { inventory: { slots: unknown[] } }).inventory.slots = Object.assign([], { 45: { name: "shield" } });
+  const order: string[] = [];
+  (h.runner as unknown as { actions: DefenseActions }).actions.shieldBlock = async (_bot, threat) => { order.push(`shield:${threat.name}`); (threat as unknown as Mob).health = 0; };
+  (h.runner as unknown as { actions: DefenseActions }).actions.wallIn = async () => { order.push("wallIn"); return true; };
+  h.hooks.travel = () => ({ status: "failed", error: "no path" } as never);
+  h.add(mob(7, "creeper", { x: 22, y: 64, z: 0 }));
+  h.add(mob(8, "zombie", { x: 25, y: 64, z: 2 }));
+  h.add(mob(9, "zombie", { x: 26, y: 64, z: -2 }));
+  h.add(mob(10, "zombie", { x: 27, y: 64, z: 0 }));
+  await h.runner.defendSelf({ reflex: true, radius: 24 });
+  assert.equal(order[0], "shield:creeper", order.join(" "));
+});

@@ -199,3 +199,18 @@ test("walled in, mobs outside the cell do not re-trigger the reflex; damage stil
     assert.equal(defending(), 1, "open: the reflex fires");
   } finally { h.reflex.detach(); h.db.close(); }
 });
+
+test("walled in, a creeper beside the cell still calls the reflex", () => {
+  // Death 556 (2026-12-11): walled in at 19 health, killed through the wall
+  // by a creeper that blew beside the cell.
+  const h = harness();
+  try {
+    h.self.position = { x: 0.5, y: 64, z: 0.5 };
+    const sealed = (x: number, y: number, z: number): boolean => !(x === 0 && z === 0 && (y === 64 || y === 65));
+    (h.bot as unknown as { blockAt: (v: { x: number; y: number; z: number }) => unknown }).blockAt = (v) => (sealed(Math.floor(v.x), Math.floor(v.y), Math.floor(v.z)) ? { name: "stone", boundingBox: "block" } : { name: "air", boundingBox: "empty" });
+    h.bot.entities[9] = { id: 9, type: "hostile", name: "creeper", position: { x: 2.5, y: 64, z: 0.5 } };
+    h.reflex.scan();
+    const defending = h.scheduler.queued.filter((task) => task.type === "defend_self").length + (activeType(h) === "defend_self" ? 1 : 0);
+    assert.equal(defending, 1);
+  } finally { h.reflex.detach(); h.db.close(); }
+});

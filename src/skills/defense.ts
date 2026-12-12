@@ -489,6 +489,16 @@ export class DefenseRunner {
     // (four zombies, a spider and a creeper at 20:13; six zombies, creepers
     // and a skeleton in the 19:16 pit) wore it from 20 to 3 health before
     // the per-target retreat floor kicked in.
+    // A creeper about to blow takes the shield before anything else: walled
+    // in at 19 health against a crowd, the bot was killed through its wall
+    // by a creeper that blew beside the cell (death 556, 2026-12-11).
+    if (kind === "self") {
+      const creeper = this.creeperWithin(CREEPER_BLOCK_RADIUS);
+      if (creeper !== null && this.creeperClose(creeper)) {
+        await this.blockCreeper(creeper);
+        if (this.stopRequested) return this.interrupted(data);
+      }
+    }
     const crowd = kind === "self" ? this.hostilesWithin(CROWD_RADIUS) : 0;
     if (crowd >= CROWD_SIZE) {
       return this.retreatResult(data, `outnumbered by ${crowd} hostiles`);

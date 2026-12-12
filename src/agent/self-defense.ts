@@ -102,7 +102,13 @@ export class SelfDefenseReflex {
     // Walled in, mobs outside cannot reach: re-firing walled in again once a
     // second for as long as they milled about (2026-12-11 12:44, 4 zombies
     // outside a sealed cell at full health). Damage still calls the reflex.
-    if (sealedIn(this.opts.bot)) return;
+    // A creeper beside the cell is the exception: a wall does not stop a
+    // blast, a raised shield does (death 556, 2026-12-11).
+    if (sealedIn(this.opts.bot)) {
+      const creeper = creeperBeside(this.opts.bot, SEALED_CREEPER_RADIUS);
+      if (creeper !== null) this.trigger("creeper beside the wall-in", creeper);
+      return;
+    }
     const threat = nearestThreat(this.opts.bot);
     if (threat !== null) this.trigger(`${threat.name ?? "hostile"} nearby`, threat);
   }
@@ -188,4 +194,23 @@ export function sealedIn(bot: Pick<Bot, "entity" | "blockAt">): boolean {
   } catch {
     return false;
   }
+}
+
+/** Within this of a walled-in bot a creeper's blast reaches it through the wall. */
+const SEALED_CREEPER_RADIUS = 5;
+
+/** The nearest live creeper within `radius` of the bot, or null. */
+export function creeperBeside(bot: Bot, radius: number): Entity | null {
+  const self = bot.entity?.position;
+  if (self === undefined || self === null) return null;
+  let best: Entity | null = null;
+  let bestDistance = Number.POSITIVE_INFINITY;
+  for (const entity of Object.values(bot.entities ?? {})) {
+    if (entity.name !== "creeper" || entity.position === undefined || entity.position === null) continue;
+    const live = entity as Entity & { health?: number };
+    if (entity.isValid === false || (typeof live.health === "number" && live.health <= 0)) continue;
+    const distance = Math.hypot(entity.position.x - self.x, entity.position.y - self.y, entity.position.z - self.z);
+    if (distance <= radius && distance < bestDistance) { best = entity; bestDistance = distance; }
+  }
+  return best;
 }
