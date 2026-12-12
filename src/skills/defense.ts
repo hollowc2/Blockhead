@@ -285,8 +285,36 @@ async function sealInPlace(bot: Bot, signal?: AbortSignal): Promise<true | strin
     }
   }
   const sealed = (dx: number, dy: number, dz: number): boolean => bot.blockAt(new Vec3(feet.x + dx, feet.y + dy, feet.z + dz))?.boundingBox === "block";
-  if (sealed(0, 2, 0) && [[1, 0], [-1, 0], [0, 1], [0, -1]].every(([dx, dz]) => sealed(dx!, 0, dz!) && sealed(dx!, 1, dz!))) return true;
+  const walled = sealed(0, 2, 0) && [[1, 0], [-1, 0], [0, 1], [0, -1]].every(([dx, dz]) => sealed(dx!, 0, dz!) && sealed(dx!, 1, dz!));
+  // A zombie in a diagonal cell reaches across the corner between two wall
+  // blocks: walled in at 6.9 health, the bot was hit down to death through
+  // the corners (death 563, 2026-12-12). Fill the corners too, best effort.
+  if (walled) {
+    for (const cell of diagonalCells(feet)) {
+      if (signal?.aborted === true) break;
+      if (bot.blockAt(new Vec3(cell.x, cell.y, cell.z))?.boundingBox === "block") continue;
+      if (occupantOf(bot, cell) !== null) continue;
+      const item = WALL_BLOCKS.map((name) => findItem(bot, name)).find((found) => found !== null) ?? null;
+      if (item === null) break;
+      const against = faceNeighbours(cell).map((at) => bot.blockAt(new Vec3(at.x, at.y, at.z))).find((block) => block !== null && block.boundingBox === "block") ?? null;
+      if (against === null) continue;
+      try {
+        await equipItem(bot, item, signal);
+        await placeBlock(bot, against, new Vec3(cell.x - against.position.x, cell.y - against.position.y, cell.z - against.position.z), signal, cell, item.name);
+      } catch {
+        // A corner left open is a risk, not a failure of the wall.
+      }
+    }
+    return true;
+  }
   return gaps.length > 0 ? `gaps left: ${gaps.join("; ")}` : "placed, but a gap remains";
+}
+
+/** The four diagonal cells beside `feet`, at feet and head height. */
+export function diagonalCells(feet: { x: number; y: number; z: number }): { x: number; y: number; z: number }[] {
+  const cells: { x: number; y: number; z: number }[] = [];
+  for (const [dx, dz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]] as const) for (const dy of [0, 1]) cells.push({ x: feet.x + dx, y: feet.y + dy, z: feet.z + dz });
+  return cells;
 }
 
 /** The six cells sharing a face with `cell`. */

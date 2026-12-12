@@ -9,7 +9,7 @@ import { EventBus } from "../events/bus.js";
 import type { SkillsRepository } from "../memory/skills.js";
 import type { TravelWaitOptions, TravelWaitResult } from "../minecraft/movement.js";
 import { deathSiteDanger, waitForClearSite } from "./death-recovery.js";
-import { bodyOverlaps, DefenseRunner, occupantOf, perchHolds, retreatTarget, unprotected, wallInPlacements, type DefenseActions } from "./defense.js";
+import { bodyOverlaps, DefenseRunner, diagonalCells, occupantOf, perchHolds, retreatTarget, unprotected, wallInPlacements, type DefenseActions } from "./defense.js";
 
 type Point = { x: number; y: number; z: number };
 type Mob = { id: number; type: string; name: string; position: Point; health?: number };
@@ -643,4 +643,12 @@ test("a creeper within blocking range is shielded before a crowd sends the bot t
   h.add(mob(10, "zombie", { x: 27, y: 64, z: 0 }));
   await h.runner.defendSelf({ reflex: true, radius: 24 });
   assert.equal(order[0], "shield:creeper", order.join(" "));
+});
+
+test("a wall-in also closes the four corners at feet and head height", () => {
+  // Death 563 (2026-12-12): walled in, the bot was hit to death by zombies
+  // reaching across the corners from the diagonal cells.
+  const cells = diagonalCells({ x: 5, y: 60, z: 5 });
+  assert.equal(cells.length, 8);
+  assert.ok(cells.every((c) => Math.abs(c.x - 5) === 1 && Math.abs(c.z - 5) === 1 && (c.y === 60 || c.y === 61)));
 });
