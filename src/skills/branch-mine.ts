@@ -266,7 +266,9 @@ export function pickMineEntrance(
   blockAt: (p: Vec3) => { name: string; boundingBox: string } | null,
   from: Vec3,
   avoid: (p: Vec3) => boolean = () => false,
+  rejected?: Record<string, number>,
 ): Vec3 | null {
+  const reject = (why: string): void => { if (rejected !== undefined) rejected[why] = (rejected[why] ?? 0) + 1; };
   const solid = (p: Vec3): boolean => {
     const block = blockAt(p);
     return block !== null && block.boundingBox === "block" && !/water|lava|_leaves$|_log$/.test(block.name);
@@ -297,10 +299,12 @@ export function pickMineEntrance(
       const scale = Math.abs(dx) > 0.01 && Math.abs(dz) > 0.01 && Math.abs(Math.abs(dx) - Math.abs(dz)) < 0.01 ? shift * Math.SQRT2 : shift;
       const x = from.x + Math.round(dx * scale);
       const z = from.z + Math.round(dz * scale);
-      if (avoid(new Vec3(x, from.y, z))) continue;
+      if (avoid(new Vec3(x, from.y, z))) { reject("avoided"); continue; }
+      let ground = false;
       for (let y = from.y + ENTRANCE_SEARCH_DY; y >= from.y - ENTRANCE_SEARCH_DY; y--) {
         const feet = new Vec3(x, y, z);
         if (!open(feet) || !open(feet.offset(0, 1, 0)) || !solid(feet.offset(0, -1, 0))) continue;
+        ground = true;
         let rock = true;
         for (let d = 2; d <= depth + 1 && rock; d++) rock = solid(feet.offset(0, -d, 0));
         // The first steps go down beside the start: a dirt islet in a pond
@@ -310,8 +314,10 @@ export function pickMineEntrance(
         // stopped on the first step (2026-12-09 19:47).
         const firstStep = ([[1, 0], [-1, 0], [0, 1], [0, -1]] as const).some(([sx, sz]) => solid(feet.offset(sx, -2, sz)));
         if (rock && firstStep && !wetAround(feet) && !nearField(feet)) return feet;
+        reject(!rock ? `hollow_below_${depth}` : !firstStep ? "no_first_step" : wetAround(feet) ? "wet" : "field");
         break;
       }
+      if (!ground) reject("no_ground");
     }
   }
   return null;

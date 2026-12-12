@@ -509,9 +509,15 @@ export class CollectResourceRunner {
       // Walk to fresh solid rock away from every stair start that failed.
       const relocate = async (why: string): Promise<boolean> => {
         const here = bot.entity?.position.floored();
-        const entrance = here === undefined ? null : pickMineEntrance((p) => bot.blockAt(p), here, (p) => nearFailedStair(bot, p) || dangerZones.at(p) !== null);
+        const rejected: Record<string, number> = {};
+        let failedStairs = 0, zoned = 0;
+        const entrance = here === undefined ? null : pickMineEntrance((p) => bot.blockAt(p), here, (p) => {
+          if (nearFailedStair(bot, p)) { failedStairs += 1; return true; }
+          if (dangerZones.at(p) !== null) { zoned += 1; return true; }
+          return false;
+        }, rejected);
         if (entrance === null) {
-          this.opts.logger.info({ from: here, why }, "branch mine: no fresh entrance nearby");
+          this.opts.logger.info({ from: here, why, rejected, failedStairs, zoned }, "branch mine: no fresh entrance nearby");
           return false;
         }
         this.opts.logger.info({ from: here, entrance, why }, "branch mine: moving the stair to solid rock");
