@@ -715,6 +715,13 @@ export class BackgroundManager {
     return this.idleDeclined(gate, { exclusions, unavailable: diagnostics?.unavailable, buildBusy: diagnostics?.buildBusy, buildingDue: diagnostics?.buildingDue, buildCooldown, rejected }, locked ? "scheduler.idle_locked_out" : "scheduler.idle_no_work");
   }
 
+  /** True when the land planner's next step is planting or setting aside the tree farm. */
+  private async treeWorkPlanned(develop: NonNullable<BackgroundManagerOptions["developLand"]>): Promise<boolean> {
+    if (develop.nextWork === undefined) return false;
+    const next = await this.worldProbe(async () => develop.nextWork!()).catch(() => null);
+    return next !== null && next !== undefined && (next.kind === "plant_trees" || next.kind === "tree_farm");
+  }
+
   /** Enqueue base repair or one land-development step when the bot is free. True when it enqueued. */
   private async developWhenIdle(snapshot: StockpileSnapshot): Promise<boolean> {
     const develop = this.opts.developLand;
@@ -723,7 +730,10 @@ export class BackgroundManager {
     // the bot stood idle in daylight for 15 minutes (2026-10-06 00:32).
     if (develop === undefined) return this.idleDeclined("disabled");
     const deficit = snapshot.deficits.find((candidate) => !this.kindBlocked(candidate.kind));
-    if (deficit !== undefined) return this.idleDeclined("stockpile_deficit", { deficit: deficit.kind });
+    // Planting trees is how a wood shortage ends: 2 logs short with no oak
+    // left near home, the restore failed again and again while this gate
+    // held back the tree farm that would have fixed it (2026-12-11 21:00).
+    if (deficit !== undefined && !(deficit.kind === "wood" && await this.treeWorkPlanned(develop))) return this.idleDeclined("stockpile_deficit", { deficit: deficit.kind });
     if (this.nightFalling()) return this.idleDeclined("night");
     if (isThundering(this.opts.bot)) return this.idleDeclined("thunder");
     const scheduler = this.opts.scheduler;

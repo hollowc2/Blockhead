@@ -1540,3 +1540,19 @@ test("at night, walled in far from home, the bot is not sent home through the wa
     assert.equal(h.enqueued.filter((task) => task.workKey === "night-return-home").length, 1, "in the open: walk home");
   } finally { h.manager.stop(); }
 });
+
+test("short of wood, the tree farm may still be planted; other development waits", async () => {
+  // 2026-12-11 21:00: 2 logs short with no oak near home, the wood restore
+  // failed again and again while the deficit gate held back the tree farm.
+  const h = newHarness(20, 20);
+  try {
+    h.crisis = null;
+    (h.options.state as any).timePhase = "day";
+    const wood = { levels: { wood: 62 }, targets: { wood: 64 }, deficits: [{ kind: "wood", have: 62, want: 64 }] };
+    h.options.developLand = { hasWork: () => true, nextWork: () => ({ plot: "-2,19", kind: "plant_trees" }) };
+    assert.equal(await (h.manager as any).developWhenIdle(wood), true, "tree planting goes ahead");
+    h.queued.length = 0; h.enqueued.length = 0;
+    h.options.developLand = { hasWork: () => true, nextWork: () => ({ plot: "8,0", kind: "field" }) };
+    assert.equal(await (h.manager as any).developWhenIdle(wood), false, "a field waits for the wood");
+  } finally { h.manager.stop(); }
+});
