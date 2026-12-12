@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { carriedItemName, hasFamilyTool, tooDeepToWalkTo, deathsAwayFromHome, nearRecentDeath, sourceBlockName, withinRadiusOfHome, woodenToolLogTarget } from "./collect-resource.js";
+import { carriedItemName, hasFamilyTool, tooDeepToWalkTo, undergroundDeaths, deathsAwayFromHome, nearRecentDeath, sourceBlockName, withinRadiusOfHome, woodenToolLogTarget } from "./collect-resource.js";
 import minecraftData from "minecraft-data";
 
 test("a wooden pickaxe can harvest coal but cannot qualify for an iron trip", () => {
@@ -153,4 +153,18 @@ test("stone is taken near the bot's height, not from a cave far below; ore may b
   assert.equal(tooDeepToWalkTo("iron_ore", 20, 66), false, "ore is fetched where it is");
   const { BRANCH_MINE_DEPTH } = await import("./branch-mine.js");
   assert.ok(BRANCH_MINE_DEPTH.stone !== undefined, "with none shallow, stone is dug from a short stair");
+});
+
+test("deaths in the cave under home mark it for a day; surface deaths do not", () => {
+  // Deaths 553, 555, 557 (2026-12-11): branch mines from near home kept
+  // tunnelling into the mob cave below it.
+  const now = 100 * 60 * 60_000;
+  const deaths = [
+    { x: 28, y: 18, z: -35, at: now - 60_000 },
+    { x: 31, y: 35, z: -45, at: now - 8 * 60 * 60_000 },
+    { x: 32, y: 65, z: -23, at: now - 60_000 },
+    { x: 11, y: 42, z: -36, at: now - 30 * 60 * 60_000 },
+  ];
+  assert.deepEqual(undergroundDeaths(deaths, 66, now).map((d) => d.y), [18, 35], "underground and within the day");
+  assert.deepEqual(undergroundDeaths(deaths, null, now), []);
 });

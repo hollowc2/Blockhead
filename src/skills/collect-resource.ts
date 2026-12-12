@@ -82,6 +82,23 @@ export function nearRecentDeath(position: { x: number; y: number; z: number }, d
   return deaths.some((death) => death.at >= now - DEATH_AVOID_TTL_MS && Math.hypot(position.x - death.x, position.y - death.y, position.z - death.z) <= DEATH_AVOID_RADIUS);
 }
 
+/**
+ * Stair starts keep this far (horizontally) from a death in a cave below, for
+ * a day. Branch mines started near home tunnelled into the mob cave under it
+ * again and again: deaths 553, 555 and 557 there in eight hours, the last
+ * with a full iron kit (2026-12-11).
+ */
+const CAVE_DEATH_RADIUS = 24;
+/** A death this far below the bot's height was in a cave, not on the surface. */
+const CAVE_DEATH_DEPTH = 12;
+const CAVE_DEATH_TTL_MS = 24 * 60 * 60_000;
+
+/** Deaths in the last day at least CAVE_DEATH_DEPTH below `surfaceY`. */
+export function undergroundDeaths<T extends { y: number; at: number }>(deaths: readonly T[], surfaceY: number | null, now: number): T[] {
+  if (surfaceY === null) return [];
+  return deaths.filter((death) => now - death.at <= CAVE_DEATH_TTL_MS && death.y <= surfaceY - CAVE_DEATH_DEPTH);
+}
+
 /** Deaths this close to home (horizontally) do not close the land around it for a day. */
 const HOME_DEATH_EXEMPT_RADIUS = 32;
 
@@ -506,18 +523,22 @@ export class CollectResourceRunner {
       this.announce(`No more exposed ${stem} nearby; branch mining for it.`);
       const descent = Math.max(0, Math.floor(bot.entity?.position.y ?? depth) - depth);
       const deadline = Date.now() + BRANCH_MINE_BUDGET_MS + descent * BRANCH_MINE_MS_PER_DEPTH;
+      // Underground deaths mark a cave below: no stair starts above one.
+      const caveDeaths = undergroundDeaths(this.allRecentDeaths(), bot.entity?.position.y ?? null, Date.now());
+      const overCaveDeath = (p: { x: number; z: number }): boolean => caveDeaths.some((death) => Math.hypot(death.x - p.x, death.z - p.z) <= CAVE_DEATH_RADIUS);
       // Walk to fresh solid rock away from every stair start that failed.
       const relocate = async (why: string): Promise<boolean> => {
         const here = bot.entity?.position.floored();
         const rejected: Record<string, number> = {};
-        let failedStairs = 0, zoned = 0;
+        let failedStairs = 0, zoned = 0, caveDeathsAvoided = 0;
         const entrance = here === undefined ? null : pickMineEntrance((p) => bot.blockAt(p), here, (p) => {
           if (nearFailedStair(bot, p)) { failedStairs += 1; return true; }
+          if (overCaveDeath(p)) { caveDeathsAvoided += 1; return true; }
           if (dangerZones.at(p) !== null) { zoned += 1; return true; }
           return false;
         }, rejected);
         if (entrance === null) {
-          this.opts.logger.info({ from: here, why, rejected, failedStairs, zoned }, "branch mine: no fresh entrance nearby");
+          this.opts.logger.info({ from: here, why, rejected, failedStairs, zoned, caveDeaths: caveDeathsAvoided }, "branch mine: no fresh entrance nearby");
           return false;
         }
         this.opts.logger.info({ from: here, entrance, why }, "branch mine: moving the stair to solid rock");
@@ -526,8 +547,8 @@ export class CollectResourceRunner {
       };
       for (let attempt = 0; attempt <= BRANCH_MINE_RELOCATIONS; attempt++) {
         const start = bot.entity?.position.floored();
-        if (start !== undefined && nearFailedStair(bot, start)) {
-          const moved = await relocate("a stair from here already failed");
+        if (start !== undefined && (nearFailedStair(bot, start) || overCaveDeath(start))) {
+          const moved = await relocate(nearFailedStair(bot, start) ? "a stair from here already failed" : "a cave below here has killed the bot");
           if (this.stopped()) return this.interrupted(data);
           if (!moved) break;
         }
@@ -772,6 +793,13 @@ export class CollectResourceRunner {
    * exactly once.
    */
   /** Deaths recorded for this world, newest first. */
+  /** Recent deaths, home's included. */
+  private allRecentDeaths(): { x: number; y: number; z: number; at: number }[] {
+    const worldId = this.opts.state.worldId;
+    if (worldId === null || this.opts.deaths === undefined) return [];
+    return this.opts.deaths.list(worldId, 32).map((death) => ({ x: death.x, y: death.y, z: death.z, at: Date.parse(death.createdAt) }));
+  }
+
   private recentDeaths(): { x: number; y: number; z: number; at: number }[] {
     const worldId = this.opts.state.worldId;
     if (worldId === null || this.opts.deaths === undefined) return [];
