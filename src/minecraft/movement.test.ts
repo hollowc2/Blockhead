@@ -1097,9 +1097,12 @@ test("postprocessed open-door waypoints stay on the floor, with real collision s
       return b;
     },
   });
-  configureMovements(bot, new pathfinderPkg.Movements(bot));
+  const configured = new pathfinderPkg.Movements(bot);
+  configureMovements(bot, configured);
   configureMovements(bot, new pathfinderPkg.Movements(bot));
   assert.equal(bot.listenerCount("path_update"), 1, "movement resets must not duplicate the hook");
+  // Death 560 (2026-12-12): a retreat dropped 19 blocks into a flooded cave.
+  assert.equal((configured as unknown as { infiniteLiquidDropdownDistance: boolean }).infiniteLiquidDropdownDistance, false, "drops into water are capped like any drop");
   const waypoint = () => ({ x: 65.703125, y: 101, z: 54.5, toBreak: [], toPlace: [] });
   const node = waypoint();
   bot.emit("path_update", { path: [node] });

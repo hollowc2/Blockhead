@@ -277,6 +277,10 @@ export function configureMovements(bot: Bot, movements: Pathfinder.Movements): v
   // getting wedged in terrain; a companion can afford the longer route.
   movements.allowParkour = false;
   movements.maxDropDown = 3;
+  // Water is no free landing: with the pathfinder's default (any drop into
+  // water allowed) a retreat dropped 19 blocks from y=13 into a flooded cave
+  // at -67,-6,-51 and the bot died there in the water (death 560, 2026-12-12).
+  (movements as unknown as { infiniteLiquidDropdownDistance: boolean }).infiniteLiquidDropdownDistance = false;
   // Swim only when the way round is much longer. Routes straight across the
   // drowned lake west of home cost five deaths on 2026-10-04.
   (movements as unknown as { liquidCost: number }).liquidCost = SWIM_COST;
