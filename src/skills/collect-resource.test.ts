@@ -155,7 +155,7 @@ test("stone is taken near the bot's height, not from a cave far below; ore may b
   assert.ok(BRANCH_MINE_DEPTH.stone !== undefined, "with none shallow, stone is dug from a short stair");
 });
 
-test("deaths in the cave under home mark it for a day; surface deaths do not", () => {
+test("recent deaths in the cave under home mark it; surface and old deaths do not", () => {
   // Deaths 553, 555, 557 (2026-12-11): branch mines from near home kept
   // tunnelling into the mob cave below it.
   const now = 100 * 60 * 60_000;
@@ -165,6 +165,6 @@ test("deaths in the cave under home mark it for a day; surface deaths do not", (
     { x: 32, y: 65, z: -23, at: now - 60_000 },
     { x: 11, y: 42, z: -36, at: now - 30 * 60 * 60_000 },
   ];
-  assert.deepEqual(undergroundDeaths(deaths, 66, now).map((d) => d.y), [18, 35], "underground and within the day");
+  assert.deepEqual(undergroundDeaths(deaths, 66, now).map((d) => d.y), [18], "underground and within six hours");
   assert.deepEqual(undergroundDeaths(deaths, null, now), []);
 });

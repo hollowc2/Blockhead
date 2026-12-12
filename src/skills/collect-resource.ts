@@ -83,15 +83,20 @@ export function nearRecentDeath(position: { x: number; y: number; z: number }, d
 }
 
 /**
- * Stair starts keep this far (horizontally) from a death in a cave below, for
- * a day. Branch mines started near home tunnelled into the mob cave under it
+ * Stair starts keep this far (horizontally) from a recent death in a cave
+ * below. Branch mines started near home tunnelled into the mob cave under it
  * again and again: deaths 553, 555 and 557 there in eight hours, the last
  * with a full iron kit (2026-12-11).
  */
-const CAVE_DEATH_RADIUS = 24;
+const CAVE_DEATH_RADIUS = 16;
 /** A death this far below the bot's height was in a cave, not on the surface. */
 const CAVE_DEATH_DEPTH = 12;
-const CAVE_DEATH_TTL_MS = 24 * 60 * 60_000;
+/**
+ * A day and 24 blocks was too much: a day's underground deaths ruled out 91
+ * candidate starts, and with 78 near failed stairs no start was left at all
+ * (2026-12-11 23:40). Six hours covers a cave that is killing the bot now.
+ */
+const CAVE_DEATH_TTL_MS = 6 * 60 * 60_000;
 
 /** Deaths in the last day at least CAVE_DEATH_DEPTH below `surfaceY`. */
 export function undergroundDeaths<T extends { y: number; at: number }>(deaths: readonly T[], surfaceY: number | null, now: number): T[] {
