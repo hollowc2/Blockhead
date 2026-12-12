@@ -611,3 +611,19 @@ test("a cave bat in a wall-in gap is named; the bot's own off-centre body is cau
   assert.equal(bodyOverlaps({ x: 58.85, y: 47, z: -67.5 }, { x: 59, y: 47, z: -68 }), true, "knocked toward it");
   assert.equal(bodyOverlaps({ x: 58.5, y: 47, z: -67.5 }, { x: 58, y: 49, z: -68 }), false, "the roof is above the head");
 });
+
+test("at the retreat floor with one zombie in melee and a skeleton shooting, the bot breaks off", async () => {
+  // Death 554 (2026-12-11): in iron armor it fought one zombie for 29 s to
+  // the end while a skeleton shot it; the zombie was the only mob in melee.
+  const h = harness();
+  (h.bot as unknown as { inventory: { items: () => []; slots: unknown[] } }).inventory = { items: () => [], slots: Object.assign([], { 45: { name: "shield" } }) };
+  const zombie = h.add(mob(7, "zombie", { x: 21.5, y: 64, z: 0 }));
+  h.add(mob(8, "skeleton", { x: 30, y: 64, z: 0 }));
+  // The zombie never dies: only a break-off ends the fight (stop resolves it).
+  h.hooks.attack = () => { h.bot.health = 6; return new Promise<void>(() => undefined); };
+  const started = Date.now();
+  const result = await h.runner.defendSelf({ reflex: true, radius: 24 });
+  assert.equal(result.data?.retreated, true, result.message);
+  assert.ok(Date.now() - started < 5_000, "broke off in the fight, not at the kill timeout");
+  assert.ok(zombie.health !== 0);
+});

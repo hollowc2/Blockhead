@@ -81,6 +81,9 @@ const CREEPER_HIT_REACH = 3;
 const CREEPER_HIT_BACKOFF = 5;
 /** This many hostiles within CROWD_RADIUS make a self-defense pass run instead of fight. */
 const CROWD_SIZE = 3;
+/** Mobs that hurt from range, and how near one must be to count as an attacker. */
+const ARCHER_NAMES: ReadonlySet<string> = new Set(["skeleton", "stray", "bogged", "pillager", "witch", "blaze", "drowned"]);
+const ARCHER_RADIUS = 16;
 /** Below home by this much, with a roof overhead, the bot is underground. */
 const UNDERGROUND_DEPTH = 8;
 const CROWD_RADIUS = 10;
@@ -671,7 +674,11 @@ export class DefenseRunner {
     if (!targetInMelee && this.nearestHostile(null, MELEE_RADIUS, target.id) !== null) return "retarget";
     // Low on health, the bot runs unless one mob alone is on it: turning
     // away from two at once only trades the fight for death in place.
-    if (allowRetreat && belowHealthRetreat(bot.health, unprotected(bot) ? UNPROTECTED_RETREAT_HEALTH : undefined) && this.hostilesWithin(MELEE_RADIUS) !== 1) return "retreat";
+    // An archer counts as a second attacker: fighting one zombie to the end
+    // while a skeleton shot from range, the bot died in iron armor (death 554,
+    // 2026-12-11), the zombie being the only mob "in melee".
+    if (allowRetreat && belowHealthRetreat(bot.health, unprotected(bot) ? UNPROTECTED_RETREAT_HEALTH : undefined)
+      && (this.hostilesWithin(MELEE_RADIUS) !== 1 || this.archerWithin(ARCHER_RADIUS, target.id))) return "retreat";
     if (farSince === null) return null;
     if (targetDistance > UNREACHABLE_DISTANCE) {
       const now = Date.now();
@@ -791,6 +798,11 @@ export class DefenseRunner {
     const home = this.opts.state.home;
     if (home !== null && self.y > home.y - UNDERGROUND_DEPTH) return false;
     try { return hasRoof(bot, new Vec3(self.x, self.y, self.z)); } catch { return false; }
+  }
+
+  /** True when a live ranged hostile other than `exceptId` is within `radius`. */
+  private archerWithin(radius: number, exceptId: number): boolean {
+    return this.hostilesNear(radius).some((entity) => entity.id !== exceptId && ARCHER_NAMES.has(entity.name ?? ""));
   }
 
   /** Live hostile mobs within `radius`, nearest first. */
