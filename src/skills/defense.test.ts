@@ -507,12 +507,15 @@ test("outnumbered underground, the reflex walls in instead of running into rock"
   assert.equal(h.travels.length, 0, "no run into the rock");
 });
 
-test("with no armor and no shield the bot breaks off at 12 health, not 8", async () => {
+test("with no armor the bot breaks off at 12 health, not 8, shield or not", async () => {
   // 2026-12-09 14:23: two skeletons, 20 -> 6.8 in 11 s, dead in the retreat.
+  // Death 565 (2026-12-12): a shield but no armor, 20 -> 6 in 11 s against a zombie.
   const bare = { inventory: { slots: [] } } as unknown as Bot;
   const shielded = { inventory: { slots: Object.assign([], { 45: { name: "shield" } }) } } as unknown as Bot;
+  const armored = { inventory: { slots: Object.assign([], { 6: { name: "iron_chestplate" } }) } } as unknown as Bot;
   assert.equal(unprotected(bare), true);
-  assert.equal(unprotected(shielded), false);
+  assert.equal(unprotected(shielded), true, "a shield alone is no armor");
+  assert.equal(unprotected(armored), false);
   const h = harness();
   (h.bot as unknown as { inventory: { items: () => []; slots: [] } }).inventory = { items: () => [], slots: [] };
   // Two archers out of melee range, as at 14:23.

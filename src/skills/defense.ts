@@ -347,18 +347,23 @@ export function occupantOf(bot: Pick<Bot, "entities" | "entity">, cell: { x: num
 }
 
 /**
- * With no armor and no shield the bot breaks off sooner: two skeletons took
+ * With no armor the bot breaks off sooner: two skeletons took
  * it from 20 to 6.8 in 11 seconds and finished it during the retreat that
  * began at the usual floor of 8 (2026-12-09 14:23, after its iron kit was
  * lost in a cave).
  */
 const UNPROTECTED_RETREAT_HEALTH = 12;
 
-/** Nothing worn in the armor slots (5-8) and no shield in the off hand. */
+/**
+ * Nothing worn in the armor slots (5-8). A shield alone does not count: it
+ * blocks only while raised, and in a melee brawl a zombie took a bot with a
+ * shield but no armor from 20 to 6 in eleven seconds, breaking off at the
+ * usual floor too late to get away (death 565, 2026-12-12).
+ */
 export function unprotected(bot: Bot): boolean {
   const slots = bot.inventory?.slots;
   if (slots === undefined) return false;
-  return [5, 6, 7, 8, 45].every((slot) => slots[slot] == null);
+  return [5, 6, 7, 8].every((slot) => slots[slot] == null);
 }
 
 /** True when a shield is in the off hand (inventory slot 45). */
