@@ -357,3 +357,22 @@ test("a new entrance is never on a field", () => {
   assert.ok(entrance !== null);
   assert.ok(!(entrance.x >= 8 && entrance.x <= 22 && Math.abs(entrance.z) <= 6), `picked ${entrance}`);
 });
+
+test("with the compass points spent, the outer rings still offer starts between them", () => {
+  // 2026-12-11 19:30: failed stairs ruled out 48 candidates and no start was
+  // found, though fresh rock lay between the points 19-25 blocks apart.
+  const blockAt = (p: Vec3) => ({ name: p.y < 64 ? "stone" : "air", boundingBox: p.y < 64 ? "block" : "empty" });
+  const spent: Vec3[] = [];
+  for (const ring of [16, 24, 32, 48, 64]) {
+    for (let k = 0; k < 16; k++) {
+      const angle = (k * Math.PI) / 8;
+      spent.push(new Vec3(Math.round(ring * Math.cos(angle)), 64, Math.round(ring * Math.sin(angle))));
+      spent.push(new Vec3(Math.round(ring * Math.SQRT2 * Math.cos(angle)), 64, Math.round(ring * Math.SQRT2 * Math.sin(angle))));
+    }
+  }
+  const avoid = (p: Vec3) => spent.some((s) => Math.hypot(s.x - p.x, s.z - p.z) <= 6);
+  const entrance = pickMineEntrance(blockAt, new Vec3(0, 64, 0), avoid);
+  assert.ok(entrance !== null, "a start between the spent points");
+  assert.equal(avoid(entrance), false);
+  assert.ok(Math.hypot(entrance.x, entrance.z) <= 65, `within the 64-block ring: ${entrance}`);
+});

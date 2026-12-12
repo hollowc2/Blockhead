@@ -186,7 +186,7 @@ const ENTRANCE_SOLID_DEPTH = 6;
  */
 const ENTRANCE_DEEP_ROCK = 16;
 /** Feet heights searched around the start for the entrance's ground. */
-const ENTRANCE_SEARCH_DY = 10;
+const ENTRANCE_SEARCH_DY = 16;
 
 /**
  * Rings searched for a new entrance, nearest first, and the directions tried
@@ -203,6 +203,20 @@ const ENTRANCE_DIRECTIONS: readonly (readonly [number, number])[] = [
   ...([[1, 0], [0, 1], [-1, 0], [0, -1], [1, 1], [-1, 1], [-1, -1], [1, -1]] as const).map(([x, z]) => [x / Math.hypot(x, z), z / Math.hypot(x, z)] as const),
   ...[1, 3, 5, 7, 9, 11, 13, 15].map((k) => [Math.cos((k * Math.PI) / 8), Math.sin((k * Math.PI) / 8)] as const),
 ];
+/**
+ * Directions tried on a ring: the sixteen compass points near home, and on
+ * the outer rings one about every ENTRANCE_ARC blocks around the circle.
+ * Sixteen points on the 48- and 64-block rings sat 19-25 blocks apart; with
+ * failed stairs ruling out 48 candidates the search found no start at all
+ * while fresh rock lay between them (2026-12-11 19:30).
+ */
+const ENTRANCE_ARC = 8;
+function directionsForRing(shift: number): readonly (readonly [number, number])[] {
+  const count = Math.round((2 * Math.PI * shift) / ENTRANCE_ARC);
+  if (count <= ENTRANCE_DIRECTIONS.length) return ENTRANCE_DIRECTIONS;
+  return Array.from({ length: count }, (_, k) => [Math.cos((2 * Math.PI * k) / count), Math.sin((2 * Math.PI * k) / count)] as const);
+}
+
 /** A stair start this close to one that failed meets the same cave or base. */
 const FAILED_STAIR_RADIUS = 6;
 /** Failed stair starts remembered per bot. */
@@ -294,7 +308,7 @@ export function pickMineEntrance(
   // Deep rock anywhere in the rings first; the old shallow test after.
   for (const depth of [ENTRANCE_DEEP_ROCK, ENTRANCE_SOLID_DEPTH]) for (const shift of ENTRANCE_RINGS) {
     if (depth === ENTRANCE_SOLID_DEPTH && shift > ENTRANCE_SHIFT * 2) continue;
-    for (const [dx, dz] of ENTRANCE_DIRECTIONS) {
+    for (const [dx, dz] of directionsForRing(shift)) {
       // Diagonals keep the old corner points (16,16 on the first ring).
       const scale = Math.abs(dx) > 0.01 && Math.abs(dz) > 0.01 && Math.abs(Math.abs(dx) - Math.abs(dz)) < 0.01 ? shift * Math.SQRT2 : shift;
       const x = from.x + Math.round(dx * scale);
