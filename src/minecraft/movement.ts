@@ -243,6 +243,22 @@ export function routeEnds(bot: Bot): { x: number; z: number }[] {
   return ends;
 }
 
+/** Built (non-natural, non-air) blocks a planned path would break, or occupy with a placed block. */
+export function plannedFixtureTouches(bot: Pick<Bot, "blockAt">, path: ReadonlyArray<{ toBreak?: Array<{ x: number; y: number; z: number }>; toPlace?: Array<{ x: number; y: number; z: number }> }>): Array<{ at: string; name: string; action: "break" | "place" }> {
+  const out: Array<{ at: string; name: string; action: "break" | "place" }> = [];
+  for (const node of path.slice(0, 64)) {
+    for (const [action, list] of [["break", node.toBreak ?? []], ["place", node.toPlace ?? []]] as const) {
+      for (const at of list) {
+        const name = bot.blockAt?.(new Vec3(Math.floor(at.x), Math.floor(at.y), Math.floor(at.z)))?.name ?? null;
+        if (name === null || /^(air|cave_air|void_air|water|lava)$/.test(name) || isNaturalBlock(name)) continue;
+        out.push({ at: `${Math.floor(at.x)},${Math.floor(at.y)},${Math.floor(at.z)}`, name, action });
+        if (out.length >= 8) return out;
+      }
+    }
+  }
+  return out;
+}
+
 export function configureMovements(bot: Bot, movements: Pathfinder.Movements): void {
   correctDoorwayPath(bot);
   // Routes go around where the bot recently died or was overrun.
@@ -1885,9 +1901,14 @@ export async function raceTrip(
   // view. Log the first few plan results and every reset, per trip.
   let updates = 0;
   let nextNode: { x: number; y: number; z: number } | null = null;
-  const onPathUpdate = (result: { status: string; path: Array<{ x: number; y: number; z: number }>; visitedNodes?: number; time?: number }): void => {
+  const onPathUpdate = (result: { status: string; path: Array<{ x: number; y: number; z: number; toBreak?: Array<{ x: number; y: number; z: number }>; toPlace?: Array<{ x: number; y: number; z: number }> }>; visitedNodes?: number; time?: number }): void => {
     updates += 1;
     nextNode = result.path[0] ?? null;
+    // A route out of home broke the bed four times on 2026-12-12, each ~300 ms
+    // after a fresh plan, though beds are not breakable for the pathfinder.
+    // Name every built block a plan would break or place against, always.
+    const touched = plannedFixtureTouches(bot, result.path);
+    if (touched.length > 0) logger.warn({ touched, pathLength: result.path.length }, "trip: plan touches a built block");
     if (updates > 4 && result.status === "success") return;
     if (updates > 12) return;
     logger.info({ status: result.status, pathLength: result.path.length, visitedNodes: result.visitedNodes, ms: result.time }, "trip: path update");

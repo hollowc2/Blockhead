@@ -5,7 +5,7 @@ import minecraftData from "minecraft-data";
 import { Vec3 } from "vec3";
 import { WorldActionExecutor } from "../agent/world-actions.js";
 import { stopWorldPrimitives } from "../agent/world-actions.js";
-import { climbToward, creativeFlyToAndWait, digToolKind, thriftyPickaxe, hasRoof, nearestShore, stepOffPerch, swimToShore, followPlayer, dropAhead, raceTrip, stepOffPartialBlock, travelAndWait, unwedge, avoidStuckCell, stuckCellCost, travelHomeAndWait, walkToward, equipDigTool, setPickaxeFallback, SWIM_COST, routeEnds } from "./movement.js";
+import { climbToward, creativeFlyToAndWait, digToolKind, thriftyPickaxe, hasRoof, nearestShore, stepOffPerch, swimToShore, followPlayer, dropAhead, raceTrip, stepOffPartialBlock, travelAndWait, unwedge, avoidStuckCell, stuckCellCost, travelHomeAndWait, walkToward, equipDigTool, setPickaxeFallback, SWIM_COST, routeEnds, plannedFixtureTouches } from "./movement.js";
 import { openReachableDoor, configureMovements, walledOffFromHome } from "./movement.js";
 import prismarineBlock from "prismarine-block";
 import pathfinderPkg from "mineflayer-pathfinder";
@@ -1430,4 +1430,16 @@ test("the staircase never opens a cell with gravel or sand over it", async () =>
   } as unknown as Parameters<typeof climbToward>[0];
   await climbToward(bot, { x: 20, y: 70, z: 0 }, (block) => block !== null && block.boundingBox === "block", () => {}, { deadline: Date.now() + 2_000 });
   assert.ok(!dug.includes(new Vec3(0, 62, 0).toString()), `dug under the gravel: ${dug.join(" ")}`);
+});
+
+test("a planned path that would break a built block is named", () => {
+  // 2026-12-12: a route out of home broke the bed four times.
+  const world: Record<string, string> = { "23,66,-44": "white_bed", "24,66,-43": "stone", "25,66,-43": "oak_planks" };
+  const bot = { blockAt: (v: Vec3) => ({ name: world[`${v.x},${v.y},${v.z}`] ?? "air" }) } as any;
+  const touched = plannedFixtureTouches(bot, [
+    { toBreak: [{ x: 24, y: 66, z: -43 }] },
+    { toBreak: [{ x: 23, y: 66, z: -44 }, { x: 25, y: 66, z: -43 }] },
+    { toPlace: [{ x: 26, y: 66, z: -43 }] },
+  ]);
+  assert.deepEqual(touched.map((t) => `${t.name}@${t.at}`), ["white_bed@23,66,-44", "oak_planks@25,66,-43"], "stone is terrain; the bed and planks are built");
 });
