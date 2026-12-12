@@ -249,6 +249,11 @@ export interface TreeFarmSurvey {
   trees: number;
 }
 
+/** A farm plot still holds ground, saplings or trees on most of its cells. */
+export function farmPlotAlive(farm: TreeFarmSurvey): boolean {
+  return farm.empty.length + farm.saplings + farm.trees >= 3;
+}
+
 /** What stands on each sapling cell of a tree-farm plot. Pure over `lookup`. */
 export function surveyTreeFarm(home: { x: number; y: number; z: number }, offset: PlotOffset, lookup: FarmLookup): TreeFarmSurvey {
   const cx = Math.floor(home.x) + offset.dx;
@@ -374,8 +379,12 @@ export function nextDevelopment(
   if (tidyField !== undefined) return { kind: "tidy", survey: tidyField };
   const unevenField = !state.deferMaintenance ? uneven.find(survey => accepts("level_field", survey)) : undefined;
   if (unevenField !== undefined) return { kind: "level_field", survey: unevenField, padY: modalGround(unevenField) };
+  // A plot that lost its ground (dug out, levelled away) is no farm: with
+  // both plots gone to air and cobble the bot carried saplings for hours and
+  // planted nothing, short of wood (2026-12-11). A fresh plot replaces it.
+  const liveFarmPlots = farmPlots.filter((offset) => farmPlotAlive(surveyTreeFarm(home, offset, lookup)));
   if (state.treeFarm?.canPlant === true) {
-    for (const offset of farmPlots) {
+    for (const offset of liveFarmPlots) {
       if (state.deferredPlots?.has(`${offset.dx},${offset.dz}`)) continue;
       const farm = surveyTreeFarm(home, offset, lookup);
       const survey = surveyPlot(home, offset, lookup);
@@ -387,7 +396,7 @@ export function nextDevelopment(
   const homeField = openFields.find((field) => isHomePlot(field.offset) && accepts("field", field));
   if (homeField !== undefined) return { kind: "field", survey: homeField };
   // Short of trees: set the nearest open outer plot aside for them.
-  if (state.treeFarm?.wanted === true && farmPlots.length < TREE_FARM_PLOTS) {
+  if (state.treeFarm?.wanted === true && liveFarmPlots.length < TREE_FARM_PLOTS) {
     const site = openFields.find((field) => !isHomePlot(field.offset) && accepts("tree_farm", field));
     if (site !== undefined) return { kind: "tree_farm", survey: site };
   }
@@ -951,7 +960,8 @@ export class DevelopLandRunner {
 
     if (next.kind === "tree_farm") {
       const store = this.opts.treeFarm!;
-      store.save([...store.load(), survey.offset]);
+      const lookupNow = botLookup(bot);
+      store.save([...store.load().filter((offset) => farmPlotAlive(surveyTreeFarm(home, offset, lookupNow))), survey.offset]);
       const farm = surveyTreeFarm(home, survey.offset, botLookup(bot));
       const result = await this.plantTrees(farm, signals);
       data.trees = result.planted;
