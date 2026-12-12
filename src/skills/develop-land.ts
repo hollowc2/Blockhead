@@ -249,9 +249,27 @@ export interface TreeFarmSurvey {
   trees: number;
 }
 
-/** A farm plot still holds ground, saplings or trees on most of its cells. */
-export function farmPlotAlive(farm: TreeFarmSurvey): boolean {
-  return farm.empty.length + farm.saplings + farm.trees >= 3;
+/**
+ * A farm plot still has ground (any soil, farmland included), a sapling or a
+ * tree on most of its cells. Judging by plantable cells alone wrote off crop
+ * fields (farmland is not planted) and set aside one field after another
+ * (2026-12-11 22:19); only a plot whose ground is gone is dead.
+ */
+export function farmPlotAlive(home: { x: number; y: number; z: number }, offset: PlotOffset, lookup: FarmLookup): boolean {
+  const cx = Math.floor(home.x) + offset.dx;
+  const cz = Math.floor(home.z) + offset.dz;
+  const baseY = Math.floor(home.y);
+  let alive = 0;
+  for (const [dx, dz] of TREE_FARM_CELLS) {
+    for (let y = baseY + GROUND_SEARCH_DY; y >= baseY - GROUND_SEARCH_DY; y--) {
+      const block = lookup(cx + dx, y, cz + dz);
+      if (block === null) break;
+      if (FIELD_GROUND.test(block.name) || TREE_LOG.test(block.name) || /_sapling$/.test(block.name)) { alive += 1; break; }
+      if (isAirName(block.name) || CLEARABLE.test(block.name) || /^(wheat|carrots|potatoes|beetroots)$/.test(block.name)) continue;
+      break;
+    }
+  }
+  return alive >= 3;
 }
 
 /** What stands on each sapling cell of a tree-farm plot. Pure over `lookup`. */
@@ -382,7 +400,7 @@ export function nextDevelopment(
   // A plot that lost its ground (dug out, levelled away) is no farm: with
   // both plots gone to air and cobble the bot carried saplings for hours and
   // planted nothing, short of wood (2026-12-11). A fresh plot replaces it.
-  const liveFarmPlots = farmPlots.filter((offset) => farmPlotAlive(surveyTreeFarm(home, offset, lookup)));
+  const liveFarmPlots = farmPlots.filter((offset) => farmPlotAlive(home, offset, lookup));
   if (state.treeFarm?.canPlant === true) {
     for (const offset of liveFarmPlots) {
       if (state.deferredPlots?.has(`${offset.dx},${offset.dz}`)) continue;
@@ -961,7 +979,7 @@ export class DevelopLandRunner {
     if (next.kind === "tree_farm") {
       const store = this.opts.treeFarm!;
       const lookupNow = botLookup(bot);
-      store.save([...store.load().filter((offset) => farmPlotAlive(surveyTreeFarm(home, offset, lookupNow))), survey.offset]);
+      store.save([...store.load().filter((offset) => farmPlotAlive(home, offset, lookupNow)), survey.offset]);
       const farm = surveyTreeFarm(home, survey.offset, botLookup(bot));
       const result = await this.plantTrees(farm, signals);
       data.trees = result.planted;

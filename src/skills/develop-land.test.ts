@@ -411,11 +411,16 @@ test("a plot with a protected block in its footprint is no building site", async
 test("a tree farm plot that lost its ground is replaced by a fresh one", async () => {
   // 2026-12-11: both farm plots dug out to air and cobble; the bot carried
   // saplings for hours and planted nothing, short of wood.
-  const { nextDevelopment, farmPlotAlive, surveyTreeFarm, TREE_FARM_CELLS } = await import("./develop-land.js");
+  const { nextDevelopment, farmPlotAlive, TREE_FARM_CELLS } = await import("./develop-land.js");
   const land = developed(0);
   const dead = developmentPlots()[3]!;
   for (const [dx, dz] of TREE_FARM_CELLS) for (let y = 50; y <= 70; y++) land[`${HOME.x + dead.dx + dx},${y},${HOME.z + dead.dz + dz}`] = { name: "air" };
-  assert.equal(farmPlotAlive(surveyTreeFarm(HOME, dead, world(land))), false);
+  assert.equal(farmPlotAlive(HOME, dead, world(land)), false);
+  // A crop field (farmland under every cell) is alive: not a dead farm.
+  const field = developmentPlots()[4]!;
+  const crops: Record<string, FarmBlock> = {};
+  for (const [dx, dz] of TREE_FARM_CELLS) { crops[`${HOME.x + field.dx + dx},63,${HOME.z + field.dz + dz}`] = { name: "farmland" }; crops[`${HOME.x + field.dx + dx},64,${HOME.z + field.dz + dz}`] = { name: "wheat" }; }
+  assert.equal(farmPlotAlive(HOME, field, world(crops)), true, "farmland is ground");
   const next = nextDevelopment(HOME, world(land), new Set(), { buildBusy: true, buildings: 0, treeFarm: { plots: [dead, developmentPlots()[4]!], wanted: true, canPlant: true } });
   assert.ok(next !== null);
   // The live plot is planted first; the dead one is never chosen for planting.
