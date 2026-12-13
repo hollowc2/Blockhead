@@ -169,7 +169,7 @@ test("a single death enqueues exactly one recovery on respawn", () => {
   respawn(h);
   assert.equal(h.enqueued.length, 1);
   assert.equal(h.enqueued[0]!.type, "death_recovery");
-  assert.deepEqual(h.rearmed, ["stone_sword", "stone_pickaxe", "stone_axe"], "respawn re-arms from home stock");
+  assert.deepEqual(h.rearmed, ["stone_sword", "stone_pickaxe", "cobblestone", "stone_axe"], "respawn re-arms from home stock, wall-in blocks included");
   assert.equal(h.manager.inDeathLoop, false);
   assert.equal(h.pauses.count, 1, "ordinary work pauses once for a worthy corpse");
   assert.deepEqual(h.skipped, [], "the corpse held items; no skip");
@@ -295,7 +295,7 @@ test("a death carrying nothing is skipped: no pause, no trip, reason recorded", 
 
   respawn(h);
   assert.equal(h.enqueued.length, 0, "no recovery task for an empty corpse");
-  assert.deepEqual(h.rearmed, ["stone_sword", "stone_pickaxe", "stone_axe"], "still re-arms: the hands are empty either way");
+  assert.deepEqual(h.rearmed, ["stone_sword", "stone_pickaxe", "cobblestone", "stone_axe"], "still re-arms: the hands are empty either way");
 });
 
 test("a corpse of only discard junk is skipped too", () => {
@@ -343,5 +343,5 @@ test("a re-arm left blocked by an earlier respawn is replaced, not deduped again
   die(h, SITE);
   respawn(h);
   assert.deepEqual(cancelled, ["old-sword"], "the blocked one is cancelled; a live queued one is kept");
-  assert.deepEqual(h.rearmed, ["stone_sword", "stone_axe"]);
+  assert.deepEqual(h.rearmed, ["stone_sword", "cobblestone", "stone_axe"]);
 });

@@ -104,7 +104,17 @@ function corpusSummary(inventory: Record<string, number>): string {
  * CobbleBob returns to useful operation either way.
  */
 /** Equipment rebuilt from home stock after every respawn. */
-const REARM_ITEMS = ["stone_sword", "stone_pickaxe", "stone_axe"] as const;
+/**
+ * What a respawn re-arms, in order. Wall-in blocks are kit: fresh from a
+ * respawn with none, the bot could not wall in against a pillager patrol
+ * and died eleven times in twelve minutes at home (2026-12-13).
+ */
+const REARM_ITEMS: ReadonlyArray<{ item: string; quantity: number }> = [
+  { item: "stone_sword", quantity: 1 },
+  { item: "stone_pickaxe", quantity: 1 },
+  { item: "cobblestone", quantity: 32 },
+  { item: "stone_axe", quantity: 1 },
+];
 
 export class DeathRecoveryManager {
   private readonly opts: DeathRecoveryManagerOptions;
@@ -385,7 +395,7 @@ export class DeathRecoveryManager {
   private queueRearm(): void {
     if (this.opts.bootstrapOwnsKit?.() === true) return;
     const scheduler = this.opts.scheduler;
-    for (const item of REARM_ITEMS) {
+    for (const { item, quantity } of REARM_ITEMS) {
       // One re-arm per item: repeated deaths piled up duplicates.
       const workKey = `rearm:${item}`;
       if (scheduler.active?.workKey === workKey) continue;
@@ -397,12 +407,15 @@ export class DeathRecoveryManager {
         // through deaths 62-75, and the bot respawned bare-handed each time.
         this.opts.scheduler.cancel(existing.id);
       }
+      // Above maintenance: a food-crisis run paused before the death resumed
+      // ahead of an equal-priority re-arm and walked the bot, empty-handed,
+      // into the patrol that had just killed it (2026-12-13).
       this.opts.scheduler.enqueue({
         type: "ensure_item",
-        priority: TaskPriority.MAINTENANCE,
+        priority: TaskPriority.INTERRUPT,
         source: "maintenance",
         objective: `Re-arm after respawn: ${item}.`,
-        parameters: { item, quantity: 1 },
+        parameters: { item, quantity },
         workKey: `rearm:${item}`,
       });
     }
