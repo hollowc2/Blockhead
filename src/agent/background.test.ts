@@ -1,3 +1,4 @@
+import { workReadiness } from "./work-readiness.js";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Bot } from "mineflayer";
@@ -1190,7 +1191,7 @@ test("in the evening, before the night phase, the bot sleeps at home instead of 
 
 for (const status of [TaskStatus.QUEUED, TaskStatus.PAUSED]) {
   test(`food prerequisite runs ahead of safety-deferred ${status} re-arm work without losing it`, async () => {
-    const h = newHarness(20, 11);
+    const h = newHarness(20, 8);
     const db = new AppDatabase(":memory:"); db.runMigrations(MIGRATIONS);
     const tasks = new TasksRepository(db);
     const scheduler = new Scheduler({ bus: h.bus, tasks });
@@ -1246,7 +1247,7 @@ test("pending owner work retains priority over background food prerequisites", a
 });
 
 test("deferred re-arm work does not bypass the bread recovery cooldown", async () => {
-  const h = newHarness(20, 11);
+  const h = newHarness(20, 8);
   h.crisis = null;
   h.options.bot.inventory = { items: () => [] } as never;
   const rearm: Task = { id: "rearm", type: "ensure_item", source: "maintenance", priority: TaskPriority.MAINTENANCE,
@@ -1266,7 +1267,7 @@ test("deferred re-arm work does not bypass the bread recovery cooldown", async (
 });
 
 test("an unreachable bread return selects local survival recovery once without clearing the cooldown", async () => {
-  const h = newHarness(20, 11);
+  const h = newHarness(20, 8);
   h.crisis = null;
   h.options.bot.inventory = { items: () => [] } as never;
   h.bus.emit("task.failed", { task: { id: "bread-home-failure", type: "ensure_item", priority: TaskPriority.MAINTENANCE,
@@ -1284,7 +1285,7 @@ test("an unreachable bread return selects local survival recovery once without c
 
 for (const reason of ["could not return home: failed", "storage unavailable"]) {
   test(`a confirmed recovery home releases only a bread route blocker: ${reason}`, async () => {
-    const h = newHarness(20, 11); h.crisis = null;
+    const h = newHarness(20, 8); h.crisis = null;
     h.options.bot.inventory = { items: () => [] } as never;
     const failure: Task = { id: "failed-bread", type: "ensure_item", priority: TaskPriority.MAINTENANCE,
       source: "background", objective: "food", status: TaskStatus.FAILED, createdAt: new Date().toISOString(),
@@ -1555,4 +1556,14 @@ test("short of wood, the tree farm may still be planted; other development waits
     h.options.developLand = { hasWork: () => true, nextWork: () => ({ plot: "8,0", kind: "field" }) };
     assert.equal(await (h.manager as any).developWhenIdle(wood), false, "a field waits for the wood");
   } finally { h.manager.stop(); }
+});
+
+test("not hungry and unarmed after a respawn, the sword comes before the bread run", () => {
+  // Deaths 596-598, 2026-12-13: food stock below its floor, the bot went for
+  // bread with empty hands and the first zombie near home killed it, three
+  // times in eight minutes.
+  const bot = { food: 17, health: 20, entities: {}, inventory: { items: () => [{ name: "wheat_seeds", count: 11 }] }, game: { gameMode: "survival" } } as never;
+  assert.equal(workReadiness(bot)?.item, "stone_sword");
+  const hungry = { food: 8, health: 20, entities: {}, inventory: { items: () => [{ name: "wheat_seeds", count: 11 }] }, game: { gameMode: "survival" } } as never;
+  assert.equal(workReadiness(hungry)?.item, "bread", "a hungry bot still stocks food first");
 });

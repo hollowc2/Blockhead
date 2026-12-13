@@ -4,6 +4,8 @@ import { nearestThreat } from "./self-defense.js";
 import { countFoodItems } from "../skills/gather-food.js";
 
 export const WORK_FOOD_RESERVE = 6;
+/** Hunger at or above which a missing sword comes before stocking food. */
+const ARM_FIRST_MIN_FOOD = 10;
 
 /** Telemetry adapters without hunger/inventory data cannot assess supplies. */
 export function hasFoodForWork(bot: Bot): boolean {
@@ -20,10 +22,15 @@ export function workReadiness(bot: Bot): { reason: string; item?: string; quanti
   }
   // Small test/telemetry-only adapters may not carry an inventory interface.
   if (bot.inventory?.items === undefined) return null;
+  const names = bot.inventory.items().filter(item => item.count > 0).map(item => item.name);
+  // Not hungry, a sword comes before the food run: fetching bread with empty
+  // hands after a respawn, the bot died to the first zombie (2026-12-13).
+  if (Number.isFinite(bot.food) && bot.food >= ARM_FIRST_MIN_FOOD && !names.some(name => name.endsWith("_sword"))) {
+    return { reason: "rearm before discretionary work: stone_sword", item: "stone_sword" };
+  }
   if (Number.isFinite(bot.food) && countFoodItems(bot) === 0) {
     return { reason: "stock carried food before discretionary work", item: "bread", quantity: WORK_FOOD_RESERVE };
   }
-  const names = bot.inventory.items().filter(item => item.count > 0).map(item => item.name);
   for (const [suffix, item] of [["_sword", "stone_sword"], ["_pickaxe", "stone_pickaxe"], ["_axe", "stone_axe"]] as const) {
     if (!names.some(name => name.endsWith(suffix))) return { reason: `rearm before discretionary work: ${item}`, item };
   }

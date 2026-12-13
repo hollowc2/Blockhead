@@ -81,6 +81,10 @@ const NIGHT_HOME_RADIUS = 16;
 /** With nothing to do, a bot farther than this from home waits there instead. */
 const IDLE_HOME_RADIUS = 16;
 
+/** Hunger at or above which a food crisis waits for a sword (see armBeforeFoodCrisis). */
+const CRISIS_REARM_MIN_FOOD = 10;
+const CRISIS_REARM_WINDOW_MS = 5 * 60_000;
+
 export interface BackgroundManagerOptions {
   bot: Bot;
   state: AgentState;
@@ -169,6 +173,8 @@ export class BackgroundManager {
 
   /** Wall-clock of the last home-chest restore attempt (repair cooldown). */
   private lastHomeChestRepairAt: number | null = null;
+  /** When a food crisis last waited for a sword (see `armBeforeFoodCrisis`). */
+  private lastCrisisRearmAt: number | null = null;
   /**
    * Logs the owner last had the bot gather (a completed user
    * `collect_resource`). With no chest to deposit into, the bot keeps them
@@ -432,6 +438,7 @@ export class BackgroundManager {
       // CobbleBob kicked for chat spam. Actionable crises still preempt
       // immediately.
       if (this.kindBlocked(crisis.kind)) return;
+      if (crisis.kind === "food" && this.armBeforeFoodCrisis(bot)) return;
       logger.info(
         { kind: crisis.kind, current: crisis.current, deficit: crisis.deficit },
         "stockpile below survival floor; preempting",
@@ -874,6 +881,32 @@ export class BackgroundManager {
    * — the tick returns silently while the block holds, and stops game chat
    * entirely (the skills throttle their own announcements as a second layer).
    */
+  /**
+   * A food crisis right after a respawn sent the bot farming with empty
+   * hands, and the first zombie killed it (deaths 596-597, 2026-12-13): the
+   * crisis came before the rearm. While the bot itself is not hungry, make
+   * the stone sword first (seconds at home). Once per window, so a sword
+   * that cannot be made never holds food back.
+   */
+  private armBeforeFoodCrisis(bot: Bot): boolean {
+    if (!Number.isFinite(bot.food) || bot.food < CRISIS_REARM_MIN_FOOD || bot.inventory?.items === undefined) return false;
+    if (bot.inventory.items().some((item) => item.count > 0 && item.name.endsWith("_sword"))) return false;
+    const now = this.now();
+    if (this.lastCrisisRearmAt !== null && now - this.lastCrisisRearmAt < CRISIS_REARM_WINDOW_MS) return false;
+    this.lastCrisisRearmAt = now;
+    this.opts.logger.info({ food: bot.food }, "food crisis with no weapon; arming first");
+    this.opts.scheduler.enqueue({
+      type: "ensure_item",
+      priority: TaskPriority.MAINTENANCE,
+      source: "maintenance",
+      objective: "Re-arm before gathering food: stone_sword.",
+      parameters: { item: "stone_sword", quantity: 1 },
+      workKey: "rearm:stone_sword",
+    });
+    this.opts.scheduler.claim();
+    return true;
+  }
+
   private kindBlocked(key: string): boolean {
     const block = this.restoreBlock(key);
     if (block === null) return false;
