@@ -74,9 +74,9 @@ server:
 
 home:
   dimension: overworld
-  x: 22
-  y: 63
-  z: -40
+  x: 88
+  y: 96
+  z: 300
   protected_size_x: 100
   protected_size_z: 100
 
