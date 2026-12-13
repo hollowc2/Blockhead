@@ -1026,7 +1026,12 @@ export class EnsureItemRunner {
       let stone = await this.materialize("cobblestone", FURNACE_STONE_COST);
       if (!stone.ok) stone = await this.materialize("cobbled_deepslate", FURNACE_STONE_COST);
       if (stone.ok) {
-      const crafted = await craftItem(bot, "furnace", { signal: this.signals?.signal });
+        // A furnace is a 3x3 recipe: without the table it was never offered,
+        // and every upgrade at the new home stopped at "no furnace" even with
+        // the cobblestone in hand (2026-12-13, after the first fix).
+        const table = await this.ensureTable();
+        if (table === null) return null;
+        const crafted = await craftItem(bot, "furnace", { craftingTable: table, signal: this.signals?.signal });
         if (!crafted.ok) return null;
       }
     }

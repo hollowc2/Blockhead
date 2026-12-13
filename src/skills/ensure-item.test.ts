@@ -554,8 +554,23 @@ test("a missing furnace is built from cobblestone in stock, not from 'stone'", a
   const asked: string[] = [];
   const internals = runner as unknown as { materialize: (name: string, count: number) => Promise<{ ok: boolean }>; ensureFurnace: () => Promise<unknown> };
   internals.materialize = async (name) => { asked.push(name); return { ok: false }; };
+  (internals as unknown as { ensureTable: () => Promise<null> }).ensureTable = async () => { asked.push("table"); return null; };
   (bot as any).findBlocks = () => [];
   (bot as any).blockAt = () => null;
   await internals.ensureFurnace().catch(() => null);
   assert.deepEqual(asked, ["cobblestone", "cobbled_deepslate"]);
+});
+
+test("a furnace is crafted at the crafting table: it is a 3x3 recipe", async () => {
+  // 2026-12-13: with cobblestone withdrawn the craft still failed, "no recipe
+  // for 'furnace'", because no table was passed (checked on a local server).
+  const { EnsureItemRunner } = await import("./ensure-item.js");
+  const bot = { inventory: { items: () => [] }, findBlocks: () => [], blockAt: () => null };
+  const runner = new EnsureItemRunner({ bot, config: {}, state: { home: { x: 0, y: 64, z: 0 } } } as unknown as ConstructorParameters<typeof EnsureItemRunner>[0]);
+  const internals = runner as unknown as { materialize: () => Promise<{ ok: boolean }>; ensureTable: () => Promise<unknown>; ensureFurnace: () => Promise<unknown> };
+  internals.materialize = async () => ({ ok: true });
+  let tableAsked = 0;
+  internals.ensureTable = async () => { tableAsked += 1; return null; };
+  assert.equal(await internals.ensureFurnace().catch(() => "threw"), null, "no table, no furnace");
+  assert.equal(tableAsked, 1, "the table is fetched before crafting the furnace");
 });
