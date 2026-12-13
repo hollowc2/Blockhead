@@ -2,10 +2,14 @@ import type { Bot } from "mineflayer";
 import { isCreativeMode } from "../minecraft/mode.js";
 import { nearestThreat } from "./self-defense.js";
 import { countFoodItems } from "../skills/gather-food.js";
+import { WALL_BLOCKS } from "../skills/defense.js";
 
 export const WORK_FOOD_RESERVE = 6;
 /** Hunger at or above which a missing sword comes before stocking food. */
 const ARM_FIRST_MIN_FOOD = 10;
+/** Carried wall-in blocks below which the bot restocks, and the restock target. */
+const WALL_IN_RESERVE = 16;
+const WALL_IN_STOCK = 32;
 
 /** Telemetry adapters without hunger/inventory data cannot assess supplies. */
 export function hasFoodForWork(bot: Bot): boolean {
@@ -33,6 +37,12 @@ export function workReadiness(bot: Bot): { reason: string; item?: string; quanti
   }
   for (const [suffix, item] of [["_sword", "stone_sword"], ["_pickaxe", "stone_pickaxe"], ["_axe", "stone_axe"]] as const) {
     if (!names.some(name => name.endsWith(suffix))) return { reason: `rearm before discretionary work: ${item}`, item };
+  }
+  // Wall-in blocks are defensive kit: "no blocks to wall in with" left the
+  // bot in the open eleven times on 2026-12-13, mostly fresh from a respawn.
+  const wallBlocks = bot.inventory.items().filter(item => WALL_BLOCKS.includes(item.name)).reduce((sum, item) => sum + item.count, 0);
+  if (wallBlocks < WALL_IN_RESERVE) {
+    return { reason: `carry wall-in blocks before discretionary work (${wallBlocks}/${WALL_IN_RESERVE})`, item: "cobblestone", quantity: WALL_IN_STOCK };
   }
   // A reserve target is not a survival prerequisite. An equipped bot with
   // two bread and a growing farm must not retry ensure_item:bread:6 until

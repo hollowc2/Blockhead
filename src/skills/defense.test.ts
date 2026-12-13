@@ -655,3 +655,19 @@ test("a wall-in also closes the four corners at feet and head height", () => {
   assert.equal(cells.length, 8);
   assert.ok(cells.every((c) => Math.abs(c.x - 5) === 1 && Math.abs(c.z - 5) === 1 && (c.y === 60 || c.y === 61)));
 });
+
+test("a pillager patrol in the open is walled out before the bot tries to run", async () => {
+  // 2026-12-13: patrols of three or more pillagers killed the bot six times,
+  // each time breaking off "outnumbered" and running across the plains
+  // through crossbow fire.
+  const h = harness();
+  const order: string[] = [];
+  (h.runner as unknown as { actions: DefenseActions }).actions.wallIn = async () => { order.push("wallIn"); return true; };
+  h.hooks.travel = () => { order.push("travel"); return { status: "failed", error: "no path" } as never; };
+  h.add(mob(7, "pillager", { x: 26, y: 64, z: 0 }));
+  h.add(mob(8, "pillager", { x: 27, y: 64, z: 3 }));
+  h.add(mob(9, "pillager", { x: 27, y: 64, z: -3 }));
+  const result = await h.runner.defendSelf({ reflex: true, radius: 24 });
+  assert.equal(order.find((step) => step === "wallIn" || step === "travel"), "wallIn", order.join(" "));
+  assert.equal(result.data?.retreated, true, result.message);
+});

@@ -187,7 +187,10 @@ export function wallInPlacements(cell: CellLookup, feet: { x: number; y: number;
 }
 
 /** Carried blocks a wall-in spends, cheapest first. */
-const WALL_BLOCKS = ["cobblestone", "cobbled_deepslate", "dirt", "andesite", "diorite", "granite", "tuff", "stone", "deepslate", "netherrack"];
+/** Passes over a wall-in's open cells before it gives up on them. */
+const WALL_IN_PASSES = 3;
+
+export const WALL_BLOCKS = ["cobblestone", "cobbled_deepslate", "dirt", "andesite", "diorite", "granite", "tuff", "stone", "deepslate", "netherrack"];
 
 /**
  * Wall in where the bot stands: the four sides at feet and head height and
@@ -260,28 +263,39 @@ async function sealInPlace(bot: Bot, signal?: AbortSignal): Promise<true | strin
   // refuses a block inside a body) leaves the rest of the wall worth having.
   // Two wall-ins holding cobblestone were refused in one tunnel fight
   // (2026-12-11 04:26, 04:29) and stopped at the first gap.
-  const gaps: string[] = [];
-  for (const { cell, reference } of placements) {
-    if (signal?.aborted === true) return "aborted";
-    if (bot.blockAt(new Vec3(cell.x, cell.y, cell.z))?.boundingBox === "block") continue;
-    const item = WALL_BLOCKS.map((name) => findItem(bot, name)).find((found) => found !== null) ?? null;
-    if (item === null) return gaps.length > 0 ? `no blocks left; gaps: ${gaps.join("; ")}` : "no blocks to wall in with";
-    // The planned anchor may be a gap left open (a zombie stood in the floor
-    // cell under 71,52,-45 and both wall cells above lost their anchor,
-    // 2026-12-11 04:43): any solid face of the cell will do.
-    const against = [reference, ...faceNeighbours(cell)]
-      .map((at) => bot.blockAt(new Vec3(at.x, at.y, at.z)))
-      .find((block) => block !== null && block.boundingBox === "block" && !(block.position.x === feet.x && block.position.z === feet.z && (block.position.y === feet.y || block.position.y === feet.y + 1))) ?? null;
-    if (against === null) { gaps.push(`${cell.x},${cell.y},${cell.z} has nothing to place against`); continue; }
-    const occupant = occupantOf(bot, cell);
-    if (occupant !== null) { gaps.push(`${cell.x},${cell.y},${cell.z} has a ${occupant} in it`); continue; }
-    // Knocked back off-centre by a hit, the bot's own body is in the gap.
-    if (bodyOverlaps(bot.entity?.position, cell)) await centerInCell(bot, feet, signal);
-    try {
-      await equipItem(bot, item, signal);
-      await placeBlock(bot, against, new Vec3(cell.x - against.position.x, cell.y - against.position.y, cell.z - against.position.z), signal, cell, item.name);
-    } catch (err) {
-      gaps.push(`${cell.x},${cell.y},${cell.z}: ${String(err).slice(0, 100)}`);
+  // Crossbow knockback shoves the bot into a wall cell mid-placement and the
+  // server refuses the block; the cell above it then has no anchor. Under
+  // fire from three pillagers on a local server the first pass left two
+  // gaps; a pass that re-centres and retries the open cells closes them.
+  let gaps: string[] = [];
+  for (let pass = 0; pass < WALL_IN_PASSES; pass += 1) {
+    if (pass > 0) {
+      if (gaps.length === 0) break;
+      gaps = [];
+      await centerInCell(bot, feet, signal);
+    }
+    for (const { cell, reference } of placements) {
+      if (signal?.aborted === true) return "aborted";
+      if (bot.blockAt(new Vec3(cell.x, cell.y, cell.z))?.boundingBox === "block") continue;
+      const item = WALL_BLOCKS.map((name) => findItem(bot, name)).find((found) => found !== null) ?? null;
+      if (item === null) return gaps.length > 0 ? `no blocks left; gaps: ${gaps.join("; ")}` : "no blocks to wall in with";
+      // The planned anchor may be a gap left open (a zombie stood in the floor
+      // cell under 71,52,-45 and both wall cells above lost their anchor,
+      // 2026-12-11 04:43): any solid face of the cell will do.
+      const against = [reference, ...faceNeighbours(cell)]
+        .map((at) => bot.blockAt(new Vec3(at.x, at.y, at.z)))
+        .find((block) => block !== null && block.boundingBox === "block" && !(block.position.x === feet.x && block.position.z === feet.z && (block.position.y === feet.y || block.position.y === feet.y + 1))) ?? null;
+      if (against === null) { gaps.push(`${cell.x},${cell.y},${cell.z} has nothing to place against`); continue; }
+      const occupant = occupantOf(bot, cell);
+      if (occupant !== null) { gaps.push(`${cell.x},${cell.y},${cell.z} has a ${occupant} in it`); continue; }
+      // Knocked back off-centre by a hit, the bot's own body is in the gap.
+      if (bodyOverlaps(bot.entity?.position, cell)) await centerInCell(bot, feet, signal);
+      try {
+        await equipItem(bot, item, signal);
+        await placeBlock(bot, against, new Vec3(cell.x - against.position.x, cell.y - against.position.y, cell.z - against.position.z), signal, cell, item.name);
+      } catch (err) {
+        gaps.push(`${cell.x},${cell.y},${cell.z}: ${String(err).slice(0, 100)}`);
+      }
     }
   }
   const sealed = (dx: number, dy: number, dz: number): boolean => bot.blockAt(new Vec3(feet.x + dx, feet.y + dy, feet.z + dz))?.boundingBox === "block";
@@ -916,6 +930,23 @@ export class DefenseRunner {
     if (data.kind === "self") {
       const perched = await this.perchFight(data, reason);
       if (perched !== null) return perched;
+      // Archers on open ground: a run is a walk through crossbow bolts and
+      // arrows. Pillager patrols of three or more killed the bot six times
+      // on 2026-12-13, each time running across the plains; a sealed cell
+      // with a roof stops every shot. A creeper close by would blow the
+      // cell open, so that case keeps to the creeper handling and the run.
+      if (!this.underground() && this.actions.wallIn !== undefined
+        && this.archerWithin(ARCHER_RADIUS, -1) && this.creeperWithin(CREEPER_DANGER_RADIUS) === null) {
+        const sealed = await wallIn();
+        if (this.stopRequested) return this.interrupted(data);
+        if (sealed === true) {
+          this.opts.logger.warn({ reason, health: this.opts.bot.health }, "defense: archers in the open; walled in");
+          data.retreated = true;
+          return { ok: true, status: "completed", data, message: `walled in against archers: ${reason}` };
+        }
+        const at = this.opts.bot.entity?.position;
+        this.opts.logger.warn({ reason, why: sealed, at: at === undefined || at === null ? null : { x: Math.floor(at.x), y: Math.floor(at.y), z: Math.floor(at.z) } }, "defense: could not wall in against archers; running instead");
+      }
       // Underground there is nowhere to run: seal in and let the shelter heal.
       if (this.underground() && this.actions.wallIn !== undefined) {
         const sealed = await wallIn();
