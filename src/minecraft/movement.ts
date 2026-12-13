@@ -259,6 +259,24 @@ export function plannedFixtureTouches(bot: Pick<Bot, "blockAt">, path: ReadonlyA
   return out;
 }
 
+/**
+ * Which Movements planned a route that breaks a built block, and whether its
+ * rules forbid that break: a dark oak log (not natural, so unbreakable) was
+ * planned for breaking on 2026-12-13 with the cause unknown.
+ */
+function breakPolicy(bot: Bot, touched: ReadonlyArray<{ name: string; action: "break" | "place" }>): Record<string, unknown> {
+  try {
+    const active = bot.pathfinder.movements as Pathfinder.Movements | undefined;
+    const forbidden = touched.filter((t) => t.action === "break").map((t) => {
+      const id = bot.registry?.blocksByName[t.name]?.id;
+      return { name: t.name, cantBreak: id === undefined ? null : active?.blocksCantBreak.has(id) ?? null };
+    });
+    return { configured: active !== undefined && active === movementsByBot.get(bot), canDig: active?.canDig, cantBreakSize: active?.blocksCantBreak.size, forbidden };
+  } catch {
+    return {};
+  }
+}
+
 export function configureMovements(bot: Bot, movements: Pathfinder.Movements): void {
   correctDoorwayPath(bot);
   // Routes go around where the bot recently died or was overrun.
@@ -1908,7 +1926,7 @@ export async function raceTrip(
     // after a fresh plan, though beds are not breakable for the pathfinder.
     // Name every built block a plan would break or place against, always.
     const touched = plannedFixtureTouches(bot, result.path);
-    if (touched.length > 0) logger.warn({ touched, pathLength: result.path.length }, "trip: plan touches a built block");
+    if (touched.length > 0) logger.warn({ touched, pathLength: result.path.length, policy: breakPolicy(bot, touched) }, "trip: plan touches a built block");
     if (updates > 4 && result.status === "success") return;
     if (updates > 12) return;
     logger.info({ status: result.status, pathLength: result.path.length, visitedNodes: result.visitedNodes, ms: result.time }, "trip: path update");
