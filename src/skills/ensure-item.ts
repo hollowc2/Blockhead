@@ -1020,7 +1020,11 @@ export class EnsureItemRunner {
     if (home === null) return null;
 
     if (!hasItem(bot, "furnace")) {
-      const stone = await this.materialize("stone", FURNACE_STONE_COST);
+      // A furnace is made of cobblestone (or cobbled deepslate), not "stone":
+      // asking for stone found none in a chest holding 57 cobblestone, and the
+      // bot stood "Stuck: no furnace at home" after the home moved (2026-12-13).
+      let stone = await this.materialize("cobblestone", FURNACE_STONE_COST);
+      if (!stone.ok) stone = await this.materialize("cobbled_deepslate", FURNACE_STONE_COST);
       if (stone.ok) {
       const crafted = await craftItem(bot, "furnace", { signal: this.signals?.signal });
         if (!crafted.ok) return null;

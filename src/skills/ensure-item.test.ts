@@ -544,3 +544,18 @@ test("from a cave under the base, the home crafting table is used instead of cra
   assert.equal(found?.name, "crafting_table");
   assert.ok(found.position.equals(table));
 });
+
+test("a missing furnace is built from cobblestone in stock, not from 'stone'", async () => {
+  // 2026-12-13: after the home moved, 57 cobblestone sat in the chest and the
+  // bot stood "Stuck: no furnace at home and none could be crafted".
+  const { EnsureItemRunner } = await import("./ensure-item.js");
+  const bot = { inventory: { items: () => [] } };
+  const runner = new EnsureItemRunner({ bot, config: {}, state: { home: { x: 0, y: 64, z: 0 } } } as unknown as ConstructorParameters<typeof EnsureItemRunner>[0]);
+  const asked: string[] = [];
+  const internals = runner as unknown as { materialize: (name: string, count: number) => Promise<{ ok: boolean }>; ensureFurnace: () => Promise<unknown> };
+  internals.materialize = async (name) => { asked.push(name); return { ok: false }; };
+  (bot as any).findBlocks = () => [];
+  (bot as any).blockAt = () => null;
+  await internals.ensureFurnace().catch(() => null);
+  assert.deepEqual(asked, ["cobblestone", "cobbled_deepslate"]);
+});
