@@ -6,7 +6,7 @@ import { Vec3 } from "vec3";
 import { WorldActionExecutor } from "../agent/world-actions.js";
 import { stopWorldPrimitives } from "../agent/world-actions.js";
 import { climbToward, creativeFlyToAndWait, digToolKind, thriftyPickaxe, hasRoof, nearestShore, stepOffPerch, swimToShore, followPlayer, dropAhead, raceTrip, stepOffPartialBlock, travelAndWait, unwedge, avoidStuckCell, stuckCellCost, travelHomeAndWait, walkToward, equipDigTool, setPickaxeFallback, SWIM_COST, routeEnds, plannedFixtureTouches } from "./movement.js";
-import { openReachableDoor, configureMovements, walledOffFromHome } from "./movement.js";
+import { openReachableDoor, configureMovements, walledOffFromHome, withPathfinderDigging } from "./movement.js";
 import prismarineBlock from "prismarine-block";
 import pathfinderPkg from "mineflayer-pathfinder";
 import { createRequire } from "node:module";
@@ -1442,4 +1442,29 @@ test("a planned path that would break a built block is named", () => {
     { toPlace: [{ x: 26, y: 66, z: -43 }] },
   ]);
   assert.deepEqual(touched.map((t) => `${t.name}@${t.at}`), ["white_bed@23,66,-44", "oak_planks@25,66,-43"], "stone is terrain; the bed and planks are built");
+});
+
+test("after a fight the pathfinder is back on the configured movements", async () => {
+  // 2026-12-13: mineflayer-pvp's attack() installed its stock Movements (17
+  // unbreakable block types against our 948) and nothing put ours back; a
+  // route after a creeper fight was planned through built blocks and the
+  // bot fell 20 blocks to its death.
+  const registry = minecraftData("1.21.4");
+  const bot: any = {
+    registry, version: "1.21.4", game: { dimension: "overworld" }, entity: { position: new Vec3(0.5, 1, 0.5), height: 1.8 }, entities: {},
+    inventory: { items: () => [], slots: [] }, blockAt: () => null, collectBlock: {},
+    pathfinder: { movements: null as unknown, setMovements(m: unknown) { this.movements = m; } },
+  };
+  const stock = new pathfinderPkg.Movements(bot);
+  bot.pvp = { movements: stock };
+  await withPathfinderDigging(bot, true, async () => undefined);
+  const configured = bot.pathfinder.movements;
+  assert.notEqual(configured, stock);
+  assert.equal(bot.pvp.movements, configured, "the next attack() installs the configured set");
+  assert.equal(bot.collectBlock.movements, configured);
+  // A fight swaps the pathfinder's set anyway: the next trip puts it back.
+  bot.pathfinder.setMovements(stock);
+  await withPathfinderDigging(bot, true, async () => undefined);
+  assert.equal(bot.pathfinder.movements, configured);
+  assert.ok(configured.blocksCantBreak.size > stock.blocksCantBreak.size * 10);
 });

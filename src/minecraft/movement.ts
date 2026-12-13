@@ -129,6 +129,22 @@ function getMovements(bot: Bot): Pathfinder.Movements | null {
     movementsByBot.set(bot, movements);
     logger.debug("pathfinder movements initialized");
   }
+  // mineflayer-pvp installs its own stock Movements (17 unbreakable block
+  // types against our 948, no danger zones) on every attack() and nothing
+  // put ours back: every trip after a fight could dig beds, chests and the
+  // bot's builds. On 2026-12-13 a route after a creeper fight was planned
+  // with the stock set and the bot fell 20 blocks to its death; on a local
+  // server the stock set stays installed after the fight ends. Point every
+  // plugin at the configured instance, and re-install it on each use.
+  try {
+    if (bot.pvp !== undefined && bot.pvp.movements !== movements) bot.pvp.movements = movements;
+  } catch { /* pvp plugin absent in minimal mocks */ }
+  try {
+    if (bot.collectBlock !== undefined && bot.collectBlock.movements !== movements) bot.collectBlock.movements = movements;
+  } catch { /* collectBlock plugin absent; nothing to sync */ }
+  try {
+    if (bot.pathfinder.movements !== movements) bot.pathfinder.setMovements(movements);
+  } catch { /* pathfinder absent in minimal mocks */ }
   return movements;
 }
 
