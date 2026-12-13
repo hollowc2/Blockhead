@@ -54,3 +54,17 @@ test("a table holding up a door is not spare", () => {
   const { bot } = homeBot([new Vec3(24, 66, -42), new Vec3(22, 66, -41)], new Vec3(22, 67, -41));
   assert.equal(new TidyHomeRunner({ bot, state, logger }).spareTables().length, 0);
 });
+
+test("drops lying around home are home's to pick up; far drops and mobs are not", () => {
+  // 2026-12-13: a creeper blast took both home chests and 15 stacks of the
+  // bot's stores lay on the ground until they despawned.
+  const { bot } = homeBot([]);
+  bot.entities = {
+    1: { name: "item", type: "object", position: new Vec3(27.4, 66, -40.2) },
+    2: { name: "item", type: "object", position: new Vec3(24.6, 66, -43.3) },
+    3: { name: "item", type: "object", position: new Vec3(24, 66, -73) },
+    4: { name: "zombie", type: "hostile", position: new Vec3(25, 66, -43) },
+  };
+  const drops = new TidyHomeRunner({ bot, state, logger }).homeDrops();
+  assert.deepEqual(drops.map(String), [String(new Vec3(24.6, 66, -43.3)), String(new Vec3(27.4, 66, -40.2))], "the two near piles, nearest home first");
+});

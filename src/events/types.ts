@@ -288,6 +288,8 @@ export interface EventMap {
   "time.night": TimeEvent;
   "time.day": TimeEvent;
   "home.changed": HomeChangedEvent;
+  /** A container near home vanished (e.g. a creeper blast): its contents lie on the ground. */
+  "home.spill": { x: number; y: number; z: number; was: string };
   "protected_region.changed": ProtectedRegionChangedEvent;
   "bootstrap.stage": BootstrapStageEvent;
   "bootstrap.complete": BootstrapCompleteEvent;

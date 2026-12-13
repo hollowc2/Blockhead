@@ -27,6 +27,7 @@ import { DEATH_ZONE_MS, DEATH_ZONE_RADIUS, dangerZones } from "./danger-zones.js
 
 /** Home blocks whose loss is worth a log line, and how far around home to watch. */
 const HOME_FIXTURE = /(?:^|_)bed$|chest$|barrel$|furnace$|smoker$/;
+const HOME_CONTAINER = /chest$|barrel$/;
 const HOME_FIXTURE_RADIUS = 32;
 
 /** Shared wiring handed to mineflayer event registration. */
@@ -485,6 +486,12 @@ export function registerEvents(bot: Bot, config: MinecraftConfig, logger: Logger
       bot: self ? { x: Math.floor(self.x), y: Math.floor(self.y), z: Math.floor(self.z) } : null,
       digging: (bot as unknown as { targetDigBlock?: { position: unknown } | null }).targetDigBlock?.position ?? null,
     }, "home fixture removed");
+    // A destroyed chest scatters its contents, which despawn in five minutes:
+    // a creeper took both home chests on 2026-12-13 and the bot went back to
+    // its upgrade while 15 stacks of its stores lay on the ground.
+    if (HOME_CONTAINER.test(before.name) && !HOME_CONTAINER.test(after.name)) {
+      ctx.bus.emit("home.spill", { x: before.position.x, y: before.position.y, z: before.position.z, was: before.name });
+    }
   });
 
   bot.on("respawn", () => {

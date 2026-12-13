@@ -259,6 +259,19 @@ setEscapeRouteProvider((position, dimension) => {
 });
 const rehydratedProjects = buildProjectManager.rehydrateAll();
 const survivalInterrupts = new SurvivalInterruptCoordinator({ bus, scheduler, projects: buildProjectManager });
+// A blasted home chest leaves its contents on the ground for five minutes:
+// interrupt ordinary work to pick them up (tidy_home gathers home drops first).
+bus.on("home.spill", ({ x, y, z, was }) => {
+  scheduler.enqueue({
+    type: "tidy_home",
+    priority: TaskPriority.INTERRUPT,
+    source: "system",
+    objective: `Pick up what spilled from the ${was} at ${x}, ${y}, ${z}.`,
+    parameters: { spill: true },
+    workKey: "tidy-home-spill",
+  });
+  scheduler.claim();
+});
 const goals = new GoalManager({ bus, goals: goalsRepo, scheduler });
 // Stuck work explains itself ("Need 18 glass; missing 18 sand. I can gather
 // it.") and waits for the owner's "go ahead" or "change the plan".
