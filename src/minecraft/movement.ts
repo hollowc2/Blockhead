@@ -2686,7 +2686,7 @@ async function travelAndWaitImpl(bot: Bot, location: Location, options: TravelWa
     if (!after) return { status: "not_ready" };
     const previousDistance = distance;
     distance = Math.hypot(after.position.x - location.x, after.position.y - location.y, after.position.z - location.z);
-    if (options.arrivalCheck ? options.arrivalCheck() === null : distance <= range) return { status: "arrived" };
+    if (options.arrivalCheck ? options.arrivalCheck() === null : withinGoalRange(after.position, location, range)) return { status: "arrived" };
     if (finalLeg && options.arrivalCheck) return { status: "failed", error: `arrival precondition: ${options.arrivalCheck()}`, reason: "path.arrival_precondition" };
     const horizontalDelta = previousDistance - distance;
     if (horizontalDelta < 0.01) noProgressLegs += 1;
@@ -2706,12 +2706,25 @@ async function travelAndWaitImpl(bot: Bot, location: Location, options: TravelWa
         distance: Number(distance.toFixed(3)),
         range,
       }, "travel route made no progress");
-      return (options.arrivalCheck ? options.arrivalCheck() === null : distance <= range + 0.01)
+      return (options.arrivalCheck ? options.arrivalCheck() === null : distance <= range + 0.01 || withinGoalRange(after.position, location, range))
         ? { status: "arrived" }
         : { status: "failed", error: `travel route made no progress at distance ${distance.toFixed(2)}`, reason: noProgressReason(bot) };
     }
   }
   return { status: "arrived" };
+}
+
+/**
+ * Arrived by the pathfinder's own measure: GoalNear compares block cells,
+ * so it stops a bot whose cell is `range` from the goal cell even when the
+ * exact position is a little farther. Judged by the exact position alone,
+ * every target two blocks above the bot failed "no progress at distance
+ * 2.18" though it stood within reach: a log on a ledge for the house and
+ * the trip home for the bed's crafting table (2026-12-14).
+ */
+export function withinGoalRange(position: { x: number; y: number; z: number }, goal: { x: number; y: number; z: number }, range: number): boolean {
+  if (Math.hypot(position.x - goal.x, position.y - goal.y, position.z - goal.z) <= range) return true;
+  return Math.hypot(Math.floor(position.x) - Math.floor(goal.x), Math.floor(position.y) - Math.floor(goal.y), Math.floor(position.z) - Math.floor(goal.z)) <= range;
 }
 
 /** GoalNear can settle while still falling/jumping inside the destination cell. */

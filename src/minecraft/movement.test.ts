@@ -5,7 +5,7 @@ import minecraftData from "minecraft-data";
 import { Vec3 } from "vec3";
 import { WorldActionExecutor } from "../agent/world-actions.js";
 import { stopWorldPrimitives } from "../agent/world-actions.js";
-import { climbToward, creativeFlyToAndWait, digToolKind, thriftyPickaxe, hasRoof, nearestShore, stepOffPerch, swimToShore, followPlayer, dropAhead, raceTrip, stepOffPartialBlock, travelAndWait, unwedge, avoidStuckCell, stuckCellCost, travelHomeAndWait, walkToward, equipDigTool, setPickaxeFallback, SWIM_COST, routeEnds, plannedFixtureTouches, plannedHazardDigs } from "./movement.js";
+import { climbToward, creativeFlyToAndWait, digToolKind, thriftyPickaxe, hasRoof, nearestShore, stepOffPerch, swimToShore, followPlayer, dropAhead, raceTrip, stepOffPartialBlock, travelAndWait, unwedge, avoidStuckCell, stuckCellCost, travelHomeAndWait, walkToward, equipDigTool, setPickaxeFallback, SWIM_COST, routeEnds, plannedFixtureTouches, plannedHazardDigs, withinGoalRange } from "./movement.js";
 import { openReachableDoor, configureMovements, walledOffFromHome, withPathfinderDigging } from "./movement.js";
 import prismarineBlock from "prismarine-block";
 import pathfinderPkg from "mineflayer-pathfinder";
@@ -1521,4 +1521,13 @@ test("the danger-zone step cost never throws inside the pathfinder", async () =>
   } finally {
     dangerZones.clear();
   }
+});
+
+test("a bot the pathfinder considers arrived counts as arrived", () => {
+  // 2026-12-14: under a log two blocks up at 551,66,343 the bot stood at
+  // 551.5,64,343.7 (cell distance 2, GoalNear(2) finished) and the trip
+  // failed "no progress at distance 2.18".
+  assert.equal(withinGoalRange({ x: 551.5, y: 64, z: 343.7 }, { x: 551, y: 66, z: 343 }, 2), true);
+  assert.equal(withinGoalRange({ x: 551.5, y: 63, z: 343.7 }, { x: 551, y: 66, z: 343 }, 2), false);
+  assert.equal(withinGoalRange({ x: 560, y: 64, z: 343 }, { x: 551, y: 66, z: 343 }, 2), false);
 });
