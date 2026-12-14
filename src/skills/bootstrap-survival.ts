@@ -163,6 +163,13 @@ const HUNT_OUTWARD_LEG_TIMEOUT_MS = 180_000;
 const TABLE_REACH = 6;
 /** Scan radius when looking for an already-placed crafting table. */
 const TABLE_SCAN_RADIUS = 10;
+/** A failed trip that still ends this close to home counts as home for a table. */
+const TABLE_NEAR_HOME = 6;
+
+/** True when `position` is horizontally within TABLE_NEAR_HOME of home's column. */
+export function nearEnoughForTable(position: { x: number; z: number } | null | undefined, home: { x: number; z: number }): boolean {
+  return position !== undefined && position !== null && Math.hypot(position.x - home.x, position.z - home.z) <= TABLE_NEAR_HOME;
+}
 /** Planks one crafting-table recipe consumes (2x2). */
 const TABLE_PLANK_COST = 4;
 /** Planks the chest recipe consumes (spec 22 / STORAGE stage). */
@@ -913,7 +920,11 @@ export class BootstrapRunner {
         dimension: home.dimension,
         timeoutMs: TRAVEL_TIMEOUT_MS,
       });
-      if (travel.status !== "arrived" && travel.status !== "already_there") {
+      // Near enough is home for a table (it is scanned for and placed within
+      // TABLE_SCAN_RADIUS): at the new home on 2026-12-14 this exact-cell trip
+      // stopped 2.1 blocks short, "no progress", and the bed failed with "could
+      // not find a crafting table at home" though none was needed that close.
+      if (travel.status !== "arrived" && travel.status !== "already_there" && !nearEnoughForTable(bot.entity?.position, home)) {
         this.opts.logger.warn({ travel, home, pos: p }, "crafting: travel home failed");
         return null;
       }

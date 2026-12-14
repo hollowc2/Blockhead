@@ -205,3 +205,13 @@ test("a home that ended up inside a station block moves beside it", async () => 
   assert.notDeepEqual([state.home.x, state.home.z], [0, 0]);
   assert.equal(state.home.y, 65);
 });
+
+test("a trip home that stops a couple of blocks short is near enough for the table", async () => {
+  // 2026-12-14 10:19: at the new home the exact-cell trip stopped 2.1 blocks
+  // short and the bed failed "could not find a crafting table at home".
+  const { nearEnoughForTable } = await import("./bootstrap-survival.js");
+  const home = { x: 499, z: 340 };
+  assert.equal(nearEnoughForTable({ x: 500.6, z: 341.5 }, home), true);
+  assert.equal(nearEnoughForTable({ x: 520, z: 340 }, home), false);
+  assert.equal(nearEnoughForTable(null, home), false);
+});
