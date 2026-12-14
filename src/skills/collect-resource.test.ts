@@ -168,3 +168,10 @@ test("recent deaths in the cave under home mark it; surface and old deaths do no
   assert.deepEqual(undergroundDeaths(deaths, 66, now).map((d) => d.y), [18], "underground and within six hours");
   assert.deepEqual(undergroundDeaths(deaths, null, now), []);
 });
+
+test("grass gathered for fill counts as the dirt it drops", async () => {
+  // 2026-12-14: field levelling at the new home failed "missing fill material:
+  // dirt" twelve times; the chest held no dirt and plains are grass on top.
+  const { carriedItemName } = await import("./collect-resource.js");
+  assert.equal(carriedItemName("grass_block"), "dirt");
+});

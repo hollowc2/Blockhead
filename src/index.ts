@@ -939,7 +939,16 @@ const treeFarmStore = {
 };
 // A hoe needs carried wood; a spare hoe, or a log or two, from the chest.
 const HOE_WOOD = [["iron_hoe", "stone_hoe", "wooden_hoe"], ["oak_log", "birch_log", "spruce_log", "dark_oak_log", "acacia_log", "jungle_log", "cherry_log", "mangrove_log", "oak_planks", "birch_planks", "spruce_planks"], ["oak_log", "birch_log", "spruce_log", "oak_planks", "birch_planks", "spruce_planks"]] as const;
-const developLand = new DevelopLandRunner({ bot, state, logger, reservedCells: () => new Set([...buildProjectManager.reservedCells(), ...buildProjectManager.siteCells("village:", VILLAGE_SITE)]), builds: developmentBuilds, fetchDirt: async (count, signal) => { await withdrawFromHomeChest(bot, state, storage, "dirt", count, logger, signal); }, fetchWood: async (signal) => { await withdrawFirstOfEach(bot, state, storage, HOE_WOOD, logger, signal); }, treeFarm: treeFarmStore, failures: backgroundFailures, materialsAvailable: () => {
+const developLand = new DevelopLandRunner({ bot, state, logger, reservedCells: () => new Set([...buildProjectManager.reservedCells(), ...buildProjectManager.siteCells("village:", VILLAGE_SITE)]), builds: developmentBuilds, fetchDirt: async (count, signal) => {
+  const { withdrawn } = await withdrawFromHomeChest(bot, state, storage, "dirt", count, logger, signal);
+  // No dirt in the chest (none came with the move to the new home): dig the
+  // rest nearby, or every field levelling failed "missing fill material" (12
+  // times on 2026-12-14 before the watchdog stood it down).
+  if (withdrawn < count && signal?.aborted !== true) {
+    const carried = bot.inventory.items().filter((item) => item.name === "dirt").reduce((sum, item) => sum + item.count, 0);
+    await collect.run("grass_block", carried + count - withdrawn, { userRequested: true, deliver: false });
+  }
+}, fetchWood: async (signal) => { await withdrawFirstOfEach(bot, state, storage, HOE_WOOD, logger, signal); }, treeFarm: treeFarmStore, failures: backgroundFailures, materialsAvailable: () => {
   const supplies: Record<string, number> = {};
   for (const chest of storage.list(state.worldId ?? 0)) {
     if (chest.dimension !== state.home?.dimension) continue;

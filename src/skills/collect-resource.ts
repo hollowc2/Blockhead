@@ -189,6 +189,8 @@ const TABLE_SCAN_RADIUS = 12;
  * same name, so the map degrades to identity.
  */
 const DROPPED_ITEM_BY_BLOCK: Record<string, string> = {
+  // Plains are grass on top: the dirt a field needs comes from grass blocks.
+  grass_block: "dirt",
   stone: "cobblestone",
   deepslate: "cobbled_deepslate",
   coal_ore: "coal",
