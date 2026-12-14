@@ -317,7 +317,18 @@ export function plannedHazardDigs(bot: Pick<Bot, "blockAt">, path: ReadonlyArray
 export function configureMovements(bot: Bot, movements: Pathfinder.Movements): void {
   correctDoorwayPath(bot);
   // Routes go around where the bot recently died or was overrun.
-  (movements as unknown as { exclusionAreasStep?: Array<(block: { position: { x: number; y: number; z: number } }) => number> }).exclusionAreasStep?.push((block) => dangerZones.stepPenalty(block.position, routeEnds(bot)));
+  // A throw here runs inside the pathfinder's tick and takes the whole
+  // process down: a block with no position crash-looped the bot 15 times in
+  // three minutes (2026-12-13 19:36). Unknown means no penalty.
+  (movements as unknown as { exclusionAreasStep?: Array<(block: { position?: { x: number; y: number; z: number } } | null | undefined) => number> }).exclusionAreasStep?.push((block) => {
+    const position = block?.position;
+    if (position === undefined || position === null) return 0;
+    try {
+      return dangerZones.stepPenalty(position, routeEnds(bot));
+    } catch {
+      return 0;
+    }
+  });
   const registry = bot.registry;
   // Pathfinder treats every door shape as a full obstruction, even after
   // the server reports it open. An open door's panel leaves the cell centre
@@ -339,7 +350,7 @@ export function configureMovements(bot: Bot, movements: Pathfinder.Movements): v
   const safeToBreak = movements.safeToBreak.bind(movements);
   movements.safeToBreak = (block) =>
     safeToBreak(block) && movements.getBlock(block.position, 0, 1, 0).name?.endsWith("_door") !== true;
-  (movements as unknown as { exclusionAreasStep: Array<(block: { position: Vec3 }) => number> }).exclusionAreasStep.push((block) => stuckCellCost(block.position));
+  (movements as unknown as { exclusionAreasStep: Array<(block: { position?: Vec3 } | null | undefined) => number> }).exclusionAreasStep.push((block) => (block?.position === undefined || block.position === null ? 0 : stuckCellCost(block.position)));
   for (const block of registry.blocksArray) {
     if (!isNaturalBlock(block.name) || !block.diggable) movements.blocksCantBreak.add(block.id);
   }

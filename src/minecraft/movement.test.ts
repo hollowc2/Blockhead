@@ -1497,3 +1497,28 @@ test("plans that dig beside water or under gravel are named", () => {
   const hazards = plannedHazardDigs(bot, [{ toBreak: [{ x: 4, y: 61, z: 0 }, { x: 9, y: 61, z: 0 }, { x: 20, y: 61, z: 0 }] }]);
   assert.deepEqual(hazards, [{ at: "4,61,0", hazard: "water" }, { at: "9,61,0", hazard: "gravel above" }]);
 });
+
+test("the danger-zone step cost never throws inside the pathfinder", async () => {
+  // 2026-12-13 19:36: a block with no position reached the step cost and the
+  // throw, inside the pathfinder's tick, crash-looped the process 15 times.
+  const { dangerZones } = await import("./danger-zones.js");
+  dangerZones.add(new Vec3(0, 64, 0), "test", 60_000, 16);
+  try {
+    const registry = minecraftData("1.21.4");
+    const bot: any = {
+      registry, version: "1.21.4", game: { dimension: "overworld" }, entity: { position: new Vec3(40.5, 64, 0.5), height: 1.8 }, entities: {},
+      inventory: { items: () => [], slots: [] }, pathfinder: { setMovements() {}, goal: { entity: {} } }, blockAt: () => null,
+    };
+    const movements = new pathfinderPkg.Movements(bot);
+    configureMovements(bot, movements);
+    const steps = (movements as unknown as { exclusionAreasStep: Array<(block: unknown) => number> }).exclusionAreasStep;
+    for (const step of steps) {
+      assert.equal(step(undefined), 0);
+      assert.equal(step({}), 0);
+    }
+    const cost = steps.reduce((sum, step) => sum + step({ position: new Vec3(1, 64, 1) }), 0);
+    assert.ok(cost > 0, "a real step into the zone still costs");
+  } finally {
+    dangerZones.clear();
+  }
+});

@@ -81,7 +81,8 @@ export class DangerZones {
   }
 }
 
-function inZone(zone: DangerZone, point: { x: number; z: number }): boolean {
+function inZone(zone: DangerZone, point: { x: number; z: number } | null | undefined): boolean {
+  if (point === null || point === undefined || typeof point.x !== "number" || typeof point.z !== "number") return false;
   return Math.hypot(point.x - zone.x, point.z - zone.z) <= zone.radius;
 }
 
