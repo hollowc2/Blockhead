@@ -145,6 +145,10 @@ const EXIT_THREAT_RADIUS = 16;
  */
 const DAYLIGHT_PROOF_MOBS: ReadonlySet<string> = new Set(["pillager", "vindicator", "evoker", "illusioner", "ravager", "witch", "creeper"]);
 const DAYLIGHT_PROOF_RADIUS = 24;
+/** Health below which a shelter that can heal stays shut, day or not. */
+const SHELTER_EXIT_MIN_HEALTH = 12;
+/** Wait after finding the bot already sealed, for nearby entities to load. */
+const SEALED_SETTLE_MS = 3_000;
 
 export function shelterCanLeave(timeOfDay: number, hostileNearby: boolean, daylightProofNearby = false): boolean {
   if (isShelterNight(timeOfDay) || timeOfDay < LEAVE_AFTER_TICK) return false;
@@ -389,7 +393,11 @@ export class NightShelterRunner {
     }
   }
 
-  private async execute(data: NightShelterData, healUntilHealth = 0): Promise<SkillResult<NightShelterData>> {
+  private async execute(data: NightShelterData, requestedHeal = 0): Promise<SkillResult<NightShelterData>> {
+    // Never step out badly hurt while healing is possible: resumed after a
+    // restart at 3 health with no heal target, the shelter broke out "at
+    // day" into the pillagers that had put it there (2026-12-13 20:11).
+    const healUntilHealth = Math.max(requestedHeal, this.canHeal() ? SHELTER_EXIT_MIN_HEALTH : 0);
     const bot = this.opts.bot;
     // A shelter queued before a restart is claimed as soon as anything pokes
     // the scheduler, which can be before login: wait for the world briefly
@@ -403,6 +411,9 @@ export class NightShelterRunner {
       if (dug !== null) return dug;
     } else {
       this.opts.logger.info({ at: this.feet() }, "night shelter: already sealed in; waiting for day");
+      // Fresh from a login the entity list is still filling: judged at once,
+      // the pillagers outside were not there yet and the bot walked out.
+      await waitMs(SEALED_SETTLE_MS);
     }
     data.sheltered = true;
 
@@ -697,6 +708,13 @@ export class NightShelterRunner {
   }
 
   /** A hostile mob within reach of the shelter exit. */
+  /** Health can come back here: hunger high enough to regenerate, or food carried to eat. */
+  private canHeal(): boolean {
+    const bot = this.opts.bot;
+    if (Number.isFinite(bot.food) && bot.food >= REGEN_FOOD) return true;
+    return (bot.inventory?.items?.() ?? []).some((item) => FOOD_ITEM_NAMES[bareName(item.name)] === true);
+  }
+
   /** A hostile the sun will not burn (see `DAYLIGHT_PROOF_MOBS`) near the pocket. */
   private daylightProofNearby(): boolean {
     const self = this.opts.bot.entity?.position;

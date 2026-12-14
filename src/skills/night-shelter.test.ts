@@ -302,3 +302,22 @@ test("pillagers outside keep the shelter shut even past mid-morning", async () =
   assert.equal(shelterCanLeave(5_000, true, true), false, "a pillager outside: stay sealed");
   assert.equal(shelterCanLeave(5_000, false, false), true);
 });
+
+test("resumed with no heal target at 3 health, a fed bot stays sealed by day until it has healed", async () => {
+  // 2026-12-13 20:11: after a restart the resumed shelter carried no heal
+  // target and broke out "at day" at 3 health into the waiting pillagers.
+  const bot = {
+    entity: { position: new Vec3(0, 64, 0) }, health: 3, food: 20, time: { timeOfDay: 6_000 }, entities: {},
+    blockAt: (at: Vec3) => ({ name: at.x === 0 && at.z === 0 && (at.y === 64 || at.y === 65) ? "air" : "stone" }),
+  } as unknown as Bot & { health: number };
+  const runner = new NightShelterRunner({ bot, logger: pino({ level: "silent" }) });
+  let left = false;
+  (runner as unknown as { breakOut(): Promise<null> }).breakOut = async () => { left = true; return null; };
+  const running = runner.run();
+  await new Promise(resolve => setTimeout(resolve, 3_400));
+  assert.equal(left, false, "3 health and able to heal: stay sealed");
+  bot.health = 13;
+  const result = await running;
+  assert.equal(left, true);
+  assert.equal(result.ok, true);
+});
