@@ -136,8 +136,19 @@ const LEAVE_ANYWAY_TICK = 4_000;
 /** Hostiles this close to the pocket keep the bot sealed in. */
 const EXIT_THREAT_RADIUS = 16;
 
-export function shelterCanLeave(timeOfDay: number, hostileNearby: boolean): boolean {
+/**
+ * Mobs the sun does not burn: "leave anyway by mid-morning" assumed undead.
+ * Sealed at 11 health among three pillagers, the bot healed to full, broke
+ * out at mid-morning into the same three and was shot from 20 to 2 in six
+ * seconds (death 633, 2026-12-13). Crossbows outrange 16, so they are
+ * looked for farther out.
+ */
+const DAYLIGHT_PROOF_MOBS: ReadonlySet<string> = new Set(["pillager", "vindicator", "evoker", "illusioner", "ravager", "witch", "creeper"]);
+const DAYLIGHT_PROOF_RADIUS = 24;
+
+export function shelterCanLeave(timeOfDay: number, hostileNearby: boolean, daylightProofNearby = false): boolean {
   if (isShelterNight(timeOfDay) || timeOfDay < LEAVE_AFTER_TICK) return false;
+  if (daylightProofNearby) return false;
   return !hostileNearby || timeOfDay >= LEAVE_ANYWAY_TICK;
 }
 
@@ -396,7 +407,7 @@ export class NightShelterRunner {
     data.sheltered = true;
 
     // Wait out the night, sealed in.
-    while (bot.health < healUntilHealth || isThundering(bot) || !shelterCanLeave(bot.time.timeOfDay, this.hostileNearby())) {
+    while (bot.health < healUntilHealth || isThundering(bot) || !shelterCanLeave(bot.time.timeOfDay, this.hostileNearby(), this.daylightProofNearby())) {
       this.checkInterrupt();
       if (this.stopRequested) return this.interrupted(data);
       if (bot.health >= healUntilHealth && this.opts.ownerWorkPending?.() === true) {
@@ -426,7 +437,7 @@ export class NightShelterRunner {
       // a heal that could not come (2026-12-09); by day with no mob about,
       // it goes for food instead.
       if (healUntilHealth > 0 && bot.health < healUntilHealth && Number.isFinite(bot.food) && bot.food < REGEN_FOOD
-        && !isThundering(bot) && shelterCanLeave(bot.time.timeOfDay, this.hostileNearby())) {
+        && !isThundering(bot) && shelterCanLeave(bot.time.timeOfDay, this.hostileNearby(), this.daylightProofNearby())) {
         this.opts.logger.info({ health: bot.health, food: bot.food }, "night shelter: too hungry to heal; leaving to find food");
         const out = await this.breakOut(data);
         if (out !== null) return out;
@@ -686,6 +697,14 @@ export class NightShelterRunner {
   }
 
   /** A hostile mob within reach of the shelter exit. */
+  /** A hostile the sun will not burn (see `DAYLIGHT_PROOF_MOBS`) near the pocket. */
+  private daylightProofNearby(): boolean {
+    const self = this.opts.bot.entity?.position;
+    if (self === undefined || self === null) return false;
+    return Object.values(this.opts.bot.entities).some((entity) => isMobEntity(entity) && DAYLIGHT_PROOF_MOBS.has(entity.name ?? "")
+      && entity.position !== undefined && entity.position.distanceTo(self) <= DAYLIGHT_PROOF_RADIUS);
+  }
+
   private hostileNearby(): boolean {
     const self = this.opts.bot.entity?.position;
     if (self === undefined || self === null) return false;

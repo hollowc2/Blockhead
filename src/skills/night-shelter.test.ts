@@ -292,3 +292,13 @@ test("at dusk the bot heads home in time to sleep, leaving earlier the farther o
   assert.equal(duskReturnDecision({ ...dusk, returnLive: true }).go, false);
   assert.equal(duskReturnDecision({ ...dusk, cooldownActive: true }).go, false);
 });
+
+test("pillagers outside keep the shelter shut even past mid-morning", async () => {
+  // Death 633 (2026-12-13): healed to full in a sealed cell, the bot left at
+  // mid-morning into the three pillagers that had put it there; the sun does
+  // not burn them.
+  const { shelterCanLeave } = await import("./night-shelter.js");
+  assert.equal(shelterCanLeave(5_000, true), true, "undead in the shade: leave anyway by mid-morning");
+  assert.equal(shelterCanLeave(5_000, true, true), false, "a pillager outside: stay sealed");
+  assert.equal(shelterCanLeave(5_000, false, false), true);
+});
