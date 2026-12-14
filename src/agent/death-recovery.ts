@@ -48,7 +48,7 @@ interface RecentDeath {
 }
 
 /** Why a death's recovery was skipped without a trip (persisted on the row). */
-export type RecoverySkipReason = "nothing_carried" | "only_expendable_items";
+export type RecoverySkipReason = "nothing_carried" | "only_expendable_items" | "guarded_common_only";
 
 /** The death-time verdict on whether a recovery trip is worth it. */
 export interface CorpseVerdict {
@@ -68,10 +68,25 @@ export interface CorpseVerdict {
  * including unclassified "common" items (unknown modded loot lands here), is
  * worth a visit: the sweep re-verifies the site anyway.
  */
-export function corpseVerdict(inventory: Record<string, number>, policy: ItemPolicy): CorpseVerdict {
+/** Killers that stay by the corpse and shoot: their sites are recovered only for valuable loot (see WORTH_THE_GUARD). */
+/** Loot worth a trip past the guards even when the policy calls it only useful: metals and gems. */
+const WORTH_THE_GUARD = /^raw_(iron|gold|copper)$|_ingot$|^(diamond|emerald|lapis_lazuli|redstone)$|^(iron|gold|diamond|netherite)_/;
+const GUARDING_KILLERS: ReadonlySet<string> = new Set(["pillager", "evoker", "vindicator", "illusioner", "ravager", "witch"]);
+
+export function corpseVerdict(inventory: Record<string, number>, policy: ItemPolicy, killer: string | null = null): CorpseVerdict {
   const itemCount = Object.values(inventory).reduce((sum, count) => sum + count, 0);
   if (itemCount === 0) return { worthRecovering: false, skipReason: "nothing_carried", itemCount };
   const expendableRank = policy.rank("expendable");
+  // Killed by mobs that hold their ground and shoot (a pillager patrol, the
+  // outpost), a corpse of stone tools and logs is not worth walking back
+  // into them: 38 s after respawning, empty-handed, the bot went for three
+  // logs and a stone axe at the outpost and died again (death 635,
+  // 2026-12-13). Home stock rebuilds that kit in a minute.
+  if (killer !== null && GUARDING_KILLERS.has(killer)) {
+    const valuableRank = policy.rank("valuable");
+    const worthTheGuard = Object.keys(inventory).some((name) => policy.rank(policy.classify(name)) <= valuableRank || WORTH_THE_GUARD.test(name.replace(/^minecraft:/, "")));
+    if (!worthTheGuard) return { worthRecovering: false, skipReason: "guarded_common_only", itemCount };
+  }
   const worthAnything = Object.keys(inventory).some((name) => policy.rank(policy.classify(name)) < expendableRank);
   return worthAnything
     ? { worthRecovering: true, skipReason: null, itemCount }
@@ -212,14 +227,16 @@ export class DeathRecoveryManager {
     // empty or junk-only corpse never pauses ordinary work for a sweep that
     // has nothing to gain. The verdict is surfaced and persisted; nothing is
     // enqueued on respawn for a skipped death.
-    const verdict = corpseVerdict(death.inventory, this.policy);
+    const verdict = corpseVerdict(death.inventory, this.policy, killer?.name ?? null);
     this.pendingDeathId = death.id;
     this.pendingKiller = killer?.name ?? null;
     if (!verdict.worthRecovering) {
       this.pendingDeathId = null;
       this.opts.deaths.markSkipped(death.id, verdict.skipReason ?? "nothing_carried");
       const contents = corpusSummary(death.inventory);
-      const cause = verdict.skipReason === "nothing_carried" ? "carried nothing" : `carried only ${contents}`;
+      const cause = verdict.skipReason === "nothing_carried" ? "carried nothing"
+        : verdict.skipReason === "guarded_common_only" ? `carried only ${contents}, not worth walking back into the ${killer?.name ?? "guard"}`
+        : `carried only ${contents}`;
       this.opts.state.addEvent(`died at ${site} — ${cause}; recovery skipped`);
       this.opts.bus.emit("death.recorded", {
         deathId: death.id,

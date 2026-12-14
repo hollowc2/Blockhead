@@ -182,7 +182,9 @@ export class TuiApp {
               ? "nothing carried"
               : p.skipReason === "only_expendable_items"
                 ? "only discard junk dropped"
-                : "nothing to recover";
+                : p.skipReason === "guarded_common_only"
+                  ? "only common items, at a site its killers hold"
+                  : "nothing to recover";
           const contents = corpseSummary(p.inventory);
           push(`Recovery skipped — ${why}${contents === "" ? "" : ` (${contents})`}`);
         }

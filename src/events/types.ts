@@ -107,7 +107,7 @@ export interface DeathRecordedEvent {
    */
   worthRecovering: boolean;
   /** Why recovery was skipped without a trip (null when it will run). */
-  skipReason: "nothing_carried" | "only_expendable_items" | null;
+  skipReason: "nothing_carried" | "only_expendable_items" | "guarded_common_only" | null;
 }
 
 /** Phase 10: a death-recovery attempt finished, recovered or failed. */

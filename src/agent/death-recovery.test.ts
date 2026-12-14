@@ -345,3 +345,15 @@ test("a re-arm left blocked by an earlier respawn is replaced, not deduped again
   assert.deepEqual(cancelled, ["old-sword"], "the blocked one is cancelled; a live queued one is kept");
   assert.deepEqual(h.rearmed, ["stone_sword", "cobblestone", "stone_axe"]);
 });
+
+test("killed by pillagers, a corpse of stone tools and logs is not worth the trip back", async () => {
+  // Death 635 (2026-12-13): 38 s after respawning, empty-handed, the bot went
+  // back to the outpost for three logs and a stone axe and died again.
+  const { corpseVerdict } = await import("./death-recovery.js");
+  const { ItemPolicy } = await import("../policy/item-policy.js");
+  const policy = new ItemPolicy();
+  const cheap = { stone_axe: 1, oak_log: 3, oak_planks: 1, stick: 1 };
+  assert.equal(corpseVerdict(cheap, policy, "pillager").skipReason, "guarded_common_only");
+  assert.equal(corpseVerdict(cheap, policy, "zombie").worthRecovering, true, "a zombie does not hold the site");
+  assert.equal(corpseVerdict({ ...cheap, raw_iron: 4 }, policy, "pillager").worthRecovering, true, "iron is worth it");
+});
