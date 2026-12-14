@@ -2,11 +2,12 @@ import type { Bot } from "mineflayer";
 import type { Logger } from "pino";
 import type { EventBus } from "../events/bus.js";
 import { isCreativeMode } from "../minecraft/mode.js";
-import { nearestThreat } from "./self-defense.js";
+import { nearestThreat, sealedIn } from "./self-defense.js";
 import type { Scheduler } from "./scheduler.js";
 import { SURVIVAL_TASK_TYPES, TaskPriority, type Task } from "./task.js";
 import { hasFoodForWork } from "./work-readiness.js";
-import { EVENING_TICK } from "../skills/night-shelter.js";
+import { DAYLIGHT_PROOF_MOBS, DAYLIGHT_PROOF_RADIUS, EVENING_TICK } from "../skills/night-shelter.js";
+import { isMobEntity } from "../policy/combat.js";
 
 /** Below this hunger, with nothing carried to eat, food work runs at night. */
 const NIGHT_FOOD_HUNGER = 14;
@@ -16,6 +17,17 @@ const NIGHT_FOOD_HUNGER = 14;
 const REARM_KIT: ReadonlySet<string> = new Set(["stone_sword", "stone_pickaxe", "stone_axe", "cobblestone"]);
 /** Hunger at or above which the kit is fetched without carried food (matches the readiness gate). */
 const KIT_WITHOUT_FOOD_MIN_HUNGER = 10;
+
+/** After a shelter hold ends, the bot gets this long to act before another hold. */
+const HOLD_RETRY_MS = 2 * 60_000;
+
+/** A pillager or other mob the sun does not burn, within crossbow range. */
+function sunProofNear(bot: Bot): boolean {
+  const self = bot.entity?.position;
+  if (self === undefined || self === null) return false;
+  return Object.values(bot.entities ?? {}).some((entity) => isMobEntity(entity) && DAYLIGHT_PROOF_MOBS.has(entity.name ?? "")
+    && entity.position !== undefined && entity.position.distanceTo(self) <= DAYLIGHT_PROOF_RADIUS);
+}
 
 export function taskSafeToRun(bot: Bot, task: Task): boolean {
   if (isCreativeMode(bot) || task.source === "user" || task.source === "system") return true;
@@ -54,6 +66,7 @@ export class WorkSafetyCoordinator {
   private timer: NodeJS.Timeout | null = null;
   private readonly unsubscribe: Array<() => void> = [];
   private shelterRetryAt = 0;
+  private holdRetryAt = 0;
   /**
    * `ready` reports a spawned bot with its world loaded. mineflayer sets
    * `bot.entity` at login, before spawn: on 2026-12-01 the one-second scan
@@ -67,6 +80,10 @@ export class WorkSafetyCoordinator {
     this.unsubscribe.push(this.opts.bus.on("damage.received", () => this.scan()));
     this.unsubscribe.push(this.opts.bus.on("task.failed", ({ task }) => {
       if (task.workKey === "heal-in-shelter") this.shelterRetryAt = Date.now() + 30_000;
+      if (task.workKey === "hold-in-shelter") this.holdRetryAt = Date.now() + HOLD_RETRY_MS;
+    }));
+    this.unsubscribe.push(this.opts.bus.on("task.completed", ({ task }) => {
+      if (task.workKey === "hold-in-shelter") this.holdRetryAt = Date.now() + HOLD_RETRY_MS;
     }));
     this.timer = setInterval(() => this.scan(), 1_000); this.timer.unref();
   }
@@ -81,6 +98,15 @@ export class WorkSafetyCoordinator {
     if (bot.health < 14 && nearestThreat(bot) !== null && Date.now() >= this.shelterRetryAt
       && active?.type !== "night_shelter" && !scheduler.queued.some(task => task.type === "night_shelter")) {
       scheduler.enqueue({ type: "night_shelter", source: "maintenance", priority: TaskPriority.EMERGENCY, objective: "Shelter until health recovers before resuming work.", parameters: { healUntilHealth: 14 }, workKey: "heal-in-shelter" });
+    }
+    // Walled in against pillagers, the next task (a food run home) planned
+    // through the fresh walls and walked the bot back out into them, three
+    // times in twenty seconds (2026-12-13 22:28). Sealed with a sun-proof mob
+    // about, hold in the shelter, which waits them out for a while.
+    if (Date.now() >= this.holdRetryAt && active?.type !== "night_shelter" && !scheduler.queued.some(task => task.type === "night_shelter")
+      && sunProofNear(bot) && sealedIn(bot)) {
+      logger.info({ health: bot.health }, "sealed in with pillagers outside; holding in the shelter");
+      scheduler.enqueue({ type: "night_shelter", source: "maintenance", priority: TaskPriority.EMERGENCY, objective: "Stay sealed while pillagers wait outside.", parameters: {}, workKey: "hold-in-shelter" });
     }
     scheduler.claim();
   }

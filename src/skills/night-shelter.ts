@@ -143,8 +143,8 @@ const EXIT_THREAT_RADIUS = 16;
  * seconds (death 633, 2026-12-13). Crossbows outrange 16, so they are
  * looked for farther out.
  */
-const DAYLIGHT_PROOF_MOBS: ReadonlySet<string> = new Set(["pillager", "vindicator", "evoker", "illusioner", "ravager", "witch", "creeper"]);
-const DAYLIGHT_PROOF_RADIUS = 24;
+export const DAYLIGHT_PROOF_MOBS: ReadonlySet<string> = new Set(["pillager", "vindicator", "evoker", "illusioner", "ravager", "witch", "creeper"]);
+export const DAYLIGHT_PROOF_RADIUS = 24;
 /**
  * Longest the sun-proof hold keeps a shelter shut. Beside the pillager
  * outpost the pillagers never leave: sealed at 3 health with nothing to eat,

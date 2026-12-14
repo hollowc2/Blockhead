@@ -159,3 +159,18 @@ test("from evening the paused errand waits for morning; going home and sleeping 
     assert.equal(taskSafeToRun(h.bot, errand), true, "morning");
   } finally { h.close(); }
 });
+
+test("sealed in with pillagers outside, the bot holds in the shelter instead of resuming work", () => {
+  // 2026-12-13 22:28: walled in at 17 health, the food run planned through
+  // the fresh walls and walked back out into the pillagers, three times.
+  const h = harness();
+  try {
+    const bot = h.bot as unknown as { blockAt: (p: Vec3) => { name: string }; entities: Record<number, unknown>; health: number };
+    bot.health = 17;
+    bot.blockAt = (p: Vec3) => ({ name: p.x === 0 && p.z === 0 && (p.y === 64 || p.y === 65) ? "air" : "cobblestone" });
+    bot.entities = { 7: { type: "hostile", name: "pillager", position: new Vec3(10, 64, 0), isValid: true } };
+    h.safety.scan();
+    const held = [...h.scheduler.queued, h.scheduler.active].filter(Boolean).find((task) => task!.workKey === "hold-in-shelter");
+    assert.equal(held?.type, "night_shelter");
+  } finally { h.close(); }
+});
