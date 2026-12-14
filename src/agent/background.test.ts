@@ -1592,3 +1592,19 @@ test("a home with no house builds it before the iron kit", async () => {
   assert.ok(!types.includes("upgrade_equipment"), types.join(","));
   h.manager.stop();
 });
+
+test("a fed bot with no carried food and no sword queues the sword, not nothing", async () => {
+  // 2026-12-13 18:38-19:04: readiness asked for a sword before bread, the
+  // work-safety gate refused any errand without carried food, and the bot
+  // idled at home through a whole day.
+  const h = newHarness(20, 20);
+  h.crisis = null;
+  h.shortage = null;
+  (h.options.state as any).timePhase = "day";
+  h.options.bot.entities = {};
+  (h.options.bot as unknown as { inventory: object }).inventory = { items: () => [{ name: "wheat_seeds", count: 4 }] };
+  await h.manager.tick();
+  const tasks = [...h.queued, h.options.scheduler.active].filter((task) => task !== null && task !== undefined) as Array<{ type: string; parameters: Record<string, unknown> }>;
+  assert.ok(tasks.some((task) => task.type === "ensure_item" && task.parameters.item === "stone_sword"), JSON.stringify(tasks.map((task) => [task.type, task.parameters.item])));
+  h.manager.stop();
+});

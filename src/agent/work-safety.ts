@@ -12,6 +12,11 @@ import { EVENING_TICK } from "../skills/night-shelter.js";
 const NIGHT_FOOD_HUNGER = 14;
 
 /** Survival work remains runnable while discretionary checkpoints wait. */
+/** Items a re-arm may fetch without carried food (see `taskSafeToRun`). */
+const REARM_KIT: ReadonlySet<string> = new Set(["stone_sword", "stone_pickaxe", "stone_axe", "cobblestone"]);
+/** Hunger at or above which the kit is fetched without carried food (matches the readiness gate). */
+const KIT_WITHOUT_FOOD_MIN_HUNGER = 10;
+
 export function taskSafeToRun(bot: Bot, task: Task): boolean {
   if (isCreativeMode(bot) || task.source === "user" || task.source === "system") return true;
   if (SURVIVAL_TASK_TYPES.has(task.type)) return true;
@@ -26,7 +31,12 @@ export function taskSafeToRun(bot: Bot, task: Task): boolean {
   // Putting a carried bed down at home is how the night gets slept through.
   if (task.type === "obtain_bed" && bot.inventory?.items?.().some((item) => /(?:^|_)bed$/.test(item.name)) === true) return true;
   if (eveningOutside(bot)) return false;
-  return bot.entity !== null && bot.health >= 14 && nearestThreat(bot) === null && hasFoodForWork(bot);
+  // Re-arming the core kit needs no carried food: with a sword now asked for
+  // before bread, "no food" held the sword back and the bot idled at home
+  // through a whole day (2026-12-13 18:38-19:04).
+  // A hungry bot still stocks food first, as the readiness gate asks.
+  const kit = task.type === "ensure_item" && REARM_KIT.has(String(task.parameters.item)) && Number.isFinite(bot.food) && bot.food >= KIT_WITHOUT_FOOD_MIN_HUNGER;
+  return bot.entity !== null && bot.health >= 14 && nearestThreat(bot) === null && (kit || hasFoodForWork(bot));
 }
 
 /**
