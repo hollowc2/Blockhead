@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import type { Bot } from "mineflayer";
 import type { Logger } from "pino";
 import { Vec3 } from "vec3";
+import { bodyOverlaps } from "./defense.js";
 import type { AgentState } from "../agent/state.js";
 import type { TaskSignals } from "../agent/scheduler.js";
 import { travelAndWait, travelHomeAndWait, withoutPathfinderScaffolding } from "../minecraft/movement.js";
@@ -691,6 +692,19 @@ export class DevelopLandRunner {
     return next === null ? null : { plot: `${next.survey.offset.dx},${next.survey.offset.dz}`, kind: next.kind };
   }
 
+  /** Step to a neighbouring cell so the bot's body is clear of `cell`. */
+  private async stepOutOf(cell: { x: number; y: number; z: number }, signal?: AbortSignal): Promise<void> {
+    const bot = this.opts.bot;
+    const solid = (x: number, y: number, z: number): boolean => bot.blockAt(new Vec3(x, y, z))?.boundingBox === "block";
+    // Beside a dip the neighbours at its own level are ground: stand on them.
+    for (const dy of [0, 1]) for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+      if (!bodyOverlaps(bot.entity?.position, cell)) return;
+      const x = cell.x + dx, y = cell.y + dy, z = cell.z + dz;
+      if (solid(x, y, z) || solid(x, y + 1, z) || !solid(x, y - 1, z)) continue;
+      await (this.opts.actions?.travel ?? travelAndWait)(bot, { x: x + 0.5, y, z: z + 0.5 }, { range: 0.3, timeoutMs: 5_000, signal }).catch((err) => { if (signal?.aborted) throw err; });
+    }
+  }
+
   /**
    * Cut the site's high ground down to the pad and fill its dips with the
    * dirt dug out (cobblestone when the dirt runs short). Best effort: the
@@ -737,6 +751,10 @@ export class DevelopLandRunner {
         if (!CLEARABLE.test(cover.name) && !CROP.test(cover.name) && !/water/.test(cover.name)) continue;
         if (!/water/.test(cover.name)) await digBlock(bot, cover, signal);
       }
+      // The approach can end inside the very cell being filled, and the
+      // server refuses a block inside the bot: "fill not verified" at
+      // 477,72,355 with the bot standing at 477.5,72,355.5 (2026-12-14).
+      if (bodyOverlaps(bot.entity?.position, cell)) await this.stepOutOf(cell, signal);
       const placed = await (this.opts.actions?.place ?? placeItemAt)(bot, item, { position: at, reference: below, face: new Vec3(0, 1, 0) }, signal).catch((err) => { if (signal?.aborted) throw err; blocker = `fill refused at ${cell.x},${cell.y},${cell.z}: ${String(err)}`; return null; });
       if (placed !== null && bot.blockAt(at)?.name === item.name) filled += 1;
       else blocker ??= `fill not verified at ${cell.x},${cell.y},${cell.z}`;

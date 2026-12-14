@@ -319,3 +319,28 @@ test("candidate exclusions select a different plot and return null when every ca
     assert.equal(runner.nextWork(() => false), null);
   } finally { h.db.close(); }
 });
+
+test("a fill the bot is standing in is placed after it steps aside", async () => {
+  // 2026-12-14: "fill not verified at 477,72,355" with the bot standing at
+  // 477.5,72,355.5; the server refuses a block inside the bot.
+  const { WorldActionExecutor } = await import("../agent/world-actions.js");
+  const h = harness();
+  try {
+    const cells = new Map<string, string>([["1,63,0", "air"]]);
+    h.bot.blockAt = ((at: Vec3) => ({ position: at, name: cells.get(`${at.x},${at.y},${at.z}`) ?? (at.y <= 63 ? "dirt" : "air"), boundingBox: (cells.get(`${at.x},${at.y},${at.z}`) ?? (at.y <= 63 ? "dirt" : "air")) === "air" ? "empty" : "block" })) as never;
+    const self = h.bot.entity.position;
+    self.x = 1.5; self.y = 63; self.z = 0.5; // standing in the hole to be filled
+    h.items.push({ name: "dirt", count: 5 });
+    h.opts.actions!.travel = async (_bot, to) => { self.x = to.x; self.y = to.y; self.z = to.z; return { status: "arrived" }; };
+    h.opts.actions!.place = async (_bot, item, target) => {
+      const p = target.position;
+      if (self.x + 0.3 > p.x && self.x - 0.3 < p.x + 1 && self.z + 0.3 > p.z && self.z - 0.3 < p.z + 1 && self.y + 1.8 > p.y && self.y < p.y + 1) throw new Error("the block is still air");
+      cells.set(`${p.x},${p.y},${p.z}`, item.name);
+      return { name: item.name } as never;
+    };
+    const runner = new DevelopLandRunner(h.opts) as unknown as { levelSite(origin: { x: number; y: number; z: number }, size: number): Promise<{ filled: number; blocker?: string }> };
+    const result = await new WorldActionExecutor().run("level-standing", new AbortController().signal, () => runner.levelSite({ x: 0, y: 64, z: 0 }, 3));
+    assert.equal(cells.get("1,63,0"), "dirt", result.blocker);
+    assert.equal(result.filled, 1);
+  } finally { h.db.close(); }
+});
