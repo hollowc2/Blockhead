@@ -9,8 +9,8 @@ import type { EventBus } from "../events/bus.js";
 import type { StorageRepository } from "../memory/storage.js";
 import type { ResourceSitesRepository } from "../memory/resource-sites.js";
 import type { SkillsRepository } from "../memory/skills.js";
-import { bareName, countItem, countPlanks, findItem, hasItem, isPlanksItemName, isRawLogItemName, itemsSummary, planksForLog } from "../minecraft/inventory.js";
-import { craftItem, itemId } from "../minecraft/crafting.js";
+import { bareName, countItem, countLogs, countPlanks, findItem, hasItem, isPlanksItemName, isRawLogItemName, itemsSummary, planksForLog } from "../minecraft/inventory.js";
+import { craftItem, craftMorePlanks, itemId } from "../minecraft/crafting.js";
 import { itemsPerFuel, smeltItems } from "../minecraft/smelting.js";
 import { countStoredItems, deliverCarried, withdrawFromHomeChest } from "../minecraft/containers.js";
 import { dominantNearbyLog } from "../minecraft/world.js";
@@ -816,6 +816,28 @@ export class EnsureItemRunner {
   }
 
   /** A craft step: run `quantity` craft passes of `item` at the table. */
+  /** Craft at least `short` more sticks from planks, taking a log from the chest when no planks are carried. */
+  private async craftSticks(short: number): Promise<void> {
+    if (short <= 0) return;
+    const bot = this.opts.bot;
+    const runs = Math.ceil(short / 4);
+    const planksNeeded = runs * 2;
+    try {
+      if (countPlanks(bot) < planksNeeded) {
+        if (countLogs(bot) * 4 + countPlanks(bot) < planksNeeded) {
+          const species = this.bestPlankSpecies("oak_planks").replace(/_planks$/, "");
+          await this.materialize(`${species}_log`, Math.ceil((planksNeeded - countPlanks(bot)) / 4));
+        }
+        await craftMorePlanks(bot, planksNeeded - countPlanks(bot), this.signals?.signal);
+      }
+      const made = await craftItem(bot, "stick", { times: runs, signal: this.signals?.signal });
+      this.opts.logger.info({ short, ok: made.ok, reason: made.ok ? undefined : made.reason }, "ensure_item: topped up sticks for a craft");
+    } catch (err) {
+      if (this.signals?.signal.aborted === true) throw err;
+      this.opts.logger.warn({ err: String(err) }, "ensure_item: could not top up sticks");
+    }
+  }
+
   private async stepCraft(step: { item: string; quantity: number; table: boolean }, table: Block | null, data: EnsureItemData): Promise<StepFailure | null> {
     const name = bareName(step.item);
     const stepCatalog = makeRecipeCatalog(this.opts.bot, (item) => this.available(item));
@@ -831,7 +853,14 @@ export class EnsureItemRunner {
       const ingredient = makeRecipeCatalog(this.opts.bot).nameForId(delta.id);
       if (ingredient === null) continue;
       const need = -delta.count * step.quantity;
-      const materialized = await this.materialize(ingredient, need);
+      let materialized = await this.materialize(ingredient, need);
+      // Sticks are cheap and get spent between plan and craft: a pickaxe
+      // replaced mid-mine took one, and the iron pickaxe failed "only 1/2
+      // sticks available" with 59 logs in the chest (2026-12-14 11:41).
+      if (!materialized.ok && bareName(ingredient) === "stick") {
+        await this.craftSticks(need - countItem(this.opts.bot, "stick"));
+        materialized = await this.materialize(ingredient, need);
+      }
       if (!materialized.ok) {
         return { errorCode: "INSUFFICIENT_MATERIALS", reason: materialized.reason, retryable: false };
       }
