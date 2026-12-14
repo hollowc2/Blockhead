@@ -289,3 +289,13 @@ test("wood recovery accepts reachable tree remnants but rejects high canopies an
   assert.equal(isHarvestableLog(flatWorld({ "0,69,0": "oak_log", "0,70,0": "oak_leaves", "1,69,0": "oak_planks" }), new Vec3(0,69,0)), false);
   assert.equal(isHarvestableLog(flatWorld({ "0,69,0": "oak_log", "0,70,0": "oak_leaves", "0,80,0": "stone" }), new Vec3(0,69,0)), false);
 });
+
+test("trampled farmland is still the field cell a levelling cut chose", async () => {
+  // 2026-12-14: levelling at the new home failed "collection target changed:
+  // expected farmland, observed dirt" on every pass.
+  const { sameCollectTarget } = await import("./world.js");
+  assert.equal(sameCollectTarget("farmland", "dirt"), true);
+  assert.equal(sameCollectTarget("grass_block", "dirt"), true);
+  assert.equal(sameCollectTarget("oak_log", "oak_planks"), false, "a built block that changed is still refused");
+  assert.equal(sameCollectTarget("dirt", "cobblestone"), false);
+});

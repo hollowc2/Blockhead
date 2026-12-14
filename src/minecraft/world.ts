@@ -341,6 +341,19 @@ function withinDirectReach(bot: Bot, position: Vec3): boolean {
   return eye !== undefined && eye.distanceTo(position.offset(0.5, 0.5, 0.5)) <= DIRECT_DIG_REACH;
 }
 
+/**
+ * Natural soil changes form on its own: farmland trampled back to dirt,
+ * grass spreading or dying. Levelling a field failed "expected farmland,
+ * observed dirt" on every pass at the new home (2026-12-14); a built block
+ * that changed is still refused.
+ */
+const SOIL_FORMS: ReadonlySet<string> = new Set(["farmland", "dirt", "grass_block", "dirt_path", "coarse_dirt"]);
+
+/** True when `observed` is still the block a collector chose as `expected`. */
+export function sameCollectTarget(expected: string, observed: string): boolean {
+  return expected === observed || (SOIL_FORMS.has(expected) && SOIL_FORMS.has(observed));
+}
+
 /** Walk over the item drops a dig left near `position` (best effort, bounded). */
 const failedDropCells = new WeakMap<Bot, Map<string, number>>();
 // A stable, unreachable pile will normally despawn in five minutes.
@@ -435,7 +448,7 @@ export async function collectBlocks(
         // Equipment/pathfinding yield to owner and world updates. Never dig a
         // replacement fixture using the original natural block's policy name.
         const current = bot.blockAt(block.position);
-        if (current === null || current.name !== block.name) throw new Error(`collection target changed: expected ${block.name}, observed ${current?.name ?? "unloaded"}`);
+        if (current === null || !sameCollectTarget(block.name, current.name)) throw new Error(`collection target changed: expected ${block.name}, observed ${current?.name ?? "unloaded"}`);
         await digBlock(bot, current, signal);
         await pickUpDropsNear(bot, block.position, signal);
         continue;
@@ -456,7 +469,7 @@ export async function collectBlocks(
     }
     try {
       const current = bot.blockAt(block.position);
-      if (current === null || current.name !== block.name) throw new Error(`collection target changed: expected ${block.name}, observed ${current?.name ?? "unloaded"}`);
+      if (current === null || !sameCollectTarget(block.name, current.name)) throw new Error(`collection target changed: expected ${block.name}, observed ${current?.name ?? "unloaded"}`);
       await withTimeout(Math.max(1, Math.min(perTargetTimeoutMs, deadline - Date.now())), collectBlockOperation(bot, current, { ignoreNoPath: true }, signal), async () => {
         await cancelCollection(bot);
       }, signal);
