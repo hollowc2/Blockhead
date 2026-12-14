@@ -1379,8 +1379,12 @@ export async function walkToward(
               dug = await climbStep(bot, feet, dx, dz, isDiggable, equipBestForDig, options.signal);
               if (dug) break;
             }
-            // No step to climb onto in any direction: tower straight up.
-            if (!dug) dug = await pillarStep(bot, feet, isDiggable, equipBestForDig, options.signal);
+            // No step to climb onto in any direction: tower straight up, but
+            // only when trapped (under a roof or walled in). Out in the open a
+            // failed route home re-ran this fallback until a five-block dirt
+            // pillar stood beside home, and the bot stood on top of it for
+            // most of two hours "refusing to step off a drop" (2026-12-13).
+            if (!dug && (hasRoof(bot, current.position) || enclosedAtFeet(bot, feet))) dug = await pillarStep(bot, feet, isDiggable, equipBestForDig, options.signal);
             if (dug) { stuckTicks = 0; lastDistance = distance; continue; }
           }
           for (const [dx, dz] of offsets) {

@@ -1468,3 +1468,25 @@ test("after a fight the pathfinder is back on the configured movements", async (
   assert.equal(bot.pathfinder.movements, configured);
   assert.ok(configured.blocksCantBreak.size > stock.blocksCantBreak.size * 10);
 });
+
+test("walkToward in the open never towers up toward a destination above", async () => {
+  // 2026-12-13: a failed route home re-ran walkToward's climb until a
+  // five-block dirt pillar stood beside home, and the bot stood on top of it
+  // for most of two hours "refusing to step off a drop".
+  let placed = 0;
+  const bot = {
+    entity: { position: new Vec3(0.5, 64, 0.5), onGround: true },
+    blockAt: perchWorld(0, 63),
+    inventory: { items: () => [{ name: "dirt", count: 32 }] },
+    lookAt: async () => {},
+    dig: async () => {},
+    equip: async () => {},
+    placeBlock: async () => { placed += 1; },
+    stopDigging: () => undefined,
+    clearControlStates: () => undefined,
+    setControlState: () => undefined,
+  } as any;
+  assert.equal(hasRoof(bot, new Vec3(0.5, 64, 0.5)), false);
+  await walkToward(bot, { x: 3, y: 70, z: 0 }, { timeoutMs: 1_500 });
+  assert.equal(placed, 0);
+});
