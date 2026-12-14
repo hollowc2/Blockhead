@@ -604,6 +604,13 @@ export class BackgroundManager {
       }
     }
 
+    // A house over the bed and chests comes before the iron kit: the kit is
+    // lost at every death, the house is not. At the new home the upgrade
+    // always ran first, the base never got its turn, and pillager patrols
+    // shot the bot at its open-air spawn over and over (deaths 601-626,
+    // 2026-12-13); a creeper had already blown up the open-air chests.
+    if (await this.buildHouseFirst()) return;
+
     // The shield and iron armor kit (owner request 2026-10-21) comes before
     // goals and land development: as the last rung of the deterministic
     // ladder the upgrade never ran in 12 hours and four deaths (2026-10-22).
@@ -881,6 +888,24 @@ export class BackgroundManager {
    * — the tick returns silently while the block holds, and stops game chat
    * entirely (the skills throttle their own announcements as a second layer).
    */
+  /** Queue build_base when home has no house yet (see the call site). */
+  private async buildHouseFirst(): Promise<boolean> {
+    if (this.kindBlocked("build") || this.nightFalling()) return false;
+    const shell = await this.worldProbe(() => this.opts.buildBase.needsAttention());
+    if (!shell.needsWork) return false;
+    this.opts.logger.info({ reason: shell.reason }, "home has no house yet; building it before the iron kit");
+    this.opts.scheduler.enqueue({
+      type: "build_base",
+      priority: TaskPriority.BACKGROUND,
+      source: "background",
+      objective: "Build the base structure at home.",
+      parameters: {},
+      workKey: "build-base",
+    });
+    this.opts.scheduler.claim();
+    return true;
+  }
+
   /**
    * A food crisis right after a respawn sent the bot farming with empty
    * hands, and the first zombie killed it (deaths 596-597, 2026-12-13): the

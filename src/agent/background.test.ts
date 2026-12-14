@@ -594,6 +594,8 @@ test("the situation digest tells the director whether the base structure is inco
   h.crisis = null;
   h.shortage = null;
   h.directorResult = { task: { type: "wait" } };
+  // With the house-first step off, the director decides.
+  standDownBuild(h);
 
   h.buildNeedsWork = true;
   await h.manager.tick();
@@ -1346,6 +1348,7 @@ test("after an idle director pick the model is not re-asked while its inputs are
   const h = newHarness(20, 19);
   h.crisis = null;
   h.shortage = null;
+  h.buildNeedsWork = false;
   h.config.background!.llm_decision_interval_seconds = 60;
   h.directorResult = { task: { type: "stockpile_maintenance", kind: "wood" } };
 
@@ -1360,7 +1363,9 @@ test("after an idle director pick the model is not re-asked while its inputs are
   }
   assert.equal(h.decisionCount, 1, "unchanged inputs after an idle pick do not re-ask the model");
 
-  // The world changes (the base now needs work): the next interval asks.
+  // The world changes (the base now needs work; the house-first step off so
+  // the director still decides): the next interval asks.
+  standDownBuild(h);
   h.buildNeedsWork = true;
   h.directorResult = { task: { type: "build_base" } };
   h.advance(60_000);
@@ -1566,4 +1571,24 @@ test("not hungry and unarmed after a respawn, the sword comes before the bread r
   assert.equal(workReadiness(bot)?.item, "stone_sword");
   const hungry = { food: 8, health: 20, entities: {}, inventory: { items: () => [{ name: "wheat_seeds", count: 11 }] }, game: { gameMode: "survival" } } as never;
   assert.equal(workReadiness(hungry)?.item, "bread", "a hungry bot still stocks food first");
+});
+
+/** Switch off the house-first step so the director decides about the base. */
+function standDownBuild(h: ReturnType<typeof newHarness>): void {
+  (h.manager as unknown as { buildHouseFirst(): Promise<boolean> }).buildHouseFirst = async () => false;
+}
+
+test("a home with no house builds it before the iron kit", async () => {
+  // Deaths 601-626, 2026-12-13: the upgrade always ran first, the base never
+  // got its turn, and patrols shot the bot at its open-air spawn.
+  const h = newHarness(20, 19);
+  h.crisis = null;
+  h.shortage = null;
+  h.buildNeedsWork = true;
+  (h.options.bot as unknown as { inventory: object }).inventory = { items: () => [{ name: "bread", count: 6 }, { name: "cobblestone", count: 32 }, ...["stone_sword", "stone_axe", "stone_pickaxe"].map(name => ({ name, count: 1 }))] };
+  await h.manager.tick();
+  const types = [...h.queued.map((task) => task.type), h.options.scheduler.active?.type].filter(Boolean);
+  assert.ok(types.includes("build_base"), types.join(","));
+  assert.ok(!types.includes("upgrade_equipment"), types.join(","));
+  h.manager.stop();
 });
