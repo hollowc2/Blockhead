@@ -321,3 +321,23 @@ test("resumed with no heal target at 3 health, a fed bot stays sealed by day unt
   assert.equal(left, true);
   assert.equal(result.ok, true);
 });
+
+test("pillagers that never leave hold the shelter only so long", async () => {
+  // 2026-12-13 20:12-20:57: beside the outpost, sealed at 3 health with
+  // nothing to eat, the pillager hold kept the bot in for 45 minutes.
+  const bot = {
+    entity: { position: new Vec3(0, 64, 0) }, health: 20, food: 20, time: { timeOfDay: 6_000 },
+    entities: { 7: { type: "hostile", name: "pillager", position: new Vec3(10, 64, 0), isValid: true } },
+    blockAt: (at: Vec3) => ({ name: at.x === 0 && at.z === 0 && (at.y === 64 || at.y === 65) ? "air" : "stone" }),
+  } as unknown as Bot;
+  const runner = new NightShelterRunner({ bot, logger: pino({ level: "silent" }) });
+  (runner as unknown as { daylightHoldMs: number }).daylightHoldMs = 3_600;
+  let left = false;
+  (runner as unknown as { breakOut(): Promise<null> }).breakOut = async () => { left = true; return null; };
+  const running = runner.run();
+  await new Promise(resolve => setTimeout(resolve, 3_300));
+  assert.equal(left, false, "a pillager 10 blocks out keeps the shelter shut for now");
+  const result = await running;
+  assert.equal(left, true, "but not forever");
+  assert.equal(result.ok, true);
+});

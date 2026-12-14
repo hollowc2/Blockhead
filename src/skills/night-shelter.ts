@@ -145,6 +145,12 @@ const EXIT_THREAT_RADIUS = 16;
  */
 const DAYLIGHT_PROOF_MOBS: ReadonlySet<string> = new Set(["pillager", "vindicator", "evoker", "illusioner", "ravager", "witch", "creeper"]);
 const DAYLIGHT_PROOF_RADIUS = 24;
+/**
+ * Longest the sun-proof hold keeps a shelter shut. Beside the pillager
+ * outpost the pillagers never leave: sealed at 3 health with nothing to eat,
+ * the bot sat 45 minutes unable to heal or go for food (2026-12-13 20:12).
+ */
+const DAYLIGHT_PROOF_MAX_HOLD_MS = 10 * 60_000;
 /** Health below which a shelter that can heal stays shut, day or not. */
 const SHELTER_EXIT_MIN_HEALTH = 12;
 /** Wait after finding the bot already sealed, for nearby entities to load. */
@@ -398,6 +404,7 @@ export class NightShelterRunner {
     // restart at 3 health with no heal target, the shelter broke out "at
     // day" into the pillagers that had put it there (2026-12-13 20:11).
     const healUntilHealth = Math.max(requestedHeal, this.canHeal() ? SHELTER_EXIT_MIN_HEALTH : 0);
+    this.daylightHoldSince = null;
     const bot = this.opts.bot;
     // A shelter queued before a restart is claimed as soon as anything pokes
     // the scheduler, which can be before login: wait for the world briefly
@@ -418,7 +425,7 @@ export class NightShelterRunner {
     data.sheltered = true;
 
     // Wait out the night, sealed in.
-    while (bot.health < healUntilHealth || isThundering(bot) || !shelterCanLeave(bot.time.timeOfDay, this.hostileNearby(), this.daylightProofNearby())) {
+    while (bot.health < healUntilHealth || isThundering(bot) || !shelterCanLeave(bot.time.timeOfDay, this.hostileNearby(), this.daylightHold())) {
       this.checkInterrupt();
       if (this.stopRequested) return this.interrupted(data);
       if (bot.health >= healUntilHealth && this.opts.ownerWorkPending?.() === true) {
@@ -448,7 +455,7 @@ export class NightShelterRunner {
       // a heal that could not come (2026-12-09); by day with no mob about,
       // it goes for food instead.
       if (healUntilHealth > 0 && bot.health < healUntilHealth && Number.isFinite(bot.food) && bot.food < REGEN_FOOD
-        && !isThundering(bot) && shelterCanLeave(bot.time.timeOfDay, this.hostileNearby(), this.daylightProofNearby())) {
+        && !isThundering(bot) && shelterCanLeave(bot.time.timeOfDay, this.hostileNearby(), this.daylightHold())) {
         this.opts.logger.info({ health: bot.health, food: bot.food }, "night shelter: too hungry to heal; leaving to find food");
         const out = await this.breakOut(data);
         if (out !== null) return out;
@@ -713,6 +720,19 @@ export class NightShelterRunner {
     const bot = this.opts.bot;
     if (Number.isFinite(bot.food) && bot.food >= REGEN_FOOD) return true;
     return (bot.inventory?.items?.() ?? []).some((item) => FOOD_ITEM_NAMES[bareName(item.name)] === true);
+  }
+
+  /** When this run started holding for sun-proof mobs (see `DAYLIGHT_PROOF_MAX_HOLD_MS`). */
+  private daylightHoldSince: number | null = null;
+  /** The hold's limit; a field so tests can shorten it. */
+  private daylightHoldMs = DAYLIGHT_PROOF_MAX_HOLD_MS;
+
+  /** True while sun-proof mobs outside should keep the shelter shut: they are near, and the hold has not run out. */
+  private daylightHold(): boolean {
+    if (!this.daylightProofNearby()) return false;
+    const now = Date.now();
+    this.daylightHoldSince ??= now;
+    return now - this.daylightHoldSince < this.daylightHoldMs;
   }
 
   /** A hostile the sun will not burn (see `DAYLIGHT_PROOF_MOBS`) near the pocket. */
