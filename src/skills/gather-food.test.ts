@@ -277,3 +277,21 @@ test("a starving bot with no food hunts when home is unreachable", () => {
   assert.equal(huntBeforeHome("aborted", 0, 0), false, "a pause is not an unreachable home");
   assert.equal(huntBeforeHome("wrong_dimension", 0, 0), false);
 });
+
+test("carrying no food, the run takes a meal from the home chest, best food first", async () => {
+  // 2026-12-13 19:20: at hunger 5 and 3 health, with cooked pork and mutton
+  // in the home chest, the bot tended an empty farm and walked out past a
+  // pillager to hunt, again and again.
+  const { GatherFoodRunner } = await import("./gather-food.js");
+  const chest: Record<string, number> = { apple: 1, cooked_mutton: 2, cooked_porkchop: 3 };
+  const asked: string[] = [];
+  const runner = new GatherFoodRunner({ bot: {}, state: { home: { x: 0, y: 64, z: 0, dimension: "overworld" } }, config: {}, bus: { emit() {} }, storage: {}, skills: {}, logger: { info() {}, warn() {}, debug() {} } } as unknown as ConstructorParameters<typeof GatherFoodRunner>[0]);
+  const internals = runner as unknown as { withdraw: unknown; takeFromLarder(): Promise<number> };
+  internals.withdraw = async (_bot: unknown, _state: unknown, _storage: unknown, name: string, count: number) => {
+    asked.push(name);
+    const withdrawn = Math.min(count, chest[name] ?? 0);
+    return { withdrawn };
+  };
+  assert.equal(await internals.takeFromLarder(), 6);
+  assert.deepEqual(asked.filter((name) => chest[name] !== undefined), ["cooked_porkchop", "cooked_mutton", "apple"]);
+});

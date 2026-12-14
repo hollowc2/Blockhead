@@ -53,6 +53,10 @@ export const HUNT_MOB_NAMES: Record<string, true> = {
 };
 
 /** Inventory items counted as food; cooked variants cover smelting output. */
+/** Food taken from the home chest when the bot carries none, best first. */
+const LARDER_ORDER = ["cooked_beef", "cooked_porkchop", "cooked_mutton", "cooked_chicken", "bread", "baked_potato", "apple", "carrot", "melon_slice", "sweet_berries"];
+const LARDER_MEAL = 6;
+
 export const FOOD_ITEM_NAMES: Record<string, true> = {
   // Meat (raw + cooked).
   beef: true,
@@ -603,6 +607,26 @@ export class GatherFoodRunner {
     return this.running;
   }
 
+  /** Chest withdrawal; a field so tests can stand in for the home chest. */
+  private withdraw: typeof withdrawFromHomeChest = withdrawFromHomeChest;
+
+  /** Withdraw up to `LARDER_MEAL` food items from the home chest, best food first; returns the count taken. */
+  private async takeFromLarder(): Promise<number> {
+    let taken = 0;
+    for (const name of LARDER_ORDER) {
+      if (taken >= LARDER_MEAL || this.stopped()) break;
+      try {
+        const { withdrawn } = await this.withdraw(this.opts.bot, this.opts.state, this.opts.storage, name, LARDER_MEAL - taken, this.opts.logger, this.signals?.signal);
+        taken += withdrawn;
+      } catch (err) {
+        if (this.signals?.signal.aborted === true) break;
+        this.opts.logger.warn({ item: name, err: String(err) }, "gather_food: could not take food from the larder");
+      }
+    }
+    if (taken > 0) this.opts.logger.info({ taken }, "gather_food: took a meal from the home chest");
+    return taken;
+  }
+
   /** Hunt, return home, and deliver `quantity` food items to the home chest. */
   async run(quantity: number, options: GatherFoodRunOptions = {}): Promise<SkillResult<GatherFoodData>> {
     if (this.running) {
@@ -748,6 +772,13 @@ export class GatherFoodRunner {
       homeReached = false;
       this.opts.logger.warn({ status: travel.status, hunger: bot.food, health: bot.health }, "gather_food: home unreachable and starving; hunting nearby");
     }
+
+    // The larder first: carrying nothing, take a meal from the home chest so
+    // the bot eats now. At hunger 5 and 3 health, with cooked pork and mutton
+    // in the chest beside it, the bot tended an empty farm and walked out to
+    // hunt past a pillager, again and again (2026-12-13 19:20).
+    if (homeReached && countFoodItems(bot) === 0) await this.takeFromLarder();
+    if (this.stopped()) return this.interrupted(data);
 
     // The farm first: ripe wheat and bread at home beat a long hunt, and
     // the animals near home do not come back once eaten.
