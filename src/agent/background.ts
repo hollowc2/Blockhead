@@ -604,6 +604,30 @@ export class BackgroundManager {
       }
     }
 
+    // No bed at home means walling in on the surface every night: bootstrap
+    // deferred the bed for want of sheep and never retried (2026-10-22 to
+    // 11-28). By day, near home, hunt sheep and place one; failures back off.
+    // A bed already carried goes down at any hour: on 2026-12-09 the bot came
+    // back from a death with the home bed in its pack and failed to shelter
+    // all night beside the spot it belonged in. It comes before the house and
+    // the iron kit: after a creeper blast at the new home neither of those
+    // finished for hours, the bed step never got its turn, and every night
+    // went to field shelters and phantoms (2026-12-13).
+    if (!this.kindBlocked("bed") && ((!this.nightFalling() && !isThundering(bot)) || carriesBed(bot))
+      && homeLacksBed(bot, this.opts.state.home)) {
+      logger.info("no bed at home; getting wool and placing one");
+      scheduler.enqueue({
+        type: "obtain_bed",
+        priority: TaskPriority.BACKGROUND,
+        source: "background",
+        objective: "Get three wool and place a bed at home.",
+        parameters: {},
+        workKey: "obtain-bed",
+      });
+      scheduler.claim();
+      return;
+    }
+
     // A house over the bed and chests comes before the iron kit: the kit is
     // lost at every death, the house is not. At the new home the upgrade
     // always ran first, the base never got its turn, and pillager patrols
@@ -623,27 +647,6 @@ export class BackgroundManager {
         source: "background",
         objective: "Make and put on a shield and iron armor, then iron tools.",
         parameters: {},
-      });
-      scheduler.claim();
-      return;
-    }
-
-    // No bed at home means walling in on the surface every night: bootstrap
-    // deferred the bed for want of sheep and never retried (2026-10-22 to
-    // 11-28). By day, near home, hunt sheep and place one; failures back off.
-    // A bed already carried goes down at any hour: on 2026-12-09 the bot came
-    // back from a death with the home bed in its pack and failed to shelter
-    // all night beside the spot it belonged in.
-    if (!this.kindBlocked("bed") && ((!this.nightFalling() && !isThundering(bot)) || carriesBed(bot))
-      && homeLacksBed(bot, this.opts.state.home)) {
-      logger.info("no bed at home; getting wool and placing one");
-      scheduler.enqueue({
-        type: "obtain_bed",
-        priority: TaskPriority.BACKGROUND,
-        source: "background",
-        objective: "Get three wool and place a bed at home.",
-        parameters: {},
-        workKey: "obtain-bed",
       });
       scheduler.claim();
       return;

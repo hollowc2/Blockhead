@@ -1608,3 +1608,23 @@ test("a fed bot with no carried food and no sword queues the sword, not nothing"
   assert.ok(tasks.some((task) => task.type === "ensure_item" && task.parameters.item === "stone_sword"), JSON.stringify(tasks.map((task) => [task.type, task.parameters.item])));
   h.manager.stop();
 });
+
+test("with no bed at home, the bed comes before the house and the iron kit", async () => {
+  // 2026-12-13: after a creeper blast the house and the iron kit kept the
+  // background busy for hours and the bed step never ran.
+  const h = newHarness(20, 19);
+  h.crisis = null;
+  h.shortage = null;
+  h.buildNeedsWork = true;
+  (h.options.state as any).timePhase = "day";
+  (h.options.state as any).home = { x: 0, y: 64, z: 0, dimension: "overworld" };
+  h.options.bot.entity.position = { x: 0.5, y: 64, z: 0.5 } as never;
+  h.options.bot.entities = {};
+  (h.options.bot as unknown as { findBlocks: () => unknown[] }).findBlocks = () => [];
+  (h.options.bot as unknown as { inventory: object }).inventory = { items: () => [{ name: "bread", count: 6 }, { name: "cobblestone", count: 32 }, ...["stone_sword", "stone_axe", "stone_pickaxe"].map(name => ({ name, count: 1 }))] };
+  await h.manager.tick();
+  const types = [...h.queued.map((task) => task.type), h.options.scheduler.active?.type].filter(Boolean);
+  assert.ok(types.includes("obtain_bed"), types.join(","));
+  assert.ok(!types.includes("build_base") && !types.includes("upgrade_equipment"), types.join(","));
+  h.manager.stop();
+});
