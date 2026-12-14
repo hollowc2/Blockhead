@@ -596,6 +596,21 @@ export function doorwayApproaches(bot: Bot, lower: Vec3, placed: ReadonlySet<str
   return candidates.length > 0 ? candidates.slice(0, 4) : [lower.offset(0.5, 0, 2.5), lower.offset(0.5, 0, -0.5)];
 }
 
+/**
+ * Survival standing spots for placing `cell`, best first: just below it,
+ * then on top of each solid side neighbour (a wall top or a placed roof
+ * cell), where the feet are clear and there is room for a head.
+ */
+export function simpleBuildApproaches(bot: Pick<Bot, "blockAt">, cell: { x: number; y: number; z: number }): Location[] {
+  const out: Location[] = [{ x: cell.x, y: cell.y - 1, z: cell.z }];
+  const solid = (x: number, y: number, z: number): boolean => bot.blockAt(new Vec3(x, y, z))?.boundingBox === "block";
+  for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+    const x = cell.x + dx, z = cell.z + dz;
+    if (solid(x, cell.y, z) && !solid(x, cell.y + 1, z) && !solid(x, cell.y + 2, z)) out.push({ x, y: cell.y + 1, z });
+  }
+  return out;
+}
+
 function creativePlacementApproaches(cell: Vec3): Vec3[] {
   return [
     // Below the target keeps the eye close to the top face of the support
@@ -1684,14 +1699,15 @@ export class BaseBuilderRunner {
       return { ok: false, status: travel.status, destination };
     }
 
-    const approach: Location = {
-      x: cell.x,
-      // Build bottom-up: the block below the target is either terrain or an
-      // already-placed lower layer, giving pathfinder a climbable standing
-      // position for upper walls and the roof without creative flight.
-      y: cell.y - 1,
-      z: cell.z,
-    };
+    // Build bottom-up: the block below the target is either terrain or an
+    // already-placed lower layer, giving pathfinder a climbable standing
+    // position for upper walls without creative flight. An interior roof
+    // cell has only air below it, 4 blocks over the floor: retries stand on
+    // top of a solid neighbour (a wall top, a roof cell already placed)
+    // instead. The windmill's roof at 489,72,373 failed every retry from the
+    // cell below until the slice was blocked (2026-12-14).
+    const approaches = simpleBuildApproaches(bot, cell);
+    const approach: Location = approaches[approachIndex % approaches.length]!;
     const travel = await travelAndWait(bot, approach, {
       dimension: String(bot.game.dimension ?? "overworld").replace(/^minecraft:/, ""),
       timeoutMs: TRAVEL_TIMEOUT_MS,

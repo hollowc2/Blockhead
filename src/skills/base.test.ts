@@ -848,3 +848,14 @@ test("a shed short of planks explains the logs still missing", async () => {
   assert.equal(result.message, "no trees within 64 blocks");
   assert.deepEqual(result.data?.blocker, { need: { item: "planks", count: 24 }, missing: [{ item: "log", count: 6, via: "gather" }], canFix: true, reason: "no trees within 64 blocks" });
 });
+
+test("an interior roof cell can be placed from on top of a placed neighbour", async () => {
+  // 2026-12-14: the windmill's roof at 489,72,373 had only air below it, 4
+  // blocks over the floor; every retry walked to the cell below and failed.
+  const { simpleBuildApproaches } = await import("./base.js");
+  const solid = new Set(["489,72,372"]); // a roof cell already placed next to the target
+  const bot = { blockAt: (p: { x: number; y: number; z: number }) => ({ boundingBox: solid.has(`${p.x},${p.y},${p.z}`) ? "block" : "empty" }) } as never;
+  const approaches = simpleBuildApproaches(bot, { x: 489, y: 72, z: 373 });
+  assert.deepEqual(approaches[0], { x: 489, y: 71, z: 373 }, "below first, as before");
+  assert.ok(approaches.some((a) => a.x === 489 && a.y === 73 && a.z === 372), JSON.stringify(approaches));
+});
