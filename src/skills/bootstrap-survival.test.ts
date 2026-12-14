@@ -215,3 +215,13 @@ test("a trip home that stops a couple of blocks short is near enough for the tab
   assert.equal(nearEnoughForTable({ x: 520, z: 340 }, home), false);
   assert.equal(nearEnoughForTable(null, home), false);
 });
+
+test("a home Y snap never drops home into a pit dug in its column", () => {
+  // 2026-12-14 11:12: night shelters dug in the home column left an open
+  // shaft; standing at its bottom the bot snapped home from 71 to 68.
+  const placed: Record<string, string> = {};
+  for (let y = 62; y <= 64; y++) placed[`0,${y},0`] = "air"; // a 1x1 shaft, open to the sky
+  const bot = gridBot(placed);
+  assert.equal(homeSnapAllowed(bot, { x: 0, y: 65, z: 0 }, 62), false, "the shaft bottom is a pit");
+  assert.equal(homeSnapAllowed(gridBot({}), { x: 0, y: 66, z: 0 }, 65), true, "an open surface one lower still passes");
+});

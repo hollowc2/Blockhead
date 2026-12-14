@@ -2965,6 +2965,16 @@ export function homeSnapAllowed(bot: Bot, home: { x: number; y: number; z: numbe
     return false;
   }
   const drop = Math.floor(home.y) - candidateY;
+  // Never down into a pit: night shelters dug in the home column left open
+  // shafts, and the bot standing at the bottom snapped home from 71 to 68,
+  // after which every route home made no progress (2026-12-14 11:12).
+  if (drop > 0) {
+    const walls = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([dx, dz]) => bot.blockAt(new Vec3(x + dx!, candidateY, z + dz!))?.boundingBox === "block").length;
+    if (walls >= 3) {
+      logger?.warn({ from: Math.floor(home.y), to: candidateY, walls }, "home Y snap refused: the new level is a pit");
+      return false;
+    }
+  }
   if (drop <= MAX_COVERED_HOME_DROP) return true;
   for (let y = candidateY + 2; y <= 319; y++) {
     const block = bot.blockAt(new Vec3(x, y, z));
