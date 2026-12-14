@@ -50,6 +50,9 @@ function thundering(bot: Bot): boolean {
 const TRAVEL_TIMEOUT_MS = 120_000;
 /** Scan radius for a bed at home. */
 const BED_SCAN_RADIUS = 16;
+/** Re-scans for the home bed when a login has not loaded it yet. */
+const BED_RESCAN_TRIES = 3;
+const BED_RESCAN_MS = 1_000;
 /** How long the bot waits to fall asleep / wake up. */
 const SLEEP_START_TIMEOUT_MS = 30_000;
 const WAKE_TIMEOUT_MS = 300_000;
@@ -113,7 +116,15 @@ export class UtilityRunner {
         return withTravel({ ok: false, errorCode: "PATH_UNREACHABLE", message: `could not return home: ${returned.status}`, retryable: true }, returned);
       }
 
-      const beds = findBlocksNear(bot, isBedBlock, BED_SCAN_RADIUS, 4).map((v) => bot.blockAt(v)).filter((block) => block !== null);
+      let beds = findBlocksNear(bot, isBedBlock, BED_SCAN_RADIUS, 4).map((v) => bot.blockAt(v)).filter((block) => block !== null);
+      // Straight after a login the chunks around home may still be arriving:
+      // a resumed sleep failed "no bed at home" a second after every restart
+      // on 2026-12-14, though the bot had been asleep in that bed. Look again.
+      for (let wait = 0; beds.length === 0 && wait < BED_RESCAN_TRIES; wait += 1) {
+        await new Promise<void>((resolve) => setTimeout(resolve, BED_RESCAN_MS));
+        if (this.stopRequested) return this.interruptedResult();
+        beds = findBlocksNear(bot, isBedBlock, BED_SCAN_RADIUS, 4).map((v) => bot.blockAt(v)).filter((block) => block !== null);
+      }
       if (beds.length === 0) return { ok: false, errorCode: "NOT_READY", message: "no bed at home to sleep in", retryable: true };
       const bed = beds[0]!;
       const signal = this.signals?.signal;
