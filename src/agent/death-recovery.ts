@@ -432,7 +432,7 @@ export class DeathRecoveryManager {
         priority: TaskPriority.INTERRUPT,
         source: "maintenance",
         objective: `Re-arm after respawn: ${item}.`,
-        parameters: { item, quantity },
+        parameters: { item, quantity, carried: true },
         workKey: `rearm:${item}`,
       });
     }

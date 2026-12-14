@@ -1221,7 +1221,7 @@ for (const status of [TaskStatus.QUEUED, TaskStatus.PAUSED]) {
       assert.equal(scheduler.claim(), null);
       await h.manager.tick();
       assert.equal(scheduler.active?.type, "ensure_item");
-      assert.deepEqual(scheduler.active?.parameters, { item: "bread", quantity: 6 });
+      assert.deepEqual(scheduler.active?.parameters, { item: "bread", quantity: 6, carried: true });
       assert.deepEqual(tasks.loadUnfinished().filter(task => work.some(w => w.id === task.id)), before);
       assert.equal(h.cancelled.length, 0);
       assert.equal(h.decisionCount, 0);
@@ -1263,7 +1263,7 @@ test("deferred re-arm work does not bypass the bread recovery cooldown", async (
     assert.equal(h.cancelled.length, 0);
     h.advance(60_001);
     await h.manager.tick();
-    assert.deepEqual(h.enqueued.at(-1)?.parameters, { item: "bread", quantity: 6 });
+    assert.deepEqual(h.enqueued.at(-1)?.parameters, { item: "bread", quantity: 6, carried: true });
     assert.ok(h.queued.includes(rearm));
   } finally { h.manager.stop(); }
 });
@@ -1296,7 +1296,7 @@ for (const reason of ["could not return home: failed", "storage unavailable"]) {
     h.bus.emit("task.completed", { task: { ...failure, type: "go_home", parameters: { recoverSupplies: true }, status: TaskStatus.COMPLETED } });
     try {
       await h.manager.tick();
-      if (reason.startsWith("could not return home")) assert.deepEqual(h.enqueued.at(-1)?.parameters, { item: "bread", quantity: 6 });
+      if (reason.startsWith("could not return home")) assert.deepEqual(h.enqueued.at(-1)?.parameters, { item: "bread", quantity: 6, carried: true });
       else assert.equal(h.enqueued.length, 0, "a home arrival cannot repair missing storage");
     } finally { h.manager.stop(); }
   });
@@ -1626,5 +1626,22 @@ test("with no bed at home, the bed comes before the house and the iron kit", asy
   const types = [...h.queued.map((task) => task.type), h.options.scheduler.active?.type].filter(Boolean);
   assert.ok(types.includes("obtain_bed"), types.join(","));
   assert.ok(!types.includes("build_base") && !types.includes("upgrade_equipment"), types.join(","));
+  h.manager.stop();
+});
+
+test("a kit re-arm asks for the items in hand, not merely in the chest", async () => {
+  // 2026-12-14: 759 "Already have 40 cobblestone" re-arms in 30 minutes: the
+  // chest stock satisfied ensure_item, nothing was withdrawn, and readiness
+  // (which counts carried wall blocks) asked again a second later.
+  const h = newHarness(20, 20);
+  h.crisis = null;
+  h.shortage = null;
+  (h.options.state as any).timePhase = "day";
+  h.options.bot.entities = {};
+  (h.options.bot as unknown as { inventory: object }).inventory = { items: () => [{ name: "bread", count: 6 }, ...["stone_sword", "stone_axe", "stone_pickaxe"].map(name => ({ name, count: 1 }))] };
+  await h.manager.tick();
+  const tasks = [...h.queued, h.options.scheduler.active].filter(Boolean) as Array<{ type: string; parameters: Record<string, unknown> }>;
+  const rearm = tasks.find((task) => task.type === "ensure_item" && task.parameters.item === "cobblestone");
+  assert.equal(rearm?.parameters.carried, true, JSON.stringify(tasks.map((task) => task.parameters)));
   h.manager.stop();
 });

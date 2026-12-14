@@ -514,6 +514,9 @@ export class TaskDispatcher {
         const mode = task.type === "ensure_item" ? "ensure" : task.type === "craft_item" ? "craft" : "smelt";
         return this.opts.ensureItem.run(item, quantity, {
           mode,
+          // Kit asked for in hand (wall-in cobblestone): chest stock alone does
+          // not count, or the re-arm loops "Already have 40" forever.
+          keepCarried: task.parameters.carried === true,
           signals,
           resumeState: task.resumeState as { interruptions?: number } | undefined,
         });
