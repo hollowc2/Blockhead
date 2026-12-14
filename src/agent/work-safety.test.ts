@@ -174,3 +174,16 @@ test("sealed in with pillagers outside, the bot holds in the shelter instead of 
     assert.equal(held?.type, "night_shelter");
   } finally { h.close(); }
 });
+
+test("a creeper by a sealed tunnel does not trigger the pillager hold", () => {
+  // 2026-12-14 11:16: branch mining at y=42, a creeper nearby, and the hold
+  // fired "pillagers outside" with no pillager within 64 blocks.
+  const h = harness();
+  try {
+    const bot = h.bot as unknown as { blockAt: (p: Vec3) => { name: string }; entities: Record<number, unknown> };
+    bot.blockAt = (p: Vec3) => ({ name: p.x === 0 && p.z === 0 && (p.y === 64 || p.y === 65) ? "air" : "stone" });
+    bot.entities = { 7: { type: "hostile", name: "creeper", position: new Vec3(10, 64, 0), isValid: true } };
+    h.safety.scan();
+    assert.equal([...h.scheduler.queued, h.scheduler.active].filter(Boolean).some((task) => task!.workKey === "hold-in-shelter"), false);
+  } finally { h.close(); }
+});

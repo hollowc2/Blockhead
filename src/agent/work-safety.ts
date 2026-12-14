@@ -21,11 +21,19 @@ const KIT_WITHOUT_FOOD_MIN_HUNGER = 10;
 /** After a shelter hold ends, the bot gets this long to act before another hold. */
 const HOLD_RETRY_MS = 2 * 60_000;
 
-/** A pillager or other mob the sun does not burn, within crossbow range. */
+/**
+ * Mobs that wait outside a sealed cell and shoot or strike when it opens.
+ * Not creepers: one passing a branch-mine tunnel (a sealed pocket too) at
+ * y=42 held the mining run for a "pillager" hold with no pillager within 64
+ * blocks (2026-12-14 11:16); the shelter exit still minds creepers.
+ */
+const HOLD_FOR_MOBS: ReadonlySet<string> = new Set([...DAYLIGHT_PROOF_MOBS].filter((name) => name !== "creeper"));
+
+/** A pillager or other mob that holds the cell, within crossbow range. */
 function sunProofNear(bot: Bot): boolean {
   const self = bot.entity?.position;
   if (self === undefined || self === null) return false;
-  return Object.values(bot.entities ?? {}).some((entity) => isMobEntity(entity) && DAYLIGHT_PROOF_MOBS.has(entity.name ?? "")
+  return Object.values(bot.entities ?? {}).some((entity) => isMobEntity(entity) && HOLD_FOR_MOBS.has(entity.name ?? "")
     && entity.position !== undefined && entity.position.distanceTo(self) <= DAYLIGHT_PROOF_RADIUS);
 }
 
