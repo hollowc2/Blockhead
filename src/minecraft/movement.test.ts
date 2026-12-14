@@ -5,7 +5,7 @@ import minecraftData from "minecraft-data";
 import { Vec3 } from "vec3";
 import { WorldActionExecutor } from "../agent/world-actions.js";
 import { stopWorldPrimitives } from "../agent/world-actions.js";
-import { climbToward, creativeFlyToAndWait, digToolKind, thriftyPickaxe, hasRoof, nearestShore, stepOffPerch, swimToShore, followPlayer, dropAhead, raceTrip, stepOffPartialBlock, travelAndWait, unwedge, avoidStuckCell, stuckCellCost, travelHomeAndWait, walkToward, equipDigTool, setPickaxeFallback, SWIM_COST, routeEnds, plannedFixtureTouches } from "./movement.js";
+import { climbToward, creativeFlyToAndWait, digToolKind, thriftyPickaxe, hasRoof, nearestShore, stepOffPerch, swimToShore, followPlayer, dropAhead, raceTrip, stepOffPartialBlock, travelAndWait, unwedge, avoidStuckCell, stuckCellCost, travelHomeAndWait, walkToward, equipDigTool, setPickaxeFallback, SWIM_COST, routeEnds, plannedFixtureTouches, plannedHazardDigs } from "./movement.js";
 import { openReachableDoor, configureMovements, walledOffFromHome, withPathfinderDigging } from "./movement.js";
 import prismarineBlock from "prismarine-block";
 import pathfinderPkg from "mineflayer-pathfinder";
@@ -1489,4 +1489,11 @@ test("walkToward in the open never towers up toward a destination above", async 
   assert.equal(hasRoof(bot, new Vec3(0.5, 64, 0.5)), false);
   await walkToward(bot, { x: 3, y: 70, z: 0 }, { timeoutMs: 1_500 });
   assert.equal(placed, 0);
+});
+
+test("plans that dig beside water or under gravel are named", () => {
+  const names: Record<string, string> = { "5,61,0": "water", "9,62,0": "gravel" };
+  const bot = { blockAt: (p: Vec3) => ({ name: names[`${p.x},${p.y},${p.z}`] ?? "stone" }) } as never;
+  const hazards = plannedHazardDigs(bot, [{ toBreak: [{ x: 4, y: 61, z: 0 }, { x: 9, y: 61, z: 0 }, { x: 20, y: 61, z: 0 }] }]);
+  assert.deepEqual(hazards, [{ at: "4,61,0", hazard: "water" }, { at: "9,61,0", hazard: "gravel above" }]);
 });

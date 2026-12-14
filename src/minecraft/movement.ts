@@ -293,6 +293,27 @@ function breakPolicy(bot: Bot, touched: ReadonlyArray<{ name: string; action: "b
   }
 }
 
+const LIQUID_NAME = /^(water|lava|flowing_water|flowing_lava|bubble_column)$/;
+const FALLING_NAME = /^(sand|red_sand|gravel|suspicious_sand|suspicious_gravel)$|concrete_powder$/;
+
+/** Cells a planned path would dig that touch a liquid or hold up sand or gravel. */
+export function plannedHazardDigs(bot: Pick<Bot, "blockAt">, path: ReadonlyArray<{ toBreak?: Array<{ x: number; y: number; z: number }> }>): Array<{ at: string; hazard: string }> {
+  const out: Array<{ at: string; hazard: string }> = [];
+  const nameAt = (x: number, y: number, z: number): string => bot.blockAt?.(new Vec3(x, y, z))?.name ?? "";
+  for (const node of path.slice(0, 64)) {
+    for (const at of node.toBreak ?? []) {
+      const x = Math.floor(at.x), y = Math.floor(at.y), z = Math.floor(at.z);
+      const liquid = [[0, 1, 0], [1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1]].map(([dx, dy, dz]) => nameAt(x + dx!, y + dy!, z + dz!)).find((name) => LIQUID_NAME.test(name));
+      const above = nameAt(x, y + 1, z);
+      const hazard = liquid !== undefined ? liquid : FALLING_NAME.test(above) ? `${above} above` : null;
+      if (hazard === null) continue;
+      out.push({ at: `${x},${y},${z}`, hazard });
+      if (out.length >= 8) return out;
+    }
+  }
+  return out;
+}
+
 export function configureMovements(bot: Bot, movements: Pathfinder.Movements): void {
   correctDoorwayPath(bot);
   // Routes go around where the bot recently died or was overrun.
@@ -1947,6 +1968,11 @@ export async function raceTrip(
     // Name every built block a plan would break or place against, always.
     const touched = plannedFixtureTouches(bot, result.path);
     if (touched.length > 0) logger.warn({ touched, pathLength: result.path.length, policy: breakPolicy(bot, touched) }, "trip: plan touches a built block");
+    // collectblock turns dontCreateFlow and dontMineUnderFallingBlock off on
+    // the shared Movements for good. Before deciding whether to turn them
+    // back on, count the plans that rely on it (2026-12-13).
+    const hazards = plannedHazardDigs(bot, result.path);
+    if (hazards.length > 0) logger.info({ hazards, pathLength: result.path.length }, "trip: plan digs beside liquid or under a falling block");
     if (updates > 4 && result.status === "success") return;
     if (updates > 12) return;
     logger.info({ status: result.status, pathLength: result.path.length, visitedNodes: result.visitedNodes, ms: result.time }, "trip: path update");
