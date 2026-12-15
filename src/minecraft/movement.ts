@@ -1314,6 +1314,7 @@ export async function walkToward(
 ): Promise<{ arrived: boolean; distance: number }> {
   const range = options.range ?? ARRIVE_RANGE;
   const deadline = Date.now() + (options.timeoutMs ?? 60_000);
+  await waitForMovementHold(options);
   const self = bot.entity;
   if (self === null) return { arrived: false, distance: -1 };
 
@@ -2365,6 +2366,34 @@ function boxedInByOwnFill(bot: Bot, position: Vec3): boolean {
   return sides.every(solid => solid.length > 0) && sides.some(solid => solid.every(block => isOwnFillBlock(block!.name)));
 }
 
+/**
+ * True while a survival reflex owns the controls: the breath watch steering
+ * a drowning bot to air. New routes wait for it. On 2026-12-15 (death 678)
+ * the bot fell into a flooded pocket at 535,36,344 with air three blocks
+ * away; for ten seconds the branch mine's retrace, the trip home, its
+ * walkToward fallback and a food run each started a route, the watch
+ * dropped each one, none of them let it swim, and the bot drowned.
+ */
+let movementHold: (() => boolean) | null = null;
+/** Longest a route waits on the hold: the air bar is gone well before this. */
+const MOVEMENT_HOLD_MAX_MS = 20_000;
+const MOVEMENT_HOLD_POLL_MS = 100;
+
+export function setMovementHold(hold: (() => boolean) | null): void {
+  movementHold = hold;
+}
+
+/** Wait, bounded and abortable, while a survival reflex owns the controls. */
+export async function waitForMovementHold(options: { signal?: AbortSignal; shouldAbort?: () => boolean } = {}, now: () => number = Date.now): Promise<void> {
+  if (movementHold?.() !== true) return;
+  logger.info("route held: the breath watch is swimming to air");
+  const until = now() + MOVEMENT_HOLD_MAX_MS;
+  while (movementHold?.() === true && now() < until) {
+    if (options.signal?.aborted === true || options.shouldAbort?.() === true) return;
+    await new Promise<void>((resolve) => setTimeout(resolve, MOVEMENT_HOLD_POLL_MS));
+  }
+}
+
 /** Known way up from where the bot stands (a dug mineshaft), or null. */
 export type EscapeRouteProvider = (position: { x: number; y: number; z: number }, dimension: string) => Array<{ x: number; y: number; z: number }> | null;
 let escapeRouteProvider: EscapeRouteProvider | null = null;
@@ -2496,6 +2525,7 @@ export function travelHomeAndWait(bot: Bot, home: HomeLocation, options: TravelW
 }
 
 async function travelHomeAndWaitTraced(bot: Bot, home: HomeLocation, options: TravelWaitOptions): Promise<TravelWaitResult> {
+  await waitForMovementHold(options);
   await climbOutFirst(bot, { y: home.y }, options);
   const allowDig = options.allowDig ?? true;
   const result = interruptedTrip(await withPathfinderDigging(bot, allowDig, () => travelHomeAndWaitImpl(bot, home, options)), options);
@@ -2769,6 +2799,7 @@ function flooredPoint(point: { x: number; y: number; z: number } | null | undefi
 }
 
 async function travelAndWaitTraced(bot: Bot, location: Location, options: TravelWaitOptions): Promise<TravelWaitResult> {
+  await waitForMovementHold(options);
   await climbOutFirst(bot, location, options);
   const allowDig = options.allowDig ?? true;
   const result = interruptedTrip(await withPathfinderDigging(bot, allowDig, () => travelAndWaitImpl(bot, location, options)), options);

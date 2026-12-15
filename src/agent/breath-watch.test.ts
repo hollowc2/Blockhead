@@ -88,3 +88,39 @@ test("an escape from under a ceiling keeps steering until the body, not just the
   watch.check();
   assert.equal(controls.forward, false, "clear of the ceiling: just swim up");
 });
+
+test("routes wait while the watch swims a drowning bot to air", async () => {
+  // Death 678 (2026-12-15): four routes in ten seconds took the controls
+  // from the watch in a flooded pocket with air three blocks away.
+  const { setMovementHold, waitForMovementHold } = await import("../minecraft/movement.js");
+  const bot = {
+    entity: { position: { offset: () => ({ floored: () => ({ x: 0, y: 61, z: 0 }) }), floored: () => ({ x: 0, y: 60, z: 0 }) } },
+    health: 10, oxygenLevel: 4,
+    blockAt: () => ({ name: "water" }),
+    setControlState: () => undefined,
+    pathfinder: { isMoving: () => false },
+  } as any;
+  const watch = new BreathWatch({ bot, logger: { warn: () => undefined } as any });
+  assert.equal(watch.holdingControls, false, "nothing to hold before the watch acts");
+  watch.check();
+  assert.equal(watch.holdingControls, true);
+  setMovementHold(() => watch.holdingControls);
+  try {
+    let released = false;
+    const route = waitForMovementHold().then(() => { released = true; });
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    assert.equal(released, false, "the route waits");
+    bot.oxygenLevel = 20;
+    bot.blockAt = () => ({ name: "air" });
+    watch.check();
+    await route;
+    assert.equal(released, true, "and goes once the bot breathes");
+    const aborted = new AbortController();
+    aborted.abort();
+    bot.oxygenLevel = 4; bot.blockAt = () => ({ name: "water" });
+    watch.check();
+    await waitForMovementHold({ signal: aborted.signal }); // returns at once
+  } finally {
+    setMovementHold(null);
+  }
+});

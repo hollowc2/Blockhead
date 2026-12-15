@@ -115,7 +115,7 @@ import type { DashboardSnapshot } from "./dashboard/types.js";
 import { enableCreativeFlight } from "./minecraft/mode.js";
 import { DestructiveAuthorizationRegistry } from "./policy/destructive-authorization.js";
 import { mineshaftExitRoute, TerrainProjectRunner } from "./skills/terrain-project.js";
-import { setEscapeRouteProvider, setPickaxeFallback, setHomingRecovery } from "./minecraft/movement.js";
+import { setEscapeRouteProvider, setMovementHold, setPickaxeFallback, setHomingRecovery } from "./minecraft/movement.js";
 import { setBlockLedgerObserver } from "./minecraft/primitives.js";
 import { PlacedBlocksRepository } from "./memory/placed-blocks.js";
 import { craftPickaxeInField, recoverSuppliesInField } from "./skills/field-craft.js";
@@ -1031,7 +1031,8 @@ const developLand = new DevelopLandRunner({ bot, state, logger, reservedCells: (
   bot.once("end", () => hungerWatch.detach());
   const breathWatch = new BreathWatch({ bot, logger });
   breathWatch.attach();
-  bot.once("end", () => breathWatch.detach());
+  setMovementHold(() => breathWatch.holdingControls);
+  bot.once("end", () => { breathWatch.detach(); setMovementHold(null); });
   bot.on("end", () => publicInteractions.cancel());
   bot.on("death", () => publicInteractions.cancel());
   bindPublicOwnerChatInterrupt(bot, config.agent?.owner ?? "Corey", () => publicInteractions.cancel());

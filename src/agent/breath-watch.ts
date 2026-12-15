@@ -91,6 +91,14 @@ export class BreathWatch {
 
   constructor(private readonly opts: BreathWatchOptions) {}
 
+  /**
+   * True while the watch must keep the controls: swimming for air under a
+   * ceiling, or nearly out of it. Routes wait on this (`setMovementHold`).
+   */
+  get holdingControls(): boolean {
+    return this.surfacing && (this.escaping || (this.opts.bot.oxygenLevel ?? 20) <= CRITICAL_OXYGEN);
+  }
+
   attach(): void {
     if (this.timer !== null) return;
     this.timer = setInterval(() => this.check(), CHECK_INTERVAL_MS);
