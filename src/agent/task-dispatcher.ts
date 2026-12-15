@@ -142,8 +142,9 @@ export class TaskDispatcher {
   private readonly opts: TaskDispatcherOptions;
   private readonly unsubscribe: () => void;
   private readonly executions = new Set<Promise<void>>();
-  /** Task ids with an execution in flight; a second start is ignored. */
+  /** Serialize executions of a task across activation and cleanup. */
   private readonly running = new Set<string>();
+  private disposed = false;
 
   constructor(options: TaskDispatcherOptions) {
     this.opts = options;
@@ -155,6 +156,7 @@ export class TaskDispatcher {
    * the old one must release its listener or it accumulates per attempt.
    */
   dispose(): void {
+    this.disposed = true;
     this.unsubscribe();
   }
 
@@ -183,24 +185,29 @@ export class TaskDispatcher {
 
   /** Run the skill for an ACTIVE task and settle it. Boot entry point too. */
   async execute(task: Task): Promise<void> {
-    if (task.status !== TaskStatus.ACTIVE) return;
+    const { scheduler } = this.opts;
+    if (this.disposed || task.status !== TaskStatus.ACTIVE || scheduler.active !== task) return;
     // A watch that claims during login activates (and so starts) the task;
     // the spawn handler then "resumes" the same active task. Run it once.
-    if (this.running.has(task.id)) {
-      this.opts.logger.debug({ taskId: task.id }, "task already executing; duplicate start ignored");
-      return;
-    }
+    if (this.running.has(task.id)) return;
+    const { signal } = scheduler.signalsFor(task);
     this.running.add(task.id);
     try {
       // One trace tree per run: the task span covers execution and
       // settlement, so its status is what the scheduler made of the result.
-      await withSpan("task", task.type, () => this.executeOnce(task), {
+      await withSpan("task", task.type, () => this.executeOnce(task, signal), {
         taskId: task.id,
         attrs: { source: task.source, priority: task.priority, attempts: task.attempts ?? 0, ...(task.projectId === undefined ? {} : { projectId: task.projectId }) },
         settle: () => taskSpanVerdict(task),
       });
     } finally {
       this.running.delete(task.id);
+      // A requeue can activate the same task before this run has finished
+      // cleanup. Start that activation now, if it still owns the slot.
+      const active = scheduler.active;
+      if (!this.disposed && active?.id === task.id && !scheduler.isActiveRun(task, signal)) {
+        this.executeTracked(active);
+      }
     }
   }
 
@@ -214,14 +221,14 @@ export class TaskDispatcher {
     catch { return false; }
   }
 
-  private async executeOnce(task: Task): Promise<void> {
-    const signals = this.opts.scheduler.signalsFor(task);
+  private async executeOnce(task: Task, signal: AbortSignal): Promise<void> {
+    const { scheduler } = this.opts;
     const dimension = normalizeDimension(this.opts.bot.game.dimension ?? this.opts.state.self.dimension ?? "");
     const authorization = task.projectId === undefined || this.opts.destructiveAuthorizations === undefined || this.opts.state.worldId === null
       ? null
       : this.opts.destructiveAuthorizations.contextFor(task.id, task.projectId, this.opts.state.worldId, dimension);
-    const run = typeof this.opts.scheduler.runWorldAction === "function"
-      ? this.opts.scheduler.runWorldAction(task.id, signals.signal, () => this.tracedSkill(task), {
+    const run = typeof scheduler.runWorldAction === "function"
+      ? scheduler.runWorldAction(task.id, signal, () => this.tracedSkill(task), {
         authorization: authorization ?? undefined,
         beforeMutation: (mutation: WorldMutation) => {
           const point = mutation.point ?? this.opts.bot.entity?.position;
@@ -251,6 +258,7 @@ export class TaskDispatcher {
       : this.tracedSkill(task);
     let timer: ReturnType<typeof setTimeout> | undefined;
     const progressTimer = setInterval(() => {
+      if (!scheduler.isActiveRun(task, signal)) return;
       heartbeat(this.opts.logger, this.opts.bot, {
         task,
         primitive: task.phase ?? task.type,
@@ -259,31 +267,30 @@ export class TaskDispatcher {
         pathfinderState: this.opts.bot.pathfinder?.goal ? "active" : "idle",
       });
       const last = task.lastProgressAt === undefined ? Date.now() : Date.parse(task.lastProgressAt);
-      if (Date.now() - last > PROGRESS_STALL_TIMEOUT_MS) {
+      if (Date.now() - last > PROGRESS_STALL_TIMEOUT_MS && !scheduler.interruptPending) {
         const resumable = this.isResumable(task);
         this.opts.logger.warn({ taskId: task.id, phase: task.phase ?? null, progressFingerprint: task.progressFingerprint ?? null, resumable }, resumable ? "task progress watchdog requested pause" : "task progress watchdog requested cancellation");
-        if (resumable) this.opts.scheduler.requestPause();
-        else this.opts.scheduler.requestCancel();
+        if (resumable) scheduler.requestPause();
+        else scheduler.requestCancel();
       }
     }, PROGRESS_POLL_MS);
     progressTimer.unref?.();
     try {
       const timeout = new Promise<never>((_, reject) => {
         timer = setTimeout(() => {
+          if (!scheduler.isActiveRun(task, signal)) return;
           // Resumable construction yields at its checkpoint instead of being
           // cancelled, so its persisted progress can be resumed later.
-          if (this.isResumable(task)) this.opts.scheduler.requestPause();
-          else this.opts.scheduler.requestCancel();
+          if (!scheduler.interruptPending) {
+            if (this.isResumable(task)) scheduler.requestPause();
+            else scheduler.requestCancel();
+          }
           reject(new Error(`skill execution timed out after ${skillTimeoutMs(task)}ms`));
         }, skillTimeoutMs(task));
       });
       let result: SkillResult;
       try {
         result = await Promise.race([run, timeout]);
-        // Complete session-scoped primitive cleanup before settling the task.
-        // Scheduler settlement may synchronously activate the next task; doing
-        // this only in finally allowed that task to start during cleanup.
-        await stopWorldPrimitives(this.opts.bot);
       } catch (err) {
         // Never release the active task's ownership while the skill is still
         // in flight. Await its acknowledgement before settling/replacing.
@@ -291,9 +298,14 @@ export class TaskDispatcher {
           await run.catch(() => undefined);
         }
         throw err;
+      } finally {
+        clearTimeout(timer);
+        clearInterval(progressTimer);
       }
-      const scheduler = this.opts.scheduler;
-      if (scheduler.active?.id !== task.id) return;
+      // Stop the primitives before settlement can activate replacement work.
+      // The skill deadline ends when the skill settles, before this cleanup.
+      await stopWorldPrimitives(this.opts.bot);
+      if (!scheduler.isActiveRun(task, signal)) return;
       if (scheduler.interruptPending) {
         // The interrupt arrived after the skill's last checkpoint; settle it
         // here so a missed checkpoint never wedges the queue. A run that
@@ -311,10 +323,9 @@ export class TaskDispatcher {
         ? `skill execution timed out after ${skillTimeoutMs(task)}ms`
         : `execution threw: ${String(err)}`;
       this.opts.logger.error({ err: String(err), taskId: task.id }, "task execution threw");
-      if (timer !== undefined) clearTimeout(timer);
-      const scheduler = this.opts.scheduler;
-      if (scheduler.active?.id === task.id) {
+      if (scheduler.isActiveRun(task, signal)) {
         await stopWorldPrimitives(this.opts.bot);
+        if (!scheduler.isActiveRun(task, signal)) return;
         if (scheduler.interruptPending) scheduler.settleInterrupted();
         else if (isAbortError(err) && this.isResumable(task)) {
           // A stray abort (restart, reconnect, a torn-down primitive) is not
@@ -334,8 +345,8 @@ export class TaskDispatcher {
       // bootstrap); stopping again here would kill *its* pathfinder goal
       // mid-trip (the "GoalChanged" failures). Only clean up when nothing
       // else has taken over.
-      const activeId = this.opts.scheduler.active?.id ?? null;
-      const leaseOwner = this.opts.scheduler.worldActionOwner;
+      const activeId = scheduler.active?.id ?? null;
+      const leaseOwner = scheduler.worldActionOwner;
       if ((activeId === null || activeId === task.id) && (leaseOwner === null || leaseOwner === task.id)) {
         await stopWorldPrimitives(this.opts.bot);
       }
@@ -345,12 +356,10 @@ export class TaskDispatcher {
       // acquire the lease before this finally block runs. Only this task's
       // own surviving lease is stale; do not misdiagnose a new background
       // probe that started after settlement.
-      if (this.opts.scheduler.worldActionOwner === task.id) {
-        try { this.opts.scheduler.assertWorldActionAvailable(); }
+      if (scheduler.worldActionOwner === task.id) {
+        try { scheduler.assertWorldActionAvailable(); }
         catch (err) { this.opts.logger.error({ taskId: task.id, err: String(err) }, "stale world primitive after task cleanup"); }
       }
-      if (timer !== undefined) clearTimeout(timer);
-      clearInterval(progressTimer);
     }
   }
 

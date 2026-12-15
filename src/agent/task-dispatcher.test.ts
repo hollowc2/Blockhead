@@ -1,8 +1,131 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test, type TestContext } from "node:test";
+import { Vec3 } from "vec3";
 import { EventBus } from "../events/bus.js";
+import { AppDatabase } from "../memory/database.js";
+import { MIGRATIONS } from "../memory/migrations.js";
+import { TasksRepository } from "../memory/tasks.js";
+import type { SkillResult } from "../skills/skill-library.js";
+import { Scheduler, type TaskSignals } from "./scheduler.js";
 import { TaskDispatcher, type TaskDispatcherOptions, deepOwnFill } from "./task-dispatcher.js";
 import { TaskPriority, TaskStatus, type Task } from "./task.js";
+import { ActionWatchdog } from "./watchdog.js";
+
+function dispatcherHarness(
+  t: TestContext,
+  collect: (resource: string, signals: TaskSignals) => SkillResult | Promise<SkillResult>,
+  stop: () => void | Promise<void>,
+) {
+  const db = new AppDatabase(":memory:");
+  db.runMigrations(MIGRATIONS);
+  const bus = new EventBus();
+  const tasks = new TasksRepository(db);
+  const watchdog = new ActionWatchdog();
+  const scheduler = new Scheduler({ bus, tasks, watchdog });
+  const dispatcher = new TaskDispatcher({
+    bus, scheduler, watchdog,
+    bot: { entity: { position: new Vec3(0, 64, 0) }, game: { dimension: "overworld" }, inventory: { items: () => [] }, health: 20, pvp: { stop } },
+    state: { worldId: 1, self: {}, home: null },
+    config: {},
+    collect: { run: (resource: string, _quantity: number, options: { signals: TaskSignals }) => collect(resource, options.signals) },
+    logger: { debug() {}, info() {}, warn() {}, error() {} },
+  } as unknown as TaskDispatcherOptions);
+  t.after(() => { dispatcher.dispose(); db.close(); });
+  const enqueue = (resource: string, executionPolicy?: Task["executionPolicy"]): Task => scheduler.enqueue({
+    type: "collect_resource", priority: TaskPriority.BACKGROUND, source: "background", objective: `collect ${resource}`,
+    parameters: { resource, quantity: 4 }, executionPolicy,
+  });
+  return { bus, dispatcher, scheduler, tasks, enqueue };
+}
+
+const nextTurn = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
+
+test("a reactivated task starts once its previous execution finishes cleanup", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const cleanupStarted = Promise.withResolvers<void>();
+  const finishCleanup = Promise.withResolvers<void>();
+  let activations = 0;
+  let runs = 0;
+  let stops = 0;
+  let firstSignals: TaskSignals | undefined;
+  const { bus, dispatcher, scheduler, tasks, enqueue } = dispatcherHarness(t, (_resource, signals) => {
+    if (++runs === 1) {
+      firstSignals = signals;
+      signals.checkpoint({ gathered: 1 });
+      return { ok: true, status: "partial", message: "first slice finished" };
+    }
+    assert.equal(firstSignals?.checkpoint({ gathered: 0 }), false, "a late checkpoint belongs to the previous activation");
+    return { ok: true, status: "completed" };
+  }, () => {
+    if (++stops !== 2) return;
+    cleanupStarted.resolve();
+    return finishCleanup.promise;
+  });
+  bus.on("task.activated", () => { activations++; });
+  const task = enqueue("oak_log", "resumable");
+  scheduler.claim();
+  dispatcher.executeTracked(task); // The spawn path can also see this activation.
+  await cleanupStarted.promise;
+  try {
+    t.mock.timers.tick(1);
+    assert.equal(activations, 2, "scheduler reactivated the task during cleanup");
+    assert.equal(runs, 1, "replacement must wait for cleanup");
+  } finally {
+    finishCleanup.resolve();
+  }
+  await dispatcher.waitForIdle();
+  assert.equal(runs, 2);
+  assert.equal(tasks.get(task.id)?.status, TaskStatus.COMPLETED);
+  assert.equal(scheduler.active, null);
+});
+
+test("a completed task's timer cannot cancel the next task during cleanup", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "setInterval", "Date"], now: Date.now() });
+  const finishFirst = Promise.withResolvers<SkillResult>();
+  const finishNext = Promise.withResolvers<SkillResult>();
+  const cleanupStarted = Promise.withResolvers<void>();
+  const finishCleanup = Promise.withResolvers<void>();
+  const nextStarted = Promise.withResolvers<TaskSignals>();
+  let firstSignals: TaskSignals | undefined;
+  let stops = 0;
+  const { dispatcher, scheduler, tasks, enqueue } = dispatcherHarness(t, (resource, signals) => {
+    if (resource === "oak_log") {
+      firstSignals = signals;
+      return finishFirst.promise;
+    }
+    nextStarted.resolve(signals);
+    return finishNext.promise;
+  }, () => {
+    if (++stops !== 2) return;
+    cleanupStarted.resolve();
+    return finishCleanup.promise;
+  });
+  const first = enqueue("oak_log");
+  scheduler.claim();
+  await nextTurn();
+  assert.ok(firstSignals);
+  for (let minute = 0; minute < 9; minute++) {
+    t.mock.timers.tick(60_000);
+    firstSignals.checkpoint({ gathered: minute });
+    await nextTurn();
+  }
+  t.mock.timers.tick(59_999);
+  finishFirst.resolve({ ok: true, status: "completed" });
+  await cleanupStarted.promise;
+  assert.equal(tasks.get(first.id)?.status, TaskStatus.COMPLETED);
+  const next = enqueue("birch_log");
+  scheduler.claim();
+  const nextSignals = await nextStarted.promise;
+  try {
+    t.mock.timers.tick(1);
+    assert.equal(nextSignals.signal.aborted, false, "the first task's deadline elapsed during the next execution");
+  } finally {
+    finishCleanup.resolve();
+    finishNext.resolve({ ok: true, status: "completed" });
+    await dispatcher.waitForIdle();
+  }
+  assert.equal(tasks.get(next.id)?.status, TaskStatus.COMPLETED);
+});
 
 function dispatcher(): TaskDispatcher {
   return new TaskDispatcher({ bus: new EventBus(), scheduler: { signalsFor: () => ({ checkpoint: () => true, signal: new AbortController().signal, cancelled: false }) }, buildProjects: { getProject: () => null } } as unknown as TaskDispatcherOptions);

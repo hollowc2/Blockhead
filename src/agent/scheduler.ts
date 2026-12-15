@@ -370,15 +370,18 @@ export class Scheduler {
     logger.info({ taskId: this.activeTask.id }, "cancel requested for active task");
   }
 
-  /**
-   * Signals for the skill currently executing `task`. Stale-safe: if the
-   * scheduler has already moved on to another task the checkpoint is a no-op
-   * returning true, so an overrunning run can never corrupt the new task.
-   */
+  /** Each activation has its own signal, including when the same task resumes. */
+  isActiveRun(task: Task, signal: AbortSignal): boolean {
+    return this.activeTask === task && this.activeController?.signal === signal;
+  }
+
+  /** Signals and checkpoint ownership for the current activation of `task`. */
   signalsFor(task: Task): TaskSignals {
+    const controller = this.activeTask === task ? this.activeController : null;
+    const signal = controller?.signal ?? AbortSignal.abort();
     return {
       checkpoint: (state): boolean => {
-        if (this.activeTask !== task) return false;
+        if (!this.isActiveRun(task, signal)) return false;
         task.lastProgressAt = new Date().toISOString();
         if (state && typeof state === "object") {
           const record = state as Record<string, unknown>;
@@ -388,7 +391,7 @@ export class Scheduler {
         this.checkpoint(state);
         return this.interrupt === null;
       },
-      signal: this.activeController?.signal ?? AbortSignal.abort(),
+      signal,
       get cancelled() { return this.signal.aborted; },
     };
   }
