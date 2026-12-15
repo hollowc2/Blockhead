@@ -212,9 +212,10 @@ export class DeathRecoveryRunner {
     // trip back into the caves at 9,48,6 died there twice in four minutes
     // (deaths 85, 86 at 20:36 and 20:40, 2026-10-05).
     const worldId = this.opts.state.worldId;
-    const earlier = worldId === null ? null : recentDeathNearby(this.opts.deaths.list(worldId, 10), params, Date.now());
+    const covered = underCover((x, y, z) => bot.blockAt(new Vec3(x, y, z)), params);
+    const earlier = worldId === null ? null : recentDeathNearby(this.opts.deaths.list(worldId, 10), params, Date.now(), covered);
     if (earlier !== null) {
-      logger.warn({ deathId: params.deathId, earlierDeathId: earlier.id }, "death site is near another recent death; not going back");
+      logger.warn({ deathId: params.deathId, earlierDeathId: earlier.id, underCover: covered }, "death site is near another recent death; not going back");
       return this.finish(params, data, signals, baseline, "too_dangerous", false, startedAt);
     }
     const flooded = floodedSite((x, y, z) => bot.blockAt(new Vec3(x, y, z))?.name ?? null, params);
@@ -581,7 +582,6 @@ const SPARE_TOOLS = {
   pickaxe: ["iron_pickaxe", "stone_pickaxe", "wooden_pickaxe"],
 } as const;
 
-/** Another death this close to a site makes the site a trap. */
 /**
  * Why a death site is flooded, or null: water at the body or the head, or
  * lava close by. The bot can neither fight nor wall in while swimming, and
@@ -612,25 +612,58 @@ export function atGuardedSite(self: { x: number; y: number; z: number } | null, 
   return Math.hypot(self.x - site.x, self.y - site.y, self.z - site.z) <= GUARDED_SITE_LEAVE_RADIUS;
 }
 
+/** Another death this close to a site makes the site a trap... */
 const DEATH_TRAP_RADIUS = 24;
-/** ...when it was this recent. */
-const DEATH_TRAP_WINDOW_MS = 2 * 60 * 60_000;
+/** ...when it was this recent: the same fight, still going on. */
+const DEATH_TRAP_FIGHT_MS = 20 * 60_000;
+/**
+ * ...or this recent, for a site under cover. Caves stay full: the trap at
+ * 9,48,6 (2026-10-05) killed an hour after the first death there. On the
+ * surface two hours was far too long: home is where most deaths happen, so
+ * a death 19 blocks from the door in the morning was written off for one 90
+ * minutes earlier, and a full iron kit with shield despawned (deaths 676,
+ * 677, 2026-12-15); 11 of 17 recoveries that day were skipped this way. The
+ * guard checks on the way still keep the bot out of a camped site.
+ */
+const DEATH_TRAP_CAVE_MS = 2 * 60 * 60_000;
+/** Blocks above a site checked for a roof. */
+const ROOF_SCAN = 48;
 
 /**
- * An earlier death (not `site` itself) within DEATH_TRAP_RADIUS of the site
- * in the last DEATH_TRAP_WINDOW_MS, or null.
+ * An earlier death (not `site` itself) within DEATH_TRAP_RADIUS of the site,
+ * in the last DEATH_TRAP_FIGHT_MS or, for a site `underCover`, the last
+ * DEATH_TRAP_CAVE_MS; or null.
  */
 export function recentDeathNearby(
   deaths: readonly { id: number; x: number; y: number; z: number; createdAt: string }[],
   site: { deathId: number; x: number; y: number; z: number },
   now: number,
+  underCover = true,
 ): { id: number } | null {
+  const window = underCover ? DEATH_TRAP_CAVE_MS : DEATH_TRAP_FIGHT_MS;
   for (const death of deaths) {
     if (death.id === site.deathId || death.id > site.deathId) continue;
-    if (now - Date.parse(death.createdAt) > DEATH_TRAP_WINDOW_MS) continue;
+    if (now - Date.parse(death.createdAt) > window) continue;
     if (Math.hypot(death.x - site.x, death.y - site.y, death.z - site.z) <= DEATH_TRAP_RADIUS) return { id: death.id };
   }
   return null;
+}
+
+/**
+ * True unless the site sees the sky: a solid block other than leaves within
+ * ROOF_SCAN above it, or an unloaded block (unknown counts as a cave).
+ */
+export function underCover(
+  block: (x: number, y: number, z: number) => { name: string; boundingBox: string } | null,
+  site: { x: number; y: number; z: number },
+): boolean {
+  const x = Math.floor(site.x), y = Math.floor(site.y), z = Math.floor(site.z);
+  for (let dy = 2; dy <= ROOF_SCAN; dy++) {
+    const above = block(x, y + dy, z);
+    if (above === null) return true;
+    if (above.boundingBox === "block" && !above.name.endsWith("_leaves")) return true;
+  }
+  return false;
 }
 
 /**

@@ -394,6 +394,28 @@ test("a death site near another recent death is a trap, not a recovery trip", as
   assert.equal(recentDeathNearby(deaths.slice(0, 1).concat(deaths.slice(2)), { deathId: 84, x: 2, y: 52, z: 8 }, now), null, "too long ago");
 });
 
+test("on the surface only a death in the same fight makes a trap", async () => {
+  // Death 677 (13:15, 2026-12-15): 19 blocks from home in the morning with
+  // an iron kit and shield, written off for death 676 by the door at 11:45.
+  const { recentDeathNearby } = await import("./death-recovery.js");
+  const now = Date.parse("2026-12-15T21:15:36Z");
+  const site = { deathId: 677, x: 480, y: 72, z: 346 };
+  const earlier = [{ id: 676, x: 497, y: 69, z: 342, createdAt: "2026-12-15T19:45:01Z" }];
+  assert.equal(recentDeathNearby(earlier, site, now, false), null, "an old surface death is no trap");
+  assert.deepEqual(recentDeathNearby(earlier, site, now, true), { id: 676 }, "under cover it still is");
+  const sameFight = [{ id: 676, x: 497, y: 69, z: 342, createdAt: "2026-12-15T21:14:40Z" }];
+  assert.deepEqual(recentDeathNearby(sameFight, site, now, false), { id: 676 });
+});
+
+test("a death site sees the sky through air and leaves, not through rock", async () => {
+  const { underCover } = await import("./death-recovery.js");
+  const site = { x: 0.5, y: 64, z: 0.5 };
+  const open = (_x: number, y: number, _z: number) => ({ name: y === 70 ? "oak_leaves" : "air", boundingBox: y === 70 ? "block" : "empty" });
+  assert.equal(underCover(open, site), false);
+  assert.equal(underCover((x, y, z) => (y === 80 ? { name: "stone", boundingBox: "block" } : open(x, y, z)), site), true);
+  assert.equal(underCover((x, y, z) => (y === 90 ? null : open(x, y, z)), site), true, "unloaded counts as covered");
+});
+
 test("a nearby target with no observed combat progress releases the fight early", async (t) => {
   t.mock.timers.enable({ apis: ["setInterval", "Date"] });
   const h = harness();
