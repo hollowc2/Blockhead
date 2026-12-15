@@ -67,3 +67,13 @@ test("at dawn the sleep task stands down instead of failing", async () => {
   assert.equal(result.ok, true);
   assert.equal(slept(), false);
 });
+
+test("banking spare bread before bed never keeps the bot out of it", async () => {
+  // 2026-12-15: no food reached the chest all day; each death took it all.
+  // With no chest to be found the deposit fails, and the bot still sleeps.
+  const { bot, slept } = bedroomBot(18_000, bed);
+  bot.inventory.items = () => [{ name: "bread", count: 40, type: 1 }];
+  const { result } = await sleepIn(bot);
+  assert.equal(result.ok, true, result.message);
+  assert.equal(slept(), true);
+});

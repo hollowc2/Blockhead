@@ -232,7 +232,7 @@ const COLLECT_TIMEOUT_MS = 240_000;
 /** Furthest radius the hunt expands to when the config omits `bootstrap.hunt_max_radius`. */
 const DEFAULT_HUNT_MAX_RADIUS = 1024;
 /** Food items the bot keeps carried when depositing a hunt. */
-const FOOD_CARRY_RESERVE = 16;
+export const FOOD_CARRY_RESERVE = 16;
 /** Failed kills of passive animals tolerated in one hunt run. */
 const MAX_KILL_FAILURES = 3;
 /** Remembered animal sightings (bounded) and how long one stays useful. */

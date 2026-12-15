@@ -6,11 +6,12 @@ import type { TaskSignals } from "../agent/scheduler.js";
 import type { MinecraftConfig } from "../config/schema.js";
 import type { StorageRepository } from "../memory/storage.js";
 import { bareName, findItem, hasItem } from "../minecraft/inventory.js";
-import { withdrawFromHomeChest } from "../minecraft/containers.js";
+import { deliverCarriedItems, withdrawFromHomeChest } from "../minecraft/containers.js";
 import { findBlocksNear } from "../minecraft/world.js";
 import { travelAndWait, travelHomeAndWait } from "../minecraft/movement.js";
 import { HOSTILE_MOB_NAMES, isMobEntity } from "../policy/combat.js";
 import { TOOL_FAMILIES } from "./expedition.js";
+import { FOOD_CARRY_RESERVE, FOOD_ITEM_NAMES } from "./gather-food.js";
 import { sleep as waitMs, withTimeout, type SkillResult } from "./skill-library.js";
 import { throwIfAborted } from "../agent/world-actions.js";
 import { cancelEating, digBedHeadroom, eatFood, equipAllArmor, equipItem, equipToolForBlock, sleepAt, wakeBot } from "../minecraft/primitives.js";
@@ -128,6 +129,8 @@ export class UtilityRunner {
       if (beds.length === 0) return { ok: false, errorCode: "NOT_READY", message: "no bed at home to sleep in", retryable: true };
       const bed = beds[0]!;
       const signal = this.signals?.signal;
+      await this.bankFood(bot);
+      if (this.stopRequested) return this.interruptedResult();
       if (!thundering(bot) && bot.time.timeOfDay > DAWN_TICK) return { ok: true, message: "Morning already." };
       try {
         await this.clearBedHeadroom(bot, bed);
@@ -183,6 +186,25 @@ export class UtilityRunner {
       }
       return { ok: true, message: "Slept." };
     });
+  }
+
+  /**
+   * Put the food beyond the carry reserve in the home chest. Farm runs only
+   * delivered at their very end, and the defense reflex cut every one short:
+   * on 2026-12-15 no food reached the chest all day, each of 17 deaths took
+   * all the bread carried (24, 42, 23 loaves), and every respawn began with
+   * a hunger emergency. Bedtime finds the bot at home every night.
+   */
+  private async bankFood(bot: Bot): Promise<void> {
+    const carried = bot.inventory.items().reduce((sum, item) => sum + (FOOD_ITEM_NAMES[bareName(item.name)] === true ? item.count : 0), 0);
+    if (carried <= FOOD_CARRY_RESERVE) return;
+    try {
+      const stored = await deliverCarriedItems(bot, this.opts.state, this.opts.storage, Object.keys(FOOD_ITEM_NAMES), this.opts.logger, this.signals?.signal, { keep: FOOD_CARRY_RESERVE });
+      if (stored.delivered > 0) this.opts.logger.info({ delivered: stored.delivered }, "sleep: banked spare food in the home chest");
+    } catch (err) {
+      throwIfAborted(this.signals?.signal);
+      this.opts.logger.warn({ err: String(err) }, "sleep: could not bank spare food");
+    }
   }
 
   /** Break whatever solid block sits on either half of the bed: vanilla will not let anyone sleep under it. */
