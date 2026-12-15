@@ -84,6 +84,7 @@ export const REASON_CODES = {
   "interrupt.abandoned": { description: "autonomous work abandoned after repeated interruptions", retryable: true, category: "scheduler" },
   "interrupt.aborted": { description: "the run was aborted by a restart, reconnect or teardown", retryable: true, category: "scheduler" },
   "task.timeout": { description: "the skill exceeded its execution budget", retryable: true, category: "scheduler" },
+  "task.stalled": { description: "the skill stopped publishing checkpoints", retryable: true, category: "scheduler" },
   "internal.exception": { description: "the run threw an unexpected error", retryable: true, category: "internal" },
   "unclassified": { description: "a failure that no code describes yet (drive this down)", retryable: true, category: "internal" },
 } as const satisfies Record<string, ReasonInfo>;

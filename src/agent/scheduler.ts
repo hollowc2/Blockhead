@@ -122,7 +122,7 @@ export class Scheduler {
     // Park that checkpoint before its executor is rebound on spawn.
     if (this.activeTask !== null && guard?.(this.activeTask) === false) {
       this.requestPause();
-      if (this.worldActionOwner === null) this.settleInterrupted();
+      if (this.interruptPending && this.worldActionOwner === null) this.settleInterrupted();
     }
   }
 
@@ -353,7 +353,7 @@ export class Scheduler {
    * the PAUSED transition. No-op when nothing is active.
    */
   requestPause(): void {
-    if (this.activeTask === null) return;
+    if (this.activeTask === null || this.activeController?.signal.aborted === true) return;
     if (this.interrupt === null) this.interrupt = "pause";
     this.activeController?.abort(new Error("task paused"));
     logger.info({ taskId: this.activeTask.id }, "pause requested for active task");
@@ -375,6 +375,12 @@ export class Scheduler {
     return this.activeTask === task && this.activeController?.signal === signal;
   }
 
+  /** Stop an over-budget activation while leaving its failure to the dispatcher. */
+  abortActiveRun(task: Task, signal: AbortSignal, cause: Error): void {
+    if (!this.isActiveRun(task, signal) || signal.aborted || this.interruptPending) return;
+    this.activeController?.abort(cause);
+  }
+
   /** Signals and checkpoint ownership for the current activation of `task`. */
   signalsFor(task: Task): TaskSignals {
     const controller = this.activeTask === task ? this.activeController : null;
@@ -389,7 +395,7 @@ export class Scheduler {
           task.progressFingerprint = JSON.stringify(state);
         }
         this.checkpoint(state);
-        return this.interrupt === null;
+        return !signal.aborted;
       },
       signal,
       get cancelled() { return this.signal.aborted; },
@@ -665,6 +671,10 @@ export class Scheduler {
     if (this.watchdog === undefined) return;
     for (const task of this.queue) {
       if (task.status !== TaskStatus.BLOCKED) continue;
+      // A timeout can charge the watchdog before the task reaches a durable
+      // no-progress block. Only blocks imposed by the watchdog may expire.
+      const legacyWatchdogBlock = /^\d+ failed attempts: /.test(task.lastError ?? "");
+      if (task.reasonCode !== "watchdog.blocked" && !legacyWatchdogBlock) continue;
       const fingerprint = actionFingerprint(task.type, task.parameters);
       // BLOCKED is also used for durable prerequisites (materials, world
       // repair, owner action). Only a watchdog block that has actually
@@ -674,8 +684,7 @@ export class Scheduler {
       // Older status reads deleted expired cooldowns before the scheduler
       // saw them. Recover only the gate's own recorded reason when no
       // watchdog state remains; prerequisite blocks stay parked.
-      const orphaned = !this.watchdog.tracks(fingerprint)
-        && /^\d+ failed attempts: /.test(task.lastError ?? "");
+      const orphaned = !this.watchdog.tracks(fingerprint) && legacyWatchdogBlock;
       if (!expired && !orphaned) continue;
       task.status = TaskStatus.QUEUED;
       this.tasks.update(task);

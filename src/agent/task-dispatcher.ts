@@ -75,13 +75,22 @@ const SKILL_TIMEOUT_MS = 10 * 60_000;
 const NIGHT_SHELTER_TIMEOUT_MS = 16 * 60_000;
 
 function skillTimeoutMs(task: Task): number {
-  return task.type === "night_shelter" ? NIGHT_SHELTER_TIMEOUT_MS : SKILL_TIMEOUT_MS;
+  if (task.type === "night_shelter") return NIGHT_SHELTER_TIMEOUT_MS;
+  // Let sustained follow reach its own limit and finish the last short trip.
+  if (task.type === "interrupt" && task.parameters.tool === "follow_player") return FOLLOW_MAX_MS + 30_000;
+  return SKILL_TIMEOUT_MS;
 }
 /** A task may run longer than this, but must publish a checkpoint/progress. */
 const PROGRESS_STALL_TIMEOUT_MS = 5 * 60_000;
 const PROGRESS_POLL_MS = 5_000;
 /** A repeatedly disconnected autonomous action must eventually yield/back off. */
 const MAX_BACKGROUND_RESUME_ATTEMPTS = 3;
+
+class TaskBudgetExceeded extends Error {
+  constructor(readonly code: "task.timeout" | "task.stalled", readonly timeoutMs: number) {
+    super(code === "task.stalled" ? `task made no checkpoint for ${timeoutMs}ms` : `skill execution timed out after ${timeoutMs}ms`);
+  }
+}
 
 export interface TaskDispatcherOptions {
   bus: EventBus;
@@ -223,40 +232,37 @@ export class TaskDispatcher {
 
   private async executeOnce(task: Task, signal: AbortSignal): Promise<void> {
     const { scheduler } = this.opts;
+    const startedAt = Date.now();
     const dimension = normalizeDimension(this.opts.bot.game.dimension ?? this.opts.state.self.dimension ?? "");
     const authorization = task.projectId === undefined || this.opts.destructiveAuthorizations === undefined || this.opts.state.worldId === null
       ? null
       : this.opts.destructiveAuthorizations.contextFor(task.id, task.projectId, this.opts.state.worldId, dimension);
-    const run = typeof scheduler.runWorldAction === "function"
-      ? scheduler.runWorldAction(task.id, signal, () => this.tracedSkill(task), {
-        authorization: authorization ?? undefined,
-        beforeMutation: (mutation: WorldMutation) => {
-          const point = mutation.point ?? this.opts.bot.entity?.position;
-          if (!point) throw new Error("mutation policy revalidation requires a live bot position");
-          const verdict = revalidateAction(this.opts.bot, mutation.action as Parameters<typeof revalidateAction>[1], point, this.opts.config, this.opts.state.protectedRegion, {
-            blockName: mutation.blockName,
-            escape: isEscapeMove(),
-            ownBuildReplacement: mutation.ownBuildReplacement === true && (task.type === "build_project_slice" || task.type === "build_structure" || task.type === "build_design"),
-            ownPlaced: this.placedByBot(mutation, dimension),
-            spareStation: mutation.spareStation === true && task.type === "tidy_home",
-            bedHeadroom: mutation.bedHeadroom === true && task.type === "sleep",
-            bedExit: mutation.bedExit === true,
-            authorization: authorization ?? undefined,
-            taskId: task.id,
-            projectId: task.projectId,
-            worldId: this.opts.state.worldId ?? undefined,
-            dimension,
-          });
-          if (!verdict.allowed) throw new Error(verdict.violation?.reason ?? "mutation rejected by policy");
-        },
-        // Cleanup belongs to the lease, not to the dispatcher finally block:
-        // otherwise a rejected plugin can release ownership and let the next
-        // task start while the old primitive is still active.
-        onCancel: () => stopWorldPrimitives(this.opts.bot),
-        onRecovery: () => stopWorldPrimitives(this.opts.bot),
-      })
-      : this.tracedSkill(task);
-    let timer: ReturnType<typeof setTimeout> | undefined;
+    const run = scheduler.runWorldAction(task.id, signal, () => this.tracedSkill(task), {
+      authorization: authorization ?? undefined,
+      beforeMutation: (mutation: WorldMutation) => {
+        const point = mutation.point ?? this.opts.bot.entity?.position;
+        if (!point) throw new Error("mutation policy revalidation requires a live bot position");
+        const verdict = revalidateAction(this.opts.bot, mutation.action as Parameters<typeof revalidateAction>[1], point, this.opts.config, this.opts.state.protectedRegion, {
+          blockName: mutation.blockName,
+          escape: isEscapeMove(),
+          ownBuildReplacement: mutation.ownBuildReplacement === true && (task.type === "build_project_slice" || task.type === "build_structure" || task.type === "build_design"),
+          ownPlaced: this.placedByBot(mutation, dimension),
+          spareStation: mutation.spareStation === true && task.type === "tidy_home",
+          bedHeadroom: mutation.bedHeadroom === true && task.type === "sleep",
+          bedExit: mutation.bedExit === true,
+          authorization: authorization ?? undefined,
+          taskId: task.id,
+          projectId: task.projectId,
+          worldId: this.opts.state.worldId ?? undefined,
+          dimension,
+        });
+        if (!verdict.allowed) throw new Error(verdict.violation?.reason ?? "mutation rejected by policy");
+      },
+      // Keep the lease through cleanup so the next task cannot start while
+      // the old primitive is being stopped.
+      onCancel: () => stopWorldPrimitives(this.opts.bot),
+      onRecovery: () => stopWorldPrimitives(this.opts.bot),
+    });
     const progressTimer = setInterval(() => {
       if (!scheduler.isActiveRun(task, signal)) return;
       heartbeat(this.opts.logger, this.opts.bot, {
@@ -266,42 +272,33 @@ export class TaskDispatcher {
         connectionState: this.opts.bot.entity === null ? "DISCONNECTED" : "READY",
         pathfinderState: this.opts.bot.pathfinder?.goal ? "active" : "idle",
       });
-      const last = task.lastProgressAt === undefined ? Date.now() : Date.parse(task.lastProgressAt);
-      if (Date.now() - last > PROGRESS_STALL_TIMEOUT_MS && !scheduler.interruptPending) {
-        const resumable = this.isResumable(task);
-        this.opts.logger.warn({ taskId: task.id, phase: task.phase ?? null, progressFingerprint: task.progressFingerprint ?? null, resumable }, resumable ? "task progress watchdog requested pause" : "task progress watchdog requested cancellation");
-        if (resumable) scheduler.requestPause();
-        else scheduler.requestCancel();
+      const checkpointAt = Date.parse(task.lastProgressAt ?? "");
+      const last = checkpointAt > startedAt ? checkpointAt : startedAt;
+      if (Date.now() - last >= PROGRESS_STALL_TIMEOUT_MS) {
+        scheduler.abortActiveRun(task, signal, new TaskBudgetExceeded("task.stalled", PROGRESS_STALL_TIMEOUT_MS));
       }
     }, PROGRESS_POLL_MS);
     progressTimer.unref?.();
+    const timeoutMs = skillTimeoutMs(task);
+    const timer = setTimeout(() => {
+      scheduler.abortActiveRun(task, signal, new TaskBudgetExceeded("task.timeout", timeoutMs));
+    }, timeoutMs);
     try {
-      const timeout = new Promise<never>((_, reject) => {
-        timer = setTimeout(() => {
-          if (!scheduler.isActiveRun(task, signal)) return;
-          // Resumable construction yields at its checkpoint instead of being
-          // cancelled, so its persisted progress can be resumed later.
-          if (!scheduler.interruptPending) {
-            if (this.isResumable(task)) scheduler.requestPause();
-            else scheduler.requestCancel();
-          }
-          reject(new Error(`skill execution timed out after ${skillTimeoutMs(task)}ms`));
-        }, skillTimeoutMs(task));
-      });
-      let result: SkillResult;
-      try {
-        result = await Promise.race([run, timeout]);
-      } catch (err) {
-        // Never release the active task's ownership while the skill is still
-        // in flight. Await its acknowledgement before settling/replacing.
-        if (String(err).includes("timed out")) {
-          await run.catch(() => undefined);
+      // Let the lease acknowledge cleanup or abandon an unresponsive plugin
+      // before settling the task, whichever budget stopped it.
+      const result = await run.catch((error): SkillResult => {
+        const cause = signal.reason;
+        if (cause instanceof TaskBudgetExceeded) {
+          return {
+            ok: false, status: "failed", reason: cause.code, message: cause.message,
+            detail: { timeoutMs: cause.timeoutMs }, retryable: this.isResumable(task),
+          };
         }
-        throw err;
-      } finally {
+        throw error;
+      }).finally(() => {
         clearTimeout(timer);
         clearInterval(progressTimer);
-      }
+      });
       // Stop the primitives before settlement can activate replacement work.
       // The skill deadline ends when the skill settles, before this cleanup.
       await stopWorldPrimitives(this.opts.bot);
@@ -311,17 +308,17 @@ export class TaskDispatcher {
         // here so a missed checkpoint never wedges the queue. A run that
         // completed before the interrupt is still a real outcome; a failure
         // is the interruption itself and does not count toward the watchdog.
-        if (result.status === "completed" || result.status === "partial") this.recordOutcome(task, result);
-        this.settleProject(task, result);
+        if (!(signal.reason instanceof TaskBudgetExceeded)) {
+          if (result.status === "completed" || result.status === "partial") this.recordOutcome(task, result);
+          this.settleProject(task, result);
+        }
         scheduler.settleInterrupted();
         return;
       }
       this.recordOutcome(task, result);
       this.settleResult(task, result);
     } catch (err) {
-      const message = String(err).includes("operation timed out")
-        ? `skill execution timed out after ${skillTimeoutMs(task)}ms`
-        : `execution threw: ${String(err)}`;
+      const message = `execution threw: ${String(err)}`;
       this.opts.logger.error({ err: String(err), taskId: task.id }, "task execution threw");
       if (scheduler.isActiveRun(task, signal)) {
         await stopWorldPrimitives(this.opts.bot);
@@ -334,9 +331,7 @@ export class TaskDispatcher {
         } else {
           const fingerprint = actionFingerprint(task.type, task.parameters);
           this.opts.watchdog.record(fingerprint, "failure", task.source === "user", message);
-          scheduler.failActive(message, message.startsWith("skill execution timed out")
-            ? { code: "task.timeout", detail: { timeoutMs: skillTimeoutMs(task) } }
-            : { code: "internal.exception", detail: { error: String(err).slice(0, 500) } });
+          scheduler.failActive(message, { code: "internal.exception", detail: { error: String(err).slice(0, 500) } });
         }
       }
     } finally {

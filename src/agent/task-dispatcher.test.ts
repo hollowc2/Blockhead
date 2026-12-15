@@ -1,44 +1,194 @@
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
+import type { Bot } from "mineflayer";
+import pino from "pino";
 import { Vec3 } from "vec3";
 import { EventBus } from "../events/bus.js";
+import { BackgroundFailuresRepository } from "../memory/background-failures.js";
 import { AppDatabase } from "../memory/database.js";
 import { MIGRATIONS } from "../memory/migrations.js";
 import { TasksRepository } from "../memory/tasks.js";
 import type { SkillResult } from "../skills/skill-library.js";
+import { NightShelterRunner } from "../skills/night-shelter.js";
+import { BackgroundManager, type BackgroundManagerOptions } from "./background.js";
 import { Scheduler, type TaskSignals } from "./scheduler.js";
 import { TaskDispatcher, type TaskDispatcherOptions, deepOwnFill } from "./task-dispatcher.js";
-import { TaskPriority, TaskStatus, type Task } from "./task.js";
-import { ActionWatchdog } from "./watchdog.js";
+import { TaskPriority, TaskStatus, type NewTask, type Task } from "./task.js";
+import { ActionWatchdog, actionFingerprint } from "./watchdog.js";
 
 function dispatcherHarness(
   t: TestContext,
   collect: (resource: string, signals: TaskSignals) => SkillResult | Promise<SkillResult>,
-  stop: () => void | Promise<void>,
+  stop: () => void | Promise<void> = () => {},
+  watchdog = new ActionWatchdog(),
 ) {
   const db = new AppDatabase(":memory:");
   db.runMigrations(MIGRATIONS);
   const bus = new EventBus();
   const tasks = new TasksRepository(db);
-  const watchdog = new ActionWatchdog();
   const scheduler = new Scheduler({ bus, tasks, watchdog });
+  const logger = pino({ level: "silent" });
+  const bot = {
+    entity: { position: new Vec3(0, 64, 0) }, game: { dimension: "overworld" }, inventory: { items: () => [] },
+    health: 20, food: 20, pvp: { stop }, players: { Owner: { entity: { position: new Vec3(1, 64, 0) } } },
+    time: { timeOfDay: 14_000 }, entities: {},
+    blockAt: (at: Vec3) => ({ name: at.x === 0 && at.z === 0 && (at.y === 64 || at.y === 65) ? "air" : "stone" }),
+  } as unknown as Bot;
   const dispatcher = new TaskDispatcher({
     bus, scheduler, watchdog,
-    bot: { entity: { position: new Vec3(0, 64, 0) }, game: { dimension: "overworld" }, inventory: { items: () => [] }, health: 20, pvp: { stop } },
+    bot, nightShelter: new NightShelterRunner({ bot, logger }),
     state: { worldId: 1, self: {}, home: null },
     config: {},
     collect: { run: (resource: string, _quantity: number, options: { signals: TaskSignals }) => collect(resource, options.signals) },
-    logger: { debug() {}, info() {}, warn() {}, error() {} },
+    logger,
   } as unknown as TaskDispatcherOptions);
   t.after(() => { dispatcher.dispose(); db.close(); });
-  const enqueue = (resource: string, executionPolicy?: Task["executionPolicy"]): Task => scheduler.enqueue({
-    type: "collect_resource", priority: TaskPriority.BACKGROUND, source: "background", objective: `collect ${resource}`,
+  const enqueue = (resource: string, executionPolicy?: Task["executionPolicy"], source: Task["source"] = "background"): Task => scheduler.enqueue({
+    type: "collect_resource", priority: TaskPriority.BACKGROUND, source, objective: `collect ${resource}`,
     parameters: { resource, quantity: 4 }, executionPolicy,
   });
-  return { bus, dispatcher, scheduler, tasks, enqueue };
+  return { bus, dispatcher, scheduler, tasks, enqueue, watchdog, backgroundFailures: new BackgroundFailuresRepository(db) };
 }
 
 const nextTurn = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
+
+function useClock(t: TestContext): (ms: number) => Promise<void> {
+  t.mock.timers.enable({ apis: ["setTimeout", "setInterval", "Date"], now: Date.now() });
+  return async (ms) => { t.mock.timers.tick(ms); await nextTurn(); };
+}
+
+/** Model an ordinary skill that responds to cancellation without completing. */
+function waitForAbort(_resource: string, { signal }: TaskSignals): Promise<SkillResult> {
+  return new Promise((resolve) => {
+    signal.addEventListener("abort", () => resolve({ ok: false, status: "interrupted" }), { once: true });
+  });
+}
+
+test("a stalled skill that ignores cancellation fails after lease recovery and backs off", async (t) => {
+  const advance = useClock(t);
+  const watchdog = new ActionWatchdog({ maxFailures: 1, now: () => Date.now() });
+  const { bus, dispatcher, scheduler, tasks, enqueue, backgroundFailures } = dispatcherHarness(t, () => new Promise(() => {}), undefined, watchdog);
+  const background = new BackgroundManager({
+    bus, config: { background: { check_interval_seconds: 3_600 } }, backgroundFailures,
+  } as BackgroundManagerOptions);
+  background.start();
+  t.after(() => background.stop());
+  const task = enqueue("oak_log");
+  scheduler.claim();
+  await nextTurn();
+  await advance(5 * 60_000);
+  assert.equal(scheduler.worldActionOwner, task.id, "settlement must wait for lease recovery");
+  await advance(10_000);
+  await dispatcher.waitForIdle();
+
+  const row = tasks.get(task.id);
+  assert.equal(row?.status, TaskStatus.FAILED);
+  assert.equal(row.reasonCode, "task.stalled");
+  assert.match(row.lastError ?? "", /no checkpoint/);
+  assert.equal(watchdog.failureCount(actionFingerprint(task.type, task.parameters)), 1);
+  assert.match(backgroundFailures.loadAll().find((failure) => failure.action === "resource:oak_log")?.reason ?? "", /no checkpoint/);
+  assert.equal(scheduler.worldActionOwner, null);
+});
+
+test("a skill that still checkpoints fails with task.timeout at its overall deadline", async (t) => {
+  const advance = useClock(t);
+  let signals: TaskSignals | undefined;
+  const { dispatcher, scheduler, tasks, enqueue, watchdog } = dispatcherHarness(t, (resource, activeSignals) => {
+    signals = activeSignals;
+    return waitForAbort(resource, activeSignals);
+  });
+  const task = enqueue("oak_log");
+  scheduler.claim();
+  await nextTurn();
+  assert.ok(signals);
+  for (let minute = 0; minute < 9; minute++) {
+    await advance(60_000);
+    assert.equal(signals.checkpoint({ gathered: minute }), true);
+  }
+  await advance(60_000);
+  await dispatcher.waitForIdle();
+  const row = tasks.get(task.id);
+  assert.equal(row?.status, TaskStatus.FAILED);
+  assert.equal(row.reasonCode, "task.timeout");
+  assert.equal(row.reasonDetail?.timeoutMs, 600_000);
+  assert.equal(watchdog.failureCount(actionFingerprint(task.type, task.parameters)), 1);
+});
+
+test("resumable stalls preserve the checkpoint and eventually stay blocked", async (t) => {
+  const advance = useClock(t);
+  const watchdog = new ActionWatchdog({ maxFailures: 1, cooldownMs: 60_000, now: () => Date.now() });
+  const { dispatcher, scheduler, tasks, enqueue } = dispatcherHarness(t, (resource, signals) => {
+    signals.checkpoint({ gathered: 1 });
+    return waitForAbort(resource, signals);
+  }, undefined, watchdog);
+  const task = enqueue("oak_log", "resumable", "user");
+  for (let attempt = 1; attempt <= 4; attempt++) {
+    scheduler.claim();
+    await nextTurn();
+    await advance(5 * 60_000);
+    await dispatcher.waitForIdle();
+    const row = tasks.get(task.id);
+    assert.deepEqual(row?.resumeState, { gathered: 1 });
+    assert.equal(row?.status, attempt < 4 ? TaskStatus.QUEUED : TaskStatus.BLOCKED);
+    assert.equal(row.reasonCode, attempt < 4 ? "task.stalled" : "scheduler.no_progress");
+    if (attempt === 4) assert.equal(row.reasonDetail?.underlying, "task.stalled");
+  }
+  await advance(60_001);
+  assert.equal(scheduler.claim(), null, "watchdog expiry cannot revive a durable no-progress block");
+  assert.equal(tasks.get(task.id)?.status, TaskStatus.BLOCKED);
+});
+
+test("an explicit owner cancel during recovery stays neutral", async (t) => {
+  const advance = useClock(t);
+  const { dispatcher, scheduler, tasks, enqueue, watchdog } = dispatcherHarness(t, () => new Promise(() => {}));
+  const task = enqueue("oak_log", undefined, "user");
+  scheduler.claim();
+  await nextTurn();
+  await advance(5 * 60_000);
+  scheduler.cancel(task.id);
+  await advance(10_000);
+  await dispatcher.waitForIdle();
+  const row = tasks.get(task.id);
+  assert.equal(row?.status, TaskStatus.CANCELLED);
+  assert.equal(row.reasonCode, undefined);
+  assert.equal(watchdog.failureCount(actionFingerprint(task.type, task.parameters)), 0);
+});
+
+const followTask: NewTask = {
+  type: "interrupt", priority: TaskPriority.INTERRUPT, source: "user", objective: "follow me",
+  parameters: { tool: "follow_player", player: "Owner" },
+};
+
+test("follow reaches its own 30 minute limit and completes", async (t) => {
+  const advance = useClock(t);
+  const { dispatcher, scheduler, tasks } = dispatcherHarness(t, waitForAbort);
+  const task = scheduler.enqueue(followTask);
+  scheduler.claim();
+  await nextTurn();
+  for (let minute = 1; minute <= 30; minute++) {
+    await advance(60_000);
+    if (minute === 10) assert.equal(tasks.get(task.id)?.status, TaskStatus.ACTIVE);
+  }
+  await dispatcher.waitForIdle();
+  assert.equal(tasks.get(task.id)?.status, TaskStatus.COMPLETED);
+});
+
+test("night shelter keeps its longer budget and remains exempt from watchdog blocks", async (t) => {
+  const advance = useClock(t);
+  const { dispatcher, scheduler, tasks, watchdog } = dispatcherHarness(t, waitForAbort);
+  const task = scheduler.enqueue({ type: "night_shelter", priority: TaskPriority.EMERGENCY, source: "maintenance", objective: "wait in a sealed shelter", parameters: {} });
+  scheduler.claim();
+  await nextTurn();
+  for (let minute = 1; minute <= 16; minute++) {
+    await advance(60_000);
+    if (minute === 11) assert.equal(tasks.get(task.id)?.status, TaskStatus.ACTIVE);
+  }
+  await advance(2_000); // The shelter's next poll observes the abort.
+  await dispatcher.waitForIdle();
+  assert.equal(tasks.get(task.id)?.reasonCode, "task.timeout");
+  assert.equal(tasks.get(task.id)?.status, TaskStatus.FAILED);
+  assert.equal(watchdog.tracks(actionFingerprint(task.type)), false);
+});
 
 test("a reactivated task starts once its previous execution finishes cleanup", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
