@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { LightModel, planTorches, torchGround, type BlockInfo, type BlockView } from "./light-home.js";
+import { LightModel, hazardCenters, planTorches, torchGround, type BlockInfo, type BlockView } from "./light-home.js";
 
 const AIR: BlockInfo = { name: "air", boundingBox: "empty" };
 const GRASS: BlockInfo = { name: "grass_block", boundingBox: "block" };
@@ -92,4 +92,40 @@ test("no torch is planned in the base's door gap or walls", async () => {
   const runner = new LightHomeRunner({ bot, state: { home }, logger: { info() {}, warn() {} } } as unknown as ConstructorParameters<typeof LightHomeRunner>[0]);
   const spots = runner.darkSpots({ fresh: true });
   assert.deepEqual(spots.map((s) => [s.position.x, s.position.y, s.position.z]), [], "the doorway is the builder's");
+});
+
+test("death sites near home but outside its lit band are lit too", () => {
+  // Home 499,71,340 (2026-12-15); deaths 663-669 in the cave mouth west of it.
+  const home = { x: 499, y: 71, z: 340 };
+  const centers = hazardCenters(home, [
+    { x: 469, y: 61, z: 337 },
+    { x: 467, y: 58, z: 332 }, // same cluster
+    { x: 497, y: 69, z: 342 }, // by the door: the home circle covers it
+    { x: 516, y: 16, z: 347 }, // deep cave below home
+    { x: 358, y: 79, z: 311 }, // an errand far away
+    { x: 515, y: 60, z: 335 }, // inside the circle but below its band
+  ]);
+  assert.deepEqual(centers, [{ x: 469, y: 61, z: 337 }, { x: 515, y: 60, z: 335 }]);
+});
+
+test("the runner plans torches at a dark death site beyond the home circle", async () => {
+  const { LightHomeRunner } = await import("./light-home.js");
+  const { Vec3 } = await import("vec3");
+  const home = { x: 0, y: 96, z: 0, dimension: "overworld" };
+  // Lit home: a torch every 6 blocks across the circle. A dark pit at x 36.
+  const extra: Record<string, BlockInfo> = {};
+  for (let x = -30; x <= 30; x += 6) for (let z = -30; z <= 30; z += 6) extra[`${x},96,${z}`] = { name: "torch", boundingBox: "empty" };
+  const view = world(extra);
+  const bot = {
+    entity: { position: new Vec3(0.5, 96, 0.5) },
+    blockAt: (p: { x: number; y: number; z: number }) => ({ ...view(p.x, p.y, p.z)!, position: new Vec3(p.x, p.y, p.z) }),
+    findBlocks: ({ point, maxDistance }: { point: { x: number; z: number }; maxDistance: number }) =>
+      Object.keys(extra).map((k) => new Vec3(...(k.split(",").map(Number) as [number, number, number])))
+        .filter((p) => Math.hypot(p.x - point.x, p.z - point.z) <= maxDistance),
+  };
+  const make = (hazards: { x: number; y: number; z: number }[]) => new LightHomeRunner({ bot, state: { home }, logger: { info() {}, warn() {} }, hazards: () => hazards } as unknown as ConstructorParameters<typeof LightHomeRunner>[0]);
+  assert.deepEqual(make([]).darkSpots({ fresh: true }), [], "home itself is lit");
+  const spots = make([{ x: 40, y: 96, z: 0 }]).darkSpots({ fresh: true });
+  assert.ok(spots.length > 0, "the death site gets torches");
+  assert.ok(spots.every((s) => Math.hypot(s.position.x - 40, s.position.z) <= 8), "only around the site");
 });

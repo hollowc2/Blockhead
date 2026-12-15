@@ -894,7 +894,18 @@ async function runSession(): Promise<"spawned" | "never-connected"> {
   // 4.3.1 proposal when fully healthy.
   const food = new GatherFoodRunner({ bot, state, config, bus, storage, skills, logger, deaths });
   const torches = new EnsureTorchesRunner({ bot, state, config, bus, storage, skills, logger });
-  const lightHome = new LightHomeRunner({ bot, state, storage, torches, logger, reservedCells: () => buildProjectManager.reservedCells() });
+  const lightHome = new LightHomeRunner({
+    bot, state, storage, torches, logger,
+    reservedCells: () => buildProjectManager.reservedCells(),
+    // Deaths of the last three days in home's dimension.
+    hazards: () => {
+      const home = state.home;
+      if (state.worldId === null || home === null) return [];
+      const since = Date.now() - 3 * 24 * 60 * 60_000;
+      return deaths.list(state.worldId, 40)
+        .filter((d) => normalizeDimension(d.dimension) === normalizeDimension(home.dimension) && Date.parse(d.createdAt) >= since);
+    },
+  });
   const tidyHome = new TidyHomeRunner({ bot, state, logger });
   // The bot's own buildings: one at a time, sourced as goal work (not owner work).
   const developmentBuilds = {

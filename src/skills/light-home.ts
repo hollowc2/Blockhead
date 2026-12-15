@@ -43,6 +43,18 @@ const TORCH_SPARE = 4;
 const TRAVEL_TIMEOUT_MS = 60_000;
 const PLACE_REACH = 3;
 const PLAN_MEMO_MS = 60_000;
+/**
+ * Death sites near home are lit too, this far around each. Five deaths on
+ * 2026-12-15 (663-669) were in one cave mouth under an overhang at
+ * 458-472,57-63,325-337, beside the farm and 30 blocks from home: outside
+ * the home circle and below its band, dark at noon, and full of zombies,
+ * skeletons and spiders whenever the farm reflex engaged them.
+ */
+export const HAZARD_RADIUS = 8;
+/** Deaths farther from home than this (across) are not lit: errands, not home. */
+export const HAZARD_REACH = 48;
+/** ...or this far above or below home: deep caves stay unlit. */
+export const HAZARD_DEPTH = 14;
 
 /** What the light model needs to know about a block. */
 export interface BlockInfo { name: string; boundingBox: string }
@@ -240,6 +252,27 @@ export interface LightHomeOptions {
   logger: Logger;
   /** Cells an unfinished owner build will occupy; torches stay out of them. */
   reservedCells?: () => ReadonlySet<string>;
+  /** Recent death sites; those near home are lit as well. */
+  hazards?: () => readonly { x: number; y: number; z: number }[];
+}
+
+/**
+ * The death sites worth lighting: within HAZARD_REACH across and
+ * HAZARD_DEPTH up or down of home, outside the home circle's lit band, one
+ * per HAZARD_RADIUS cluster.
+ */
+export function hazardCenters(home: { x: number; y: number; z: number }, sites: readonly { x: number; y: number; z: number }[]): { x: number; y: number; z: number }[] {
+  const centers: { x: number; y: number; z: number }[] = [];
+  for (const site of sites) {
+    const across = Math.hypot(site.x - home.x, site.z - home.z);
+    const dy = site.y - home.y;
+    if (across > HAZARD_REACH || Math.abs(dy) > HAZARD_DEPTH) continue;
+    if (across <= LIGHT_RADIUS && dy >= -LIGHT_BELOW && dy <= LIGHT_ABOVE) continue;
+    const at = { x: Math.floor(site.x), y: Math.floor(site.y), z: Math.floor(site.z) };
+    if (centers.some((c) => Math.hypot(c.x - at.x, c.y - at.y, c.z - at.z) <= HAZARD_RADIUS)) continue;
+    centers.push(at);
+  }
+  return centers;
 }
 
 export interface LightHomeData {
@@ -281,7 +314,13 @@ export class LightHomeRunner {
     for (const cell of [...layout.doorCells, ...layout.wallCells, ...layout.roofCells]) reserved.add(key(cell.x, cell.y, cell.z));
     // Sources from the palette scan: far cheaper than reading every cell.
     const sources = findBlocksNearPoint(bot, new Vec3(home.x, home.y, home.z), (block) => LIGHT_SOURCE.test(block.name), LIGHT_RADIUS + TORCH_LIGHT + LIGHT_ABOVE, 2048);
-    const plan = planTorches(botBlockView(bot), home, { reserved, skip: this.skipped, sources });
+    const view = botBlockView(bot);
+    const plan = planTorches(view, home, { reserved, skip: this.skipped, sources });
+    for (const center of hazardCenters(home, this.opts.hazards?.() ?? [])) {
+      if (plan.length >= MAX_PLAN) break;
+      const near = findBlocksNearPoint(bot, new Vec3(center.x, center.y, center.z), (block) => LIGHT_SOURCE.test(block.name), HAZARD_RADIUS + TORCH_LIGHT, 512);
+      plan.push(...planTorches(view, center, { radius: HAZARD_RADIUS, reserved, skip: this.skipped, sources: [...near, ...plan], limit: MAX_PLAN - plan.length }));
+    }
     return plan.map((cell) => toSpot(bot, cell)).filter((spot): spot is PlacementSpot => spot !== null);
   }
 
