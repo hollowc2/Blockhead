@@ -106,7 +106,15 @@ export class NetherPortalRunner {
       return { ok: true, status: "completed", message: "A lit nether portal stands at home.", data };
     }
 
-    // 1. A pickaxe that can mine obsidian.
+    // 1. A pickaxe that can mine obsidian, and first one that can mine its
+    // diamonds: the plan for a diamond pickaxe does not include the tool its
+    // ore needs, and the first live pass stopped at "iron_pickaxe is
+    // required to harvest this resource" (2026-12-16 03:31).
+    if (findItem(bot, "diamond_pickaxe") === null && findItem(bot, "netherite_pickaxe") === null && findItem(bot, "iron_pickaxe") === null) {
+      const iron = await this.opts.ensureItem.run("iron_pickaxe", 1, { mode: "ensure", signals, keepCarried: true });
+      if (stopped()) return interrupted();
+      if (!iron.ok) return fail("pickaxe", `need an iron pickaxe to mine diamonds (${iron.message ?? iron.errorCode})`);
+    }
     if (findItem(bot, "diamond_pickaxe") === null && findItem(bot, "netherite_pickaxe") === null) {
       const pickaxe = await this.opts.ensureItem.run("diamond_pickaxe", 1, { mode: "ensure", signals, keepCarried: true });
       if (stopped()) return interrupted();
