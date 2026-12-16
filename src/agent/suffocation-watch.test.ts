@@ -33,3 +33,23 @@ test("gravel landing in the head is dug out at once", async () => {
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(dug.length, 1, "nothing more once the head is clear");
 });
+
+test("a plank in the head at full health is left alone; only lost health digs it", async () => {
+  // 2026-12-16 01:45: on the bed, the eye height sat in the plank roof.
+  const dug: string[] = [];
+  const bot = {
+    entity: { position: new Vec3(500.5, 71.5625, 340.5) },
+    health: 20,
+    blockAt: (p: Vec3) => (p.y === 73 ? { ...solid("oak_planks"), position: p } : { ...open, position: p }),
+    dig: async (block: { position: Vec3 }) => { dug.push(String(block.position)); },
+    pathfinder: { setGoal: () => undefined },
+  } as any;
+  const watch = new SuffocationWatch({ bot, logger: { warn: () => undefined } as any });
+  watch.check(); watch.check();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(dug, [], "no harm, no dig");
+  bot.health = 18;
+  watch.check();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(dug, ["(500, 73, 340)"], "hurting while buried: dig");
+});

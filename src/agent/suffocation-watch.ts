@@ -24,6 +24,9 @@ export interface SuffocationWatchOptions {
   logger: Logger;
 }
 
+/** Blocks that fall into a gap: these bury a head for real. */
+const FALLING = /^(gravel|sand|red_sand|suspicious_sand|suspicious_gravel|[a-z_]+_concrete_powder)$/;
+
 /**
  * Digs the bot's head free when a block lands in it. Death 687 (2026-12-15
  * 01:16): mining ore at 404,15,349 opened a gap under a gravel seam, the
@@ -34,6 +37,8 @@ export interface SuffocationWatchOptions {
 export class SuffocationWatch {
   private timer: ReturnType<typeof setInterval> | null = null;
   private digging = false;
+  /** Health when the head was first seen buried, for anything but a falling block. */
+  private buriedAtHealth: number | null = null;
 
   constructor(private readonly opts: SuffocationWatchOptions) {}
 
@@ -54,9 +59,23 @@ export class SuffocationWatch {
     if (this.digging || bot.entity === null || bot.entity === undefined || bot.health <= 0) return;
     const eyes = bot.entity.position.offset(0, 1.62, 0);
     const cell = buriedHead((p) => bot.blockAt(p), eyes);
-    if (cell === null) return;
+    if (cell === null) {
+      this.buriedAtHealth = null;
+      return;
+    }
     const block = bot.blockAt(cell);
     if (block === null) return;
+    // Gravel or sand in the head is the real thing. Any other block must be
+    // hurting first: standing on the bed put the eye height in the base's
+    // plank roof at full health, and the first version dug the roof out
+    // (2026-12-16 01:45).
+    if (!FALLING.test(block.name)) {
+      if (this.buriedAtHealth === null || bot.health > this.buriedAtHealth) {
+        this.buriedAtHealth = bot.health;
+        return;
+      }
+      if (bot.health === this.buriedAtHealth) return;
+    }
     this.digging = true;
     this.opts.logger.warn({ at: cell, block: block.name, health: bot.health }, "suffocation: head buried; digging it free");
     const tool = (bot as { tool?: { equipForBlock?: (block: unknown) => Promise<void> } }).tool;
