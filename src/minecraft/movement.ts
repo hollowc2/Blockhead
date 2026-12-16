@@ -665,12 +665,37 @@ export function waitHere(bot: Bot, signal?: AbortSignal): MovementResult {
  * death never settles and would wedge the task (see raceAbort).
  */
 async function digCell(bot: Bot, block: import("prismarine-block").Block, signal: AbortSignal | undefined): Promise<void> {
+  await quietPathfinder(bot);
   await raceAbort(bot.lookAt(block.position.offset(0.5, 0.5, 0.5), true), signal, { timeoutMs: 2_000, label: "look" });
   await raceAbort(bot.dig(block, true), signal, {
     timeoutMs: digBudgetMs(bot, block) ?? 30_000,
     label: "dig",
     onStop: () => bot.stopDigging(),
   });
+}
+
+/** Longest wait for an interrupted pathfinder dig to let go. */
+const PATHFINDER_DIG_SETTLE_MS = 1_000;
+
+/**
+ * Stop the pathfinder and let its own dig settle before an emergency dig.
+ * While its `digging` flag is set, every path reset calls bot.stopDigging()
+ * and cancels whatever dig is in flight, ours included: a climb out of a
+ * branch mine at 512,51,333 failed "Digging aborted" 112 times in two
+ * minutes on the same stone, and 220 times in four such episodes on
+ * 2026-12-15. A flag left set with no dig in flight is cleared through the
+ * pathfinder's own listener.
+ */
+export async function quietPathfinder(bot: Bot): Promise<void> {
+  const pathfinder = (bot as { pathfinder?: { isMoving?: () => boolean; isMining?: () => boolean; setGoal?: (goal: null) => void } }).pathfinder;
+  if (pathfinder?.isMining?.() !== true && pathfinder?.isMoving?.() !== true) return;
+  pathfinder.setGoal?.(null);
+  const until = Date.now() + PATHFINDER_DIG_SETTLE_MS;
+  while (pathfinder.isMining?.() === true && Date.now() < until) await new Promise<void>((resolve) => setTimeout(resolve, 50));
+  if (pathfinder.isMining?.() === true && (bot as { targetDigBlock?: unknown }).targetDigBlock == null) {
+    logger.warn("pathfinder still flagged as mining with no dig in flight; clearing it");
+    bot.emit("diggingAborted", null as never);
+  }
 }
 
 /** Blocks that fall when the cell under them opens. */
@@ -710,7 +735,7 @@ async function climbStep(
       logger.warn({ at: cell, name: block.name }, "walkToward climbing: clearing a stair cell");
       await digCell(bot, block, signal);
     } catch (err) {
-      logger.warn({ at: cell, err: String(err) }, "walkToward climb dig failed");
+      logger.warn({ at: cell, err: String(err), pathfinderMining: bot.pathfinder?.isMining?.() === true, onGround: bot.entity?.onGround === true }, "walkToward climb dig failed");
       return false;
     }
   }
