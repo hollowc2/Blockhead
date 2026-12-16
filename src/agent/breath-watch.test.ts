@@ -124,3 +124,30 @@ test("routes wait while the watch swims a drowning bot to air", async () => {
     setMovementHold(null);
   }
 });
+
+test("trapped under stone with no air in reach, the watch digs up a pocket of air", async () => {
+  // Death 685 (2026-12-15): a flooded crack at 479,57,352, stone overhead.
+  const { ceilingToDig } = await import("./breath-watch.js");
+  const world = (x: number, y: number, z: number): string => (y >= 59 ? "stone" : Math.abs(x) <= 1 && Math.abs(z) <= 30 ? "water" : "stone");
+  assert.deepEqual(ceilingToDig(world, { x: 0, y: 58, z: 0 }), { x: 0, y: 59, z: 0 });
+  assert.equal(ceilingToDig((x, y, z) => (y === 59 ? "bedrock" : world(x, y, z)), { x: 0, y: 58, z: 0 }), null, "never bedrock");
+  assert.equal(ceilingToDig((x, y, z) => (y === 59 ? "gravel" : world(x, y, z)), { x: 0, y: 58, z: 0 }), null, "gravel would fall in");
+  assert.equal(ceilingToDig((x, y, z) => (y === 59 ? "air" : world(x, y, z)), { x: 0, y: 58, z: 0 }), null, "air overhead: just swim up");
+
+  const dug: string[] = [];
+  const position = { x: 0.5, y: 57.2, z: 0.5, offset: (_dx: number, dy: number) => ({ floored: () => ({ x: 0, y: Math.floor(57.2 + dy), z: 0 }) }), floored: () => ({ x: 0, y: 57, z: 0 }) };
+  const bot = {
+    entity: { position },
+    health: 14,
+    oxygenLevel: 4,
+    blockAt: (v: { x: number; y: number; z: number }) => ({ name: world(Math.floor(v.x), Math.floor(v.y), Math.floor(v.z)), position: v }),
+    lookAt: async () => undefined,
+    dig: async (block: { position: { x: number; y: number; z: number } }) => { dug.push(`${block.position.x},${block.position.y},${block.position.z}`); },
+    setControlState: () => undefined,
+    pathfinder: { isMoving: () => false },
+  } as any;
+  const watch = new BreathWatch({ bot, logger: { warn: () => undefined } as any });
+  watch.check();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(dug, ["0,59,0"]);
+});

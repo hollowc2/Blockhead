@@ -67,6 +67,28 @@ export function nearestAir(cell: CellName, head: { x: number; y: number; z: numb
   return null;
 }
 
+/** Blocks above the head searched for a ceiling to dig through. */
+const CEILING_SCAN = 3;
+const FALLING = /^(gravel|sand|red_sand|suspicious_sand|suspicious_gravel|[a-z_]+_concrete_powder)$/;
+
+/**
+ * The ceiling block to dig for a pocket of air when no air is in swimming
+ * reach: the first solid block within CEILING_SCAN above the head, or null
+ * (open water above, unloaded, bedrock, a falling block, or lava beyond).
+ * Water does not flow up into the opened cell, so it holds air.
+ */
+export function ceilingToDig(cell: CellName, head: { x: number; y: number; z: number }): { x: number; y: number; z: number } | null {
+  for (let dy = 1; dy <= CEILING_SCAN; dy++) {
+    const name = cell(head.x, head.y + dy, head.z);
+    if (name === null) return null;
+    if (BREATHABLE.test(name)) return null;
+    if (SWIMMABLE.test(name)) continue;
+    if (name === "bedrock" || FALLING.test(name) || /lava/.test(cell(head.x, head.y + dy + 1, head.z) ?? "")) return null;
+    return { x: head.x, y: head.y + dy, z: head.z };
+  }
+  return null;
+}
+
 /** A body 0.6 wide clears a one-cell column only within this of its centre. */
 const CENTRE_TOLERANCE = 0.2;
 
@@ -88,6 +110,8 @@ export class BreathWatch {
   private escaping = false;
   /** The air cell an escape from under a ceiling is heading for. */
   private target: { x: number; y: number; z: number } | null = null;
+  /** A dig up through the ceiling is in flight. */
+  private digging = false;
 
   constructor(private readonly opts: BreathWatchOptions) {}
 
@@ -160,11 +184,42 @@ export class BreathWatch {
       return;
     }
     const air = nearestAir(cell, head);
-    if (air === null) return;
+    if (air === null) {
+      this.digUp(cell, head);
+      return;
+    }
     if (!this.escaping) this.opts.logger.warn({ at: head, air }, "breath: ceiling overhead; swimming sideways to air");
     this.target = air;
     this.escaping = true;
     this.steer(air);
+  }
+
+  /**
+   * No air within swimming reach: open a pocket in the ceiling. Death 685
+   * (2026-12-15) was in a flooded crack at 479,57,352 under solid stone,
+   * the open air one stone wall away; the search found none, and the watch
+   * held jump against the ceiling until the bot drowned.
+   */
+  private digUp(cell: CellName, head: { x: number; y: number; z: number }): void {
+    if (this.digging) return;
+    const bot = this.opts.bot;
+    const at = ceilingToDig(cell, head);
+    if (at === null) return;
+    const block = bot.blockAt?.(new Vec3(at.x, at.y, at.z));
+    if (block === null || block === undefined) return;
+    this.digging = true;
+    this.opts.logger.warn({ at, block: block.name, oxygen: bot.oxygenLevel }, "breath: no air in reach; digging up through the ceiling");
+    const tool = (bot as { tool?: { equipForBlock?: (block: unknown) => Promise<void> } }).tool;
+    void (async () => {
+      try {
+        await tool?.equipForBlock?.(block).catch(() => undefined);
+        await bot.dig(block, true);
+      } catch (err) {
+        this.opts.logger.warn({ err: String(err) }, "breath: could not dig up through the ceiling");
+      } finally {
+        this.digging = false;
+      }
+    })();
   }
 
   private steer(air: { x: number; y: number; z: number }): void {
