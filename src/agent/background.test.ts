@@ -1476,8 +1476,13 @@ test("homeLacksBed reports a missing bed only when the bot is near home", () => 
   assert.equal(homeLacksBed(bot, home), false, "a standing bed at home");
   found = [];
   (bot as unknown as { entity: { position: { x: number } } }).entity.position.x = 200;
-  assert.equal(homeLacksBed(bot, home), false, "far from home the chunks may be unloaded");
+  assert.equal(homeLacksBed(bot, home), false, "far from home, the last look (a bed) stands");
   assert.equal(homeLacksBed(bot, null), false);
+  // 2026-12-15: the bed blown up, the bot out mining all day.
+  (bot as unknown as { entity: { position: { x: number } } }).entity.position.x = 3;
+  assert.equal(homeLacksBed(bot, home), true, "looked at home: no bed");
+  (bot as unknown as { entity: { position: { x: number } } }).entity.position.x = 200;
+  assert.equal(homeLacksBed(bot, home), true, "away, the missing bed is remembered");
 });
 
 test("an idle day near a bedless home gets a bed, and a failure backs off", async () => {

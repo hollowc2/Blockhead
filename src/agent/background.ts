@@ -1681,12 +1681,27 @@ const HOME_BED_RADIUS = 16;
  * True when the bot is near home and no bed stands within the sleep skill's
  * reach of it. Far from home the chunks may be unloaded, so it says false.
  */
+/** What the last look at home found, per bot: away from home, the bed cannot be seen. */
+const lastBedLook = new WeakMap<object, { home: string; lacks: boolean }>();
+
+/**
+ * True when home has no bed. Away from home the last look decides: read as
+ * "has a bed" whenever the bot was out mining, the bed repair never ran by
+ * day, and after a creeper took the bed every night went to a dug shelter
+ * (2026-12-15 21:44 onward; the dusk trip home was too late for wool).
+ */
 export function homeLacksBed(bot: Bot, home: AgentState["home"]): boolean {
   const self = bot.entity?.position;
   if (home === null || self === undefined || self === null) return false;
-  if (Math.hypot(self.x - home.x, self.z - home.z) > BED_CHECK_HOME_RADIUS) return false;
+  const key = `${home.dimension}:${Math.floor(home.x)},${Math.floor(home.z)}`;
+  if (Math.hypot(self.x - home.x, self.z - home.z) > BED_CHECK_HOME_RADIUS) {
+    const last = lastBedLook.get(bot);
+    return last !== undefined && last.home === key && last.lacks;
+  }
   const point = new Vec3(home.x, home.y, home.z);
-  return findBlocksNearPoint(bot, point, isBedBlock, HOME_BED_RADIUS, 1).length === 0;
+  const lacks = findBlocksNearPoint(bot, point, isBedBlock, HOME_BED_RADIUS, 1).length === 0;
+  lastBedLook.set(bot, { home: key, lacks });
+  return lacks;
 }
 
 /** Longest a failing background restore waits before trying again. */
