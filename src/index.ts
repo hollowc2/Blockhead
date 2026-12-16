@@ -61,6 +61,7 @@ import { NightShelterRunner } from "./skills/night-shelter.js";
 import { TaskPriority } from "./agent/task.js";
 import { BootstrapStage } from "./agent/bootstrap.js";
 import { NightShelterWatch, ownerWorkPending } from "./agent/night-shelter.js";
+import { SuffocationWatch } from "./agent/suffocation-watch.js";
 import { BreathWatch } from "./agent/breath-watch.js";
 import { HungerWatch } from "./agent/hunger-watch.js";
 import { DeliveryRunner } from "./skills/delivery.js";
@@ -1034,6 +1035,9 @@ const developLand = new DevelopLandRunner({ bot, state, logger, reservedCells: (
   const breathWatch = new BreathWatch({ bot, logger });
   breathWatch.attach();
   setMovementHold(() => breathWatch.holdingControls);
+  const suffocationWatch = new SuffocationWatch({ bot, logger });
+  suffocationWatch.attach();
+  bot.once("end", () => suffocationWatch.detach());
   bot.once("end", () => { breathWatch.detach(); setMovementHold(null); });
   bot.on("end", () => publicInteractions.cancel());
   bot.on("death", () => publicInteractions.cancel());

@@ -625,7 +625,11 @@ async function mineVisibleOre(o: BranchMineOptions): Promise<void> {
   if (eyes === undefined) return;
   const positions = bot.findBlocks({ matching: (block: Block) => o.isOre(block), maxDistance: Math.ceil(ORE_REACH), count: 16 });
   const targets = positions
-    .filter((position) => position.offset(0.5, 0.5, 0.5).distanceTo(eyes) <= ORE_REACH && hasAirNeighbor(bot, position) && !cellTouchesLiquid(bot, position))
+    // Not under gravel or sand: an ore at 404,15,349 opened a gap under a
+    // gravel seam, the gravel fell into the bot's head and it suffocated
+    // (death 687, 2026-12-15 01:16).
+    .filter((position) => position.offset(0.5, 0.5, 0.5).distanceTo(eyes) <= ORE_REACH && hasAirNeighbor(bot, position) && !cellTouchesLiquid(bot, position)
+      && !FALLING.test(bot.blockAt(position.offset(0, 1, 0))?.name ?? ""))
     .map((position) => bot.blockAt(position))
     .filter((block): block is Block => block !== null);
   if (targets.length === 0) return;
