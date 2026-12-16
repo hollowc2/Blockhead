@@ -103,3 +103,11 @@ test("monsters by the bed are waited out instead of failing the night", async (t
   assert.equal(result.ok, true, result.message);
   assert.equal(slept(), true);
 });
+
+test("a sleep task resumed in broad day stands down at once", async () => {
+  // 2026-12-16 09:04: resumed after a restart, it waited three minutes and failed.
+  const { bot, slept } = bedroomBot(1_000, bed);
+  const { result } = await sleepIn(bot);
+  assert.equal(result.ok, true);
+  assert.equal(slept(), false);
+});

@@ -60,6 +60,8 @@ const WAKE_TIMEOUT_MS = 300_000;
 /** The vanilla bed window (mineflayer's check); the night phase starts earlier and ends later. */
 const BEDTIME_TICK = 12_541;
 const DAWN_TICK = 23_458;
+/** Before this tick the bed is not waited at: it is day. */
+const EARLIEST_BED_WAIT_TICK = 9_000;
 /** Shortest wait at the bed for bedtime once the night phase has begun. */
 const BEDTIME_WAIT_MS = 75_000;
 /**
@@ -145,6 +147,10 @@ export class UtilityRunner {
       await this.bankFood(bot);
       if (this.stopRequested) return this.interruptedResult();
       if (!thundering(bot) && bot.time.timeOfDay > DAWN_TICK) return { ok: true, message: "Morning already." };
+      // Broad day: a sleep task resumed after a restart in the morning waited
+      // out the whole bedtime wait at the bed and failed "not night" three
+      // minutes later (2026-12-16 09:04).
+      if (!thundering(bot) && bot.time.timeOfDay < EARLIEST_BED_WAIT_TICK) return { ok: true, message: "It is day; no sleep needed." };
       try {
         await this.clearBedHeadroom(bot, bed);
       } catch (err) {
