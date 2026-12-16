@@ -30,3 +30,14 @@ test("the poured water source is found again to scoop up", () => {
   const view = world({ "0,64,0": { name: "water", boundingBox: "empty", level: 0 }, "1,64,0": { name: "water", boundingBox: "empty", level: 1 } });
   assert.deepEqual(waterSourcesNear(view, { x: 1, y: 63, z: 0 }).map(String), ["(0, 64, 0)"]);
 });
+
+test("open water is found column by column, not among buried water", async () => {
+  // 2026-12-16 10:29: a pond 19 blocks from home was missed among cave water.
+  const { findOpenWater } = await import("./obsidian.js");
+  const WATER = { name: "water", boundingBox: "empty", level: 0 };
+  // Buried water right under the bot at y=55 (stone above), a pond at x=19 on the surface.
+  const view = world({ "0,55,0": WATER, "1,55,0": WATER, "19,63,4": WATER });
+  const at = findOpenWater(view, { x: 0, y: 64, z: 0 });
+  assert.deepEqual(at && [at.x, at.y, at.z], [19, 63, 4]);
+  assert.equal(findOpenWater(world({ "0,55,0": WATER }), { x: 0, y: 64, z: 0 }), null, "buried only: none");
+});

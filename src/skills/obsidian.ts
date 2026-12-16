@@ -139,3 +139,64 @@ export async function castObsidian(bot: Bot, lava: Vec3, signal?: AbortSignal): 
   }
   return obsidian;
 }
+
+/**
+ * A fast block view straight off the world's state ids, with fluid levels
+ * (a level is the state's offset from its block's first state). Building a
+ * Block for each of the thousands of cells a column search reads stalled
+ * the event loop.
+ */
+export function fastCastView(bot: Bot): CastBlockView {
+  const world = (bot as unknown as { world?: { getBlockStateId?: (p: Vec3) => number; getColumnAt?: (p: Vec3) => unknown } }).world;
+  const registry = (bot as unknown as { registry?: { blocksByStateId?: Record<number, { name: string; boundingBox: string; minStateId?: number }> } }).registry;
+  if (world?.getBlockStateId === undefined || world.getColumnAt === undefined || registry?.blocksByStateId === undefined) return botCastView(bot);
+  const loaded = new Map<string, boolean>();
+  return (x, y, z) => {
+    const p = new Vec3(x, y, z);
+    const chunk = `${x >> 4},${z >> 4}`;
+    let has = loaded.get(chunk);
+    if (has === undefined) { has = world.getColumnAt!(p) != null; loaded.set(chunk, has); }
+    if (!has) return null;
+    const id = world.getBlockStateId!(p);
+    const def = registry.blocksByStateId![id];
+    if (def === undefined) return null;
+    const level = /^(water|lava)$/.test(def.name) && def.minStateId !== undefined ? id - def.minStateId : undefined;
+    return { name: def.name, boundingBox: def.boundingBox, level };
+  };
+}
+
+/** Columns searched for open water around a point, and how far up and down. */
+const OPEN_WATER_RADIUS = 48;
+const OPEN_WATER_ABOVE = 16;
+const OPEN_WATER_BELOW = 24;
+
+/**
+ * The nearest still water open to the sky around `center`: in each column,
+ * the first block below open air is a water source. Scanning every water
+ * cell instead ran into the scan budget among thousands of river and cave
+ * cells and came back empty with a pond 19 blocks from home (2026-12-16
+ * 10:29).
+ */
+export function findOpenWater(view: CastBlockView, center: { x: number; y: number; z: number }, radius = OPEN_WATER_RADIUS): Vec3 | null {
+  const cx = Math.floor(center.x), cy = Math.floor(center.y), cz = Math.floor(center.z);
+  let best: { at: Vec3; d: number } | null = null;
+  for (let dx = -radius; dx <= radius; dx++) {
+    for (let dz = -radius; dz <= radius; dz++) {
+      const across = Math.hypot(dx, dz);
+      if (across > radius || (best !== null && across >= best.d)) continue;
+      for (let y = cy + OPEN_WATER_ABOVE; y >= cy - OPEN_WATER_BELOW; y--) {
+        const block = view(cx + dx, y, cz + dz);
+        if (block === null) break;
+        if (isAir(block)) continue;
+        if (block.name === "water" && (block.level ?? 0) === 0) {
+          const at = new Vec3(cx + dx, y, cz + dz);
+          const d = at.distanceTo(new Vec3(cx, cy, cz));
+          if (best === null || d < best.d) best = { at, d };
+        }
+        break;
+      }
+    }
+  }
+  return best?.at ?? null;
+}
+
