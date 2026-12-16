@@ -53,6 +53,7 @@ import { DevelopLandRunner } from "./skills/develop-land.js";
 import { VILLAGE_SITE } from "./building/village.js";
 import { withdrawFirstOfEach, withdrawFromHomeChest } from "./minecraft/containers.js";
 import { EnsureItemRunner } from "./skills/ensure-item.js";
+import { NetherPortalRunner } from "./skills/nether-portal-runner.js";
 import { DefenseRunner } from "./skills/defense.js";
 import { SelfDefenseReflex } from "./agent/self-defense.js";
 import { UtilityRunner } from "./skills/utility.js";
@@ -994,6 +995,7 @@ const developLand = new DevelopLandRunner({ bot, state, logger, reservedCells: (
   // delivery runners cover the remaining tools. Every one is deterministic
   // and one-at-a-time; the LLM only picks the registered tool name.
   const ensureItem = new EnsureItemRunner({ bot, state, config, bus, storage, sites, skills, collect, food, logger });
+  const netherPortal = new NetherPortalRunner({ bot, state, ensureItem, logger });
   maintenance.setCharcoalProducer((quantity, signals) => ensureItem.run("charcoal", quantity, { mode: "ensure", signals }));
   const defense = new DefenseRunner({ bot, state, config, bus, skills, logger });
   const utility = new UtilityRunner({ bot, state, config, storage, logger });
@@ -1006,9 +1008,9 @@ const developLand = new DevelopLandRunner({ bot, state, logger, reservedCells: (
   const terrainProjects = new TerrainProjectRunner(bot, { logger });
   const workSafety = new WorkSafetyCoordinator({ bot, bus, scheduler, logger, ready: () => connectionState.state === "READY" });
   workSafety.attach();
-  const dispatcher = new TaskDispatcher({ bus, scheduler, state, bot, config, maintenance, storage, collect, food, torches, lightHome, tidyHome, developLand, deathRecovery, organizeStorage, buildBase, ensureItem, defense, utility, nightShelter: nightShelterRunner, bootstrap, delivery, buildProjects: buildProjectManager, terrainProjects, destructiveAuthorizations, placedBlocks, watchdog, logger });
+  const dispatcher = new TaskDispatcher({ bus, scheduler, state, bot, config, maintenance, storage, collect, food, torches, lightHome, tidyHome, netherPortal, developLand, deathRecovery, organizeStorage, buildBase, ensureItem, defense, utility, nightShelter: nightShelterRunner, bootstrap, delivery, buildProjects: buildProjectManager, terrainProjects, destructiveAuthorizations, placedBlocks, watchdog, logger });
 
-  const background = new BackgroundManager({ bot, state, config, bus, scheduler, maintenance, collect, decider, bootstrap, organizeStorage, buildBase, storage, tasks: taskStore, backgroundFailures, goals, blockers, buildProjects: buildProjectManager, lightHome, tidyHome, developLand, logger, inDeathLoop: () => deathManager.inDeathLoop, recentDeathTimes: () => (state.worldId === null ? [] : deaths.list(state.worldId, 8).map((death) => Date.parse(death.createdAt))) });
+  const background = new BackgroundManager({ bot, state, config, bus, scheduler, maintenance, collect, decider, bootstrap, organizeStorage, buildBase, storage, tasks: taskStore, backgroundFailures, goals, blockers, buildProjects: buildProjectManager, lightHome, tidyHome, netherPortal, developLand, logger, inDeathLoop: () => deathManager.inDeathLoop, recentDeathTimes: () => (state.worldId === null ? [] : deaths.list(state.worldId, 8).map((death) => Date.parse(death.createdAt))) });
   background.start();
 
   // Phase 12: the session's hostile sensor emits `hostile.detected` (spec 33

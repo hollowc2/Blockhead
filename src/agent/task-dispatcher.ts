@@ -29,6 +29,7 @@ import { runEquipmentUpgrade } from "../skills/ensure-item.js";
 import type { EnsureTorchesRunner } from "../skills/ensure-torches.js";
 import type { LightHomeRunner } from "../skills/light-home.js";
 import type { TidyHomeRunner } from "../skills/tidy-home.js";
+import type { NetherPortalRunner } from "../skills/nether-portal-runner.js";
 import type { DevelopLandRunner, DevelopmentWork } from "../skills/develop-land.js";
 import { expeditionThreshold } from "../skills/expedition.js";
 import type { GatherFoodRunner, GatherFoodResumeState } from "../skills/gather-food.js";
@@ -105,6 +106,8 @@ export interface TaskDispatcherOptions {
   torches: EnsureTorchesRunner;
   lightHome?: LightHomeRunner;
   tidyHome?: TidyHomeRunner;
+  /** The owner's nether portal goal (`build_nether_portal`). */
+  netherPortal?: Pick<NetherPortalRunner, "run">;
   developLand?: DevelopLandRunner;
   deathRecovery: DeathRecoveryRunner;
   /** Phase 11: storage organization / creation (spec 14.4, 22). */
@@ -700,6 +703,11 @@ export class TaskDispatcher {
           return { ok: false, status: "failed", errorCode: "NOT_READY", message: "home lighting is not wired", retryable: false };
         }
         return this.opts.lightHome.run({ signals });
+      case "build_nether_portal":
+        if (this.opts.netherPortal === undefined) {
+          return { ok: false, status: "failed", errorCode: "NOT_READY", message: "portal building is not wired", retryable: false };
+        }
+        return this.opts.netherPortal.run({ signals });
       case "tidy_home":
         if (this.opts.tidyHome === undefined) {
           return { ok: false, status: "failed", errorCode: "NOT_READY", message: "home tidying is not wired", retryable: false };

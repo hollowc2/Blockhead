@@ -1,3 +1,4 @@
+import { homeHasPortal } from "../skills/nether-portal-runner.js";
 import { sealedIn } from "./self-defense.js";
 import { randomUUID } from "node:crypto";
 import { developmentExclusions, type DevelopmentDiagnostics } from "../skills/develop-land.js";
@@ -117,6 +118,8 @@ export interface BackgroundManagerOptions {
   /** Home lighting: dark spots around home are torched before ordinary restores. */
   lightHome?: { darkSpots(): unknown[] };
   tidyHome?: { spareTables(): unknown[] };
+  /** Present when the nether portal goal is wired (owner goal, 2026-12-15). */
+  netherPortal?: object;
   /** Idle-time land development: clear fields and plant them. */
   developLand?: { workDiagnostics?(): DevelopmentDiagnostics; hasWork(): boolean; nextWork?(accepts?: (work: { plot: string; kind: string }) => boolean): { plot: string; kind: string } | null };
   logger: Logger;
@@ -647,6 +650,25 @@ export class BackgroundManager {
         source: "background",
         objective: "Make and put on a shield and iron armor, then iron tools.",
         parameters: {},
+      });
+      scheduler.claim();
+      return;
+    }
+
+    // The owner's nether portal (2026-12-15) comes after the iron kit: the
+    // casting trips go deep after lava. Near home only, where a standing
+    // portal can be seen; by day, like the other errands.
+    if (this.opts.netherPortal !== undefined && !this.kindBlocked("portal") && !this.nightFalling() && !isThundering(bot)
+      && missingIronKitFor(bot).length === 0 && nearHome(bot, this.opts.state.home, PORTAL_CHECK_HOME_RADIUS)
+      && !(await this.worldProbe(async () => homeHasPortal(bot, this.opts.state.home)))) {
+      logger.info("no nether portal at home; working toward one");
+      scheduler.enqueue({
+        type: "build_nether_portal",
+        priority: TaskPriority.BACKGROUND,
+        source: "background",
+        objective: "Cast obsidian from lava, then build and light a nether portal by home.",
+        parameters: {},
+        workKey: "nether-portal",
       });
       scheduler.claim();
       return;
@@ -1674,6 +1696,14 @@ function goalStepLabel(type: string, args: Record<string, unknown>): string {
 
 /** How close the bot must be for home's chunks to be trusted as loaded. */
 const BED_CHECK_HOME_RADIUS = 32;
+/** Within this of home a standing portal can be seen, so its absence is real. */
+const PORTAL_CHECK_HOME_RADIUS = 32;
+
+/** True when the bot is within `radius` (across) of home. */
+function nearHome(bot: Bot, home: AgentState["home"], radius: number): boolean {
+  const self = bot.entity?.position;
+  return home !== null && self !== undefined && self !== null && Math.hypot(self.x - home.x, self.z - home.z) <= radius;
+}
 /** The sleep skill's bed search radius around home. */
 const HOME_BED_RADIUS = 16;
 
@@ -1757,6 +1787,7 @@ function failureKey(task: Task): string | null {
   if (task.type === "light_home") return "light";
   if (task.type === "tidy_home") return "tidy";
   if (task.type === "obtain_bed") return "bed";
+  if (task.type === "build_nether_portal") return "portal";
   if (task.type === "develop_land") return task.parameters.plot === undefined ? "develop" : `develop:${String(task.parameters.plot)}`;
   if (task.type === "ensure_item") return `rearm:${String(task.parameters.item ?? "")}`;
   return null;
