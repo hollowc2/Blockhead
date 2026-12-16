@@ -505,11 +505,18 @@ test("equipment pass makes and equips protection before spending iron on optiona
 test("equipment pass keeps a failed prerequisite's actual cause and stops further trips", async () => {
   const { calls, result } = await equipmentHarness("iron_chestplate");
   assert.deepEqual(calls, ["equip", "shield", "equip", "iron_chestplate"]);
-  assert.equal(result.status, "failed");
+  // The shield was made first: progress for the anti-loop watchdog, not a failure.
+  assert.equal(result.status, "partial");
   assert.equal(result.errorCode, "PATH_UNREACHABLE");
   assert.equal(result.message, "could not return home: failed");
   assert.equal(result.retryable, true);
   assert.deepEqual(result.data?.upgraded, ["shield"]);
+});
+
+test("an equipment pass that made nothing is a plain failure", async () => {
+  const { result } = await equipmentHarness("shield");
+  assert.equal(result.status, "failed");
+  assert.deepEqual(result.data?.upgraded, []);
 });
 
 test("equipment pass preserves interruption rather than starting another prerequisite", async () => {
@@ -521,7 +528,7 @@ test("equipment pass preserves interruption rather than starting another prerequ
 
 test("a tool prerequisite failure also ends the equipment pass", async () => {
   const { calls, result } = await equipmentHarness("iron_pickaxe");
-  assert.equal(result.status, "failed");
+  assert.equal(result.status, "partial", "five pieces were made first");
   assert.equal(calls.includes("iron_axe"), false);
   assert.deepEqual(result.data?.upgraded, ["shield", "iron_chestplate", "iron_helmet", "iron_boots", "wooden_sword"]);
 });

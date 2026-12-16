@@ -1244,8 +1244,13 @@ export async function runEquipmentUpgrade(
   options: { signals?: TaskSignals } = {},
 ): Promise<SkillResult<{ upgraded: readonly string[] }>> {
   const upgraded: string[] = [];
+  // A pass that made a piece before one failed is progress, not a failure:
+  // counted as failures, a chestplate made then a helmet short of iron kept
+  // the anti-loop watchdog at 11-12 failures, and the upgrade sat in
+  // ten-minute holds between single attempts (2026-12-15).
   const stopped = (result: SkillResult<EnsureItemData>): SkillResult<{ upgraded: readonly string[] }> => ({
     ...result,
+    ...(upgraded.length > 0 && (result.status === "failed" || result.status === "blocked") ? { status: "partial" as const } : {}),
     data: { ...result.data, upgraded: [...upgraded] },
   });
   // Equip a carried shield/armor too: an earlier interrupted pass may have
