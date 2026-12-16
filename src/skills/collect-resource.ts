@@ -273,6 +273,13 @@ function requiredToolName(bot: Bot, family: "axe" | "pickaxe", resource: string)
   }) ?? `wooden_${family}`;
 }
 
+/** True when a stone pickaxe cannot harvest `resource` (iron, gold, diamond ores...). */
+function needsBetterThanStone(bot: Bot, resource: string): boolean {
+  const harvest = bot.registry?.blocksByName[resource]?.harvestTools;
+  const stone = bot.registry?.itemsByName.stone_pickaxe?.id;
+  return harvest !== undefined && harvest !== null && stone !== undefined && harvest[stone] !== true;
+}
+
 /** True when a block yields the requested resource when broken. */
 function blockMatchesResource(block: Block, resource: string): boolean {
   if (block.name === resource) return true;
@@ -558,6 +565,16 @@ export class CollectResourceRunner {
           const moved = await relocate(nearFailedStair(bot, start) ? "a stair from here already failed" : "a cave below here has killed the bot");
           if (this.stopped()) return this.interrupted(data);
           if (!moved) break;
+        }
+        // A stone pickaxe for the tunnel, so the rock does not wear out the
+        // pickaxe the ore needs: on the diamond runs for the portal the iron
+        // pickaxe dug the stair and tunnel, broke after one diamond, and each
+        // diamond was costing a new iron pickaxe (2026-12-16 08:46). The dig
+        // already prefers a stone pickaxe for plain rock when one is carried.
+        if (countItem(bot, "stone_pickaxe") === 0 && (needsBetterThanStone(bot, bare) || ["iron_pickaxe", "diamond_pickaxe", "netherite_pickaxe"].some((name) => countItem(bot, name) > 0))) {
+          const spare = await craftPickaxeInField(bot, this.opts.logger, this.signals?.signal).catch(() => null);
+          if (this.stopped()) return this.interrupted(data);
+          if (spare !== null) this.opts.logger.info({ resource: bare }, "branch mine: took a stone pickaxe along for the tunnel");
         }
         const from = bot.entity?.position.floored();
         const branch = await branchMine({
