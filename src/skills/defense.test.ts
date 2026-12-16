@@ -696,3 +696,12 @@ test("a pillager patrol in the open is walled out before the bot tries to run", 
   assert.equal(order.find((step) => step === "wallIn" || step === "travel"), "wallIn", order.join(" "));
   assert.equal(result.data?.retreated, true, result.message);
 });
+
+test("a recovery trip that ends at the site picks up whatever the trip reported", async () => {
+  // Death 686 (2026-12-15 23:06): one block from the drops, the trip "failed".
+  const { atDeathSite } = await import("./death-recovery.js");
+  const site = { x: 497.5, y: 14, z: 311.5 };
+  assert.equal(atDeathSite({ x: 497.5, y: 15, z: 311.5 }, site), true);
+  assert.equal(atDeathSite({ x: 498.5, y: 71, z: 341.5 }, site), false);
+  assert.equal(atDeathSite(null, site), false);
+});

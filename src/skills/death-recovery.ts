@@ -240,7 +240,8 @@ export class DeathRecoveryRunner {
         },
       });
       // 4. A hostile mob camped on the drops is the textbook "too dangerous".
-      const arrived = guarded === null && (travel.status === "arrived" || travel.status === "already_there");
+      const arrived = guarded === null && (travel.status === "arrived" || travel.status === "already_there"
+        || (travel.status !== "aborted" && atDeathSite(bot.entity?.position ?? null, params)));
       if (arrived && this.hostileMobNear(bot, DANGER_PROXIMITY)) guarded = "hostile mob at the drops";
       if (guarded === null) {
         if (travel.status === "aborted") {
@@ -596,6 +597,20 @@ export function floodedSite(name: (x: number, y: number, z: number) => string | 
     if (/lava/.test(name(x + dx, y + dy, z + dz) ?? "")) return `lava at ${x + dx},${y + dy},${z + dz}`;
   }
   return null;
+}
+
+/**
+ * Close enough to the drops to pick them up whatever the trip reported.
+ * The trip down a mineshaft to death 686 "failed" on place errors with the
+ * bot one block from the site, and recovery walked home past the iron
+ * helmet and shield (2026-12-15 23:06).
+ */
+const AT_SITE_RADIUS = 4;
+
+/** True when the bot stands within AT_SITE_RADIUS of the death site. */
+export function atDeathSite(self: { x: number; y: number; z: number } | null, site: { x: number; y: number; z: number }): boolean {
+  if (self === null) return false;
+  return Math.hypot(self.x - site.x, self.y - site.y, self.z - site.z) <= AT_SITE_RADIUS;
 }
 
 /** Within this distance of a guarded site the bot leaves instead of waiting. */
