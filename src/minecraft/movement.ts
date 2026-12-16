@@ -2456,7 +2456,11 @@ export async function stepOffPartialBlock(bot: Bot, options: TravelWaitOptions =
     const cell = feet.offset(dx, 0, dz);
     const open = (block: ReturnType<Bot["blockAt"]>): boolean => block !== null && block.boundingBox === "empty" && !/water|lava/.test(block.name);
     if (!open(bot.blockAt(cell)) || !open(bot.blockAt(cell.offset(0, 1, 0)))) continue;
-    if (bot.blockAt(cell.offset(0, -1, 0))?.boundingBox !== "block") continue;
+    // A floor up to two below will do: on the bed under the base's roof gap,
+    // the one open side had a hole under it, no way off was found, and the
+    // roof repair failed from the bed again and again (2026-12-16 01:56).
+    const floored = (dy: number): boolean => bot.blockAt(cell.offset(0, -dy, 0))?.boundingBox === "block";
+    if (!floored(1) && !(open(bot.blockAt(cell.offset(0, -1, 0))) && floored(2))) continue;
     logger.info({ on: under.name, at: { x: feet.x, y: feet.y, z: feet.z }, toward: { x: cell.x, z: cell.z } }, "stepping off a partial block before travelling");
     await bot.lookAt(new Vec3(cell.x + 0.5, entity.position.y + 1.6, cell.z + 0.5), true);
     bot.setControlState("forward", true);

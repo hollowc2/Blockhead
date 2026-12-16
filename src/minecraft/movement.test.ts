@@ -1531,3 +1531,30 @@ test("a bot the pathfinder considers arrived counts as arrived", () => {
   assert.equal(withinGoalRange({ x: 551.5, y: 63, z: 343.7 }, { x: 551, y: 66, z: 343 }, 2), false);
   assert.equal(withinGoalRange({ x: 560, y: 64, z: 343 }, { x: 551, y: 66, z: 343 }, 2), false);
 });
+
+test("off a bed walled in on three sides, the bot steps down into a one-block hole", async () => {
+  // 2026-12-16 01:56: on the bed under the base's roof gap, the only open
+  // side had a hole under it; no way off was found and the repair failed.
+  const { Vec3 } = await import("vec3");
+  const position = new Vec3(500.3, 71.5625, 340.3);
+  const controls: string[] = [];
+  const blockAt = (p: InstanceType<typeof Vec3>) => {
+    const key = `${p.x},${p.y},${p.z}`;
+    if (key === "500,71,340" || key === "499,71,340") return { name: "white_bed", boundingBox: "block" };
+    if (key === "500,71,339" || key === "500,71,341") return { name: "cobblestone", boundingBox: "block" };
+    if (key === "501,70,340") return { name: "air", boundingBox: "empty" }; // the hole
+    if (p.y <= 70) return { name: "dirt", boundingBox: "block" };
+    return { name: "air", boundingBox: "empty" };
+  };
+  const bot = {
+    entity: { position },
+    blockAt,
+    lookAt: async () => undefined,
+    setControlState: (control: string, on: boolean) => {
+      controls.push(`${control}:${on}`);
+      if (on) { position.x = 501.5; position.y = 70; }
+    },
+  } as never;
+  await stepOffPartialBlock(bot);
+  assert.deepEqual(controls, ["forward:true", "forward:false"]);
+});
