@@ -7,7 +7,7 @@ import type { AgentState } from "../agent/state.js";
 import { countItem, findItem } from "../minecraft/inventory.js";
 import { travelAndWait, travelHomeAndWait } from "../minecraft/movement.js";
 import { digBlock, equipItem, equipToolForBlock, useHeldItemOn } from "../minecraft/primitives.js";
-import { findBlocksNear, findBlocksNearPoint, pickUpDropsNear, placeItemAt } from "../minecraft/world.js";
+import { findBlocksNearPoint, findBlocksNearPointRefined, pickUpDropsNear, placeItemAt } from "../minecraft/world.js";
 import type { EnsureItemRunner } from "./ensure-item.js";
 import { PORTAL_CORNER_ITEM, PORTAL_OBSIDIAN, pickPortalSite, type PortalPlan } from "./nether-portal.js";
 import { botCastView, castObsidian, castStand, fillWaterBucket, isExposedLavaSource } from "./obsidian.js";
@@ -102,8 +102,7 @@ export class NetherPortalRunner {
       }
       if (stopped()) return interrupted();
       const view = botCastView(bot);
-      const lava = findBlocksNear(bot, (b) => b.name === "lava", SEARCH_RADIUS, 256)
-        .filter((p) => isExposedLavaSource(view, p))
+      const lava = findBlocksNearPointRefined(bot, bot.entity.position, (b) => b.name === "lava", (p) => isExposedLavaSource(view, p) && castStand(view, p) !== null, SEARCH_RADIUS, 4)
         .map((p) => ({ p, stand: castStand(view, p) }))
         .filter((c): c is { p: Vec3; stand: Vec3 } => c.stand !== null)[0];
       if (lava === undefined) return fail("lava", "no visible lava with safe footing nearby");
@@ -156,9 +155,13 @@ export class NetherPortalRunner {
   /** Walk to the nearest visible water source and fill the bucket. */
   private async fetchWater(signal?: AbortSignal): Promise<boolean> {
     const bot = this.opts.bot;
+    // The test runs inside the scan: the nearest 128 water cells were all the
+    // flooded crack under home with stone over it, so filtering afterwards
+    // found "no water source in reach" with a pond 19 blocks off (2026-12-16
+    // 09:23).
     const view = botCastView(bot);
-    const water = findBlocksNear(bot, (b) => b.name === "water", SEARCH_RADIUS, 128)
-      .filter((p) => (view(p.x, p.y, p.z)?.level ?? 0) === 0 && /^(air|cave_air)$/.test(view(p.x, p.y + 1, p.z)?.name ?? ""))[0];
+    const water = findBlocksNearPointRefined(bot, bot.entity.position, (b) => b.name === "water",
+      (p) => (view(p.x, p.y, p.z)?.level ?? 0) === 0 && /^(air|cave_air)$/.test(view(p.x, p.y + 1, p.z)?.name ?? ""), SEARCH_RADIUS, 1)[0];
     if (water === undefined) return false;
     const walked = await travelAndWait(bot, water, { range: 3, timeoutMs: TRAVEL_TIMEOUT_MS, signal });
     if (walked.status !== "arrived" && walked.status !== "already_there") return false;
@@ -194,8 +197,8 @@ export class NetherPortalRunner {
     const bot = this.opts.bot;
     for (let dug = 0; dug < GRAVEL_DIGS && countItem(bot, "flint") === 0; dug++) {
       const view = botCastView(bot);
-      const gravel = findBlocksNear(bot, (b) => b.name === "gravel", SEARCH_RADIUS, 64)
-        .filter((p) => /^(air|cave_air)$/.test(view(p.x, p.y + 1, p.z)?.name ?? ""))[0];
+      const gravel = findBlocksNearPointRefined(bot, bot.entity.position, (b) => b.name === "gravel",
+        (p) => /^(air|cave_air)$/.test(view(p.x, p.y + 1, p.z)?.name ?? ""), SEARCH_RADIUS, 1)[0];
       if (gravel === undefined) return false;
       const walked = await travelAndWait(bot, gravel, { range: 3, timeoutMs: TRAVEL_TIMEOUT_MS, signal });
       if (walked.status !== "arrived" && walked.status !== "already_there") return false;
