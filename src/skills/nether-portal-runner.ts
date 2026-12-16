@@ -52,38 +52,6 @@ export function homeHasPortal(bot: Bot, home: { x: number; y: number; z: number 
   return findBlocksNearPoint(bot, new Vec3(home.x, home.y, home.z), (b) => b.name === "nether_portal", PORTAL_HOME_RADIUS, 1).length > 0;
 }
 
-/** Seconds of digging per hardness point with the right tool, before tool speed. */
-const HARVEST_SECONDS_PER_HARDNESS = 1.5;
-const OBSIDIAN_HARDNESS = 50;
-const PICKAXE_SPEED: Readonly<Record<string, number>> = { diamond_pickaxe: 8, netherite_pickaxe: 9 };
-/** Slack past the server's dig time before the finish is sent. */
-const DIG_SLACK_MS = 400;
-
-/**
- * The dig time for obsidian with the held pickaxe, or null. Mineflayer's
- * block data reckons obsidian with a diamond pickaxe at 75 s, the tool's
- * speed left out (hardness 50 x 1.5); the server breaks it in 9.4 s, and
- * the client waited out its own figure for every block (local probe,
- * 2026-12-15). No efficiency enchantments are reckoned: finishing late is
- * always accepted.
- */
-export function obsidianDigMs(blockName: string, heldName: string | undefined, onGround: boolean): number | null {
-  const speed = heldName === undefined ? undefined : PICKAXE_SPEED[heldName];
-  if (blockName !== "obsidian" || speed === undefined) return null;
-  return Math.ceil((OBSIDIAN_HARDNESS * HARVEST_SECONDS_PER_HARDNESS * 1000 * (onGround ? 1 : 5)) / speed) + DIG_SLACK_MS;
-}
-
-/** Run `dig` with mineflayer's dig time corrected for obsidian. */
-async function withObsidianDigTime<T>(bot: Bot, dig: () => Promise<T>): Promise<T> {
-  const original = bot.digTime.bind(bot);
-  bot.digTime = (block) => obsidianDigMs(block.name, bot.heldItem?.name, bot.entity?.onGround === true) ?? original(block);
-  try {
-    return await dig();
-  } finally {
-    bot.digTime = original;
-  }
-}
-
 export class NetherPortalRunner {
   constructor(private readonly opts: NetherPortalOptions) {}
 
@@ -213,7 +181,7 @@ export class NetherPortalRunner {
       if (eye.distanceTo(cell.offset(0.5, 0.5, 0.5)) > REACH) continue;
       this.opts.logger.info({ at: cell }, "nether portal: mining obsidian");
       await equipToolForBlock(bot, block, signal).catch(() => undefined);
-      await withObsidianDigTime(bot, () => digBlock(bot, block, signal)).catch((err) => {
+      await digBlock(bot, block, signal).catch((err) => {
         if (signal?.aborted === true) throw err;
         this.opts.logger.warn({ at: cell, err: String(err) }, "nether portal: could not mine obsidian");
       });

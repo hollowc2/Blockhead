@@ -39,10 +39,17 @@ test("the portal goes on open flat ground near home, off the base", () => {
   assert.equal(pickPortalSite(() => ({ name: "stone", boundingBox: "block" }), home), null, "solid rock: nowhere");
 });
 
-test("obsidian digs with a diamond pickaxe take 9.4 s, not mineflayer's 75", async () => {
-  const { obsidianDigMs } = await import("./nether-portal-runner.js");
-  assert.equal(obsidianDigMs("obsidian", "diamond_pickaxe", true), 9375 + 400);
-  assert.equal(obsidianDigMs("obsidian", "iron_pickaxe", true), null, "an iron pickaxe cannot harvest it");
-  assert.equal(obsidianDigMs("stone", "diamond_pickaxe", true), null);
-  assert.ok((obsidianDigMs("obsidian", "diamond_pickaxe", false) ?? 0) > 40_000, "five times slower off the ground");
+test("tier-gated blocks dig at the pickaxe's speed, not mineflayer's slow figure", async () => {
+  const { fixTierDigTime } = await import("../minecraft/bot.js");
+  const mcData = (await import("minecraft-data")).default("1.21.4");
+  const Block = (await import("prismarine-block")).default("1.21.4");
+  const block = (name: string) => Block.fromStateId(mcData.blocksByName[name]!.defaultState, 0);
+  const held = { type: mcData.itemsByName.diamond_pickaxe!.id };
+  const bot = { digTime: (b: any) => b.digTime(held.type, false, false, false, [], {}) } as any;
+  assert.equal(bot.digTime(block("obsidian")), 75_000, "mineflayer's own figure");
+  fixTierDigTime(bot);
+  assert.equal(bot.digTime(block("obsidian")), 9_400);
+  held.type = mcData.itemsByName.iron_pickaxe!.id;
+  assert.equal(bot.digTime(block("deepslate_iron_ore")), 1_150);
+  assert.equal(bot.digTime(block("stone")), 400, "ordinary pickaxe blocks unchanged");
 });

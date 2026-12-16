@@ -30,6 +30,26 @@ function noHarvestableToolError(): Error {
  * still needs a real tool. bootstrap's direct calls (no `getFromChest`)
  * pass through untouched.
  */
+/**
+ * Mineflayer's 1.21.4 block data gives the 93 blocks that need a better pickaxe
+ * tier (iron, gold, diamond and deepslate ores, obsidian...) the material
+ * `incorrect_for_wooden_tool` instead of `mineable/pickaxe`, so their dig
+ * time leaves the pickaxe's speed out: deepslate iron ore took 6.75 s with an
+ * iron pickaxe instead of 1.15, obsidian 75 s with a diamond one instead of
+ * 9.4, and the client waited out its own figure on every one (2026-12-16).
+ * Their dig time is reckoned as the pickaxe blocks they are.
+ */
+export function fixTierDigTime(bot: Bot): void {
+  type PatchedDigTime = Bot["digTime"] & { __blockheadTierFix?: true };
+  if (typeof bot.digTime !== "function" || (bot.digTime as PatchedDigTime).__blockheadTierFix === true) return;
+  const original = bot.digTime.bind(bot);
+  const patched: PatchedDigTime = (block) => original(/^incorrect_for_/.test((block as { material?: string }).material ?? "")
+    ? Object.create(block, { material: { value: "mineable/pickaxe" } }) as typeof block
+    : block);
+  patched.__blockheadTierFix = true;
+  bot.digTime = patched;
+}
+
 function guardToolRecursion(bot: Bot): void {
   type EquipForBlock = (block: Block, options?: { requireHarvest?: boolean; getFromChest?: boolean; maxTools?: number }, cb?: (err?: Error) => void) => Promise<void>;
   type GuardedEquip = EquipForBlock & { __blockheadGuarded?: true };
@@ -79,7 +99,10 @@ export function createCobbleBob(config: MinecraftConfig): Bot {
   // The plugin loader injects `bot.tool` on the `inject_allowed` event
   // (after the protocol handshake), so the guard can only be installed once
   // the client is actually in the game.
-  bot.once("login", () => guardToolRecursion(bot));
+  bot.once("login", () => {
+    guardToolRecursion(bot);
+    fixTierDigTime(bot);
+  });
   return bot;
 }
 
