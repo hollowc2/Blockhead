@@ -705,3 +705,12 @@ test("a recovery trip that ends at the site picks up whatever the trip reported"
   assert.equal(atDeathSite({ x: 498.5, y: 71, z: 341.5 }, site), false);
   assert.equal(atDeathSite(null, site), false);
 });
+
+test("a deep death site is not dug down to with bare hands", async () => {
+  // Deaths 687 (y=16) and 688 (y=-36), 2026-12-16, home at y=71.
+  const { deepSiteWithoutPickaxe } = await import("./death-recovery.js");
+  assert.equal(deepSiteWithoutPickaxe(-36, 71, []), true);
+  assert.equal(deepSiteWithoutPickaxe(-36, 71, ["stone_pickaxe"]), false, "with a pickaxe it may go");
+  assert.equal(deepSiteWithoutPickaxe(60, 71, []), false, "a shallow site is a walk");
+  assert.equal(deepSiteWithoutPickaxe(-36, null, []), false);
+});

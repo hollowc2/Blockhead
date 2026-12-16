@@ -223,6 +223,11 @@ export class DeathRecoveryRunner {
       logger.warn({ deathId: params.deathId, flooded }, "death site is flooded; not going back");
       return this.finish(params, data, signals, baseline, "too_dangerous", false, startedAt);
     }
+    const homeY = this.opts.state.home?.y ?? null;
+    if (deepSiteWithoutPickaxe(params.y, homeY, bot.inventory.items().map((item) => item.name))) {
+      logger.warn({ deathId: params.deathId, siteY: params.y, homeY }, "death site is deep and no pickaxe is carried; not going down");
+      return this.finish(params, data, signals, baseline, "path_unreachable", false, startedAt);
+    }
 
     // A guarded site is waited out, not abandoned: drops last five minutes,
     // and giving up on the first creeper or skeleton in sight lost two full
@@ -597,6 +602,22 @@ export function floodedSite(name: (x: number, y: number, z: number) => string | 
     if (/lava/.test(name(x + dx, y + dy, z + dz) ?? "")) return `lava at ${x + dx},${y + dy},${z + dz}`;
   }
   return null;
+}
+
+/** A site this far below home is a dig down, not a walk. */
+const DEEP_SITE_DEPTH = 20;
+
+/**
+ * True when the site lies DEEP_SITE_DEPTH or more below home and no pickaxe
+ * is carried. A respawned bot carries nothing: it dug down by hand, the
+ * drops despawned on the way, and it was left deep underground at night
+ * with no tools (deaths 687 at y=16 and 688 at y=-36, 2026-12-16: both
+ * path_unreachable after four minutes; at 04:45 it was hand-digging a
+ * staircase up from y=11).
+ */
+export function deepSiteWithoutPickaxe(siteY: number, homeY: number | null, carried: readonly string[]): boolean {
+  if (homeY === null || homeY - siteY < DEEP_SITE_DEPTH) return false;
+  return !carried.some((name) => name.endsWith("_pickaxe"));
 }
 
 /**
