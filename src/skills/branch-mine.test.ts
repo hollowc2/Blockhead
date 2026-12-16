@@ -313,6 +313,7 @@ test("a new entrance skips stair starts that already failed, trying between them
 test("a run that came back empty spends its stair start, whatever stopped it", () => {
   assert.equal(emptyBranchRun({ mined: 0, reason: "tunnel blocked: no floor (a cave or drop)" }), true);
   assert.equal(emptyBranchRun({ mined: 0, reason: "tunnel finished" }), true);
+  assert.equal(emptyBranchRun({ mined: 0, reason: "stair blocked: dig failed: AbortError: task paused" }), false, "paused at dusk: the stair is still good");
   assert.equal(emptyBranchRun({ mined: 0, reason: "stair blocked: oak_planks in the way" }), true);
   assert.equal(emptyBranchRun({ mined: 2, reason: "tunnel blocked: no floor (a cave or drop)" }), false, "it found ore there");
   assert.equal(emptyBranchRun({ mined: 0, reason: "water or lava on every side" }), true, "a start in a pond");

@@ -258,6 +258,11 @@ export function noteFailedStair(bot: object, at: Vec3): void {
  * to the same caved-in pocket at 24,37,-20 and back empty (2026-12-09).
  */
 export function emptyBranchRun(result: BranchMineResult): boolean {
+  // A run paused at dusk is not a spent stair: counted as one, every day's
+  // diamond run began a new stair at the surface, reached y=17 at best, and
+  // was paused again (2026-12-16 03:46-04:12, "dig failed: AbortError:
+  // task paused"). Left open, the next run walks the same stair back down.
+  if (/AbortError|task paused|interrupted/.test(result.reason)) return false;
   return result.mined === 0 && /^(stair blocked|tunnel blocked|tunnel finished|water or lava on every side)/.test(result.reason);
 }
 
