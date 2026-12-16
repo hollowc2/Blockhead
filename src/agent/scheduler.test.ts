@@ -472,3 +472,20 @@ test("an errand that gives way to survival work keeps its resume budget; other p
   s.completeActive();
   assert.equal(errand.attempts, 2, "giving way to other work still counts");
 });
+
+test("a pause by the safety guard does not use up the resume budget", () => {
+  // 2026-12-16 08:36: a portal run resumed at the edge of dusk was paused
+  // four seconds later by the safety guard, and the pause was counted.
+  const { scheduler: s } = newHarness();
+  const errand = s.enqueue({ type: "build_nether_portal", priority: TaskPriority.BACKGROUND, source: "background", objective: "portal", parameters: {} });
+  assert.equal(s.claim()?.id, errand.id);
+  assert.equal(errand.attempts, 1);
+  s.requestPause({ notAnAttempt: true });
+  s.settleInterrupted();
+  assert.equal(s.claim()?.id, errand.id, "it resumes");
+  assert.equal(errand.attempts, 1, "the safety pause cost nothing");
+  s.requestPause();
+  s.settleInterrupted();
+  s.claim();
+  assert.equal(errand.attempts, 2, "an ordinary pause still counts");
+});

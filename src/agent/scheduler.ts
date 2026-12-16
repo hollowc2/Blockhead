@@ -126,6 +126,9 @@ export class Scheduler {
     }
   }
 
+  /** The task whose pending pause is the safety guard's (see requestPause). */
+  private pauseRefund: string | null = null;
+
   constructor(options: SchedulerOptions) {
     this.bus = options.bus;
     this.tasks = options.tasks;
@@ -352,8 +355,17 @@ export class Scheduler {
    * The run observes it at its next checkpoint; `settleInterrupted` performs
    * the PAUSED transition. No-op when nothing is active.
    */
-  requestPause(): void {
+  /**
+   * Ask the active task's executor to stop and park it. `notAnAttempt`: the
+   * pause is the safety guard's (dusk, low health), not the work failing,
+   * so it does not use up the task's resume budget. A portal run resumed
+   * at the edge of dusk was paused four seconds later, counted, and such
+   * pauses add up to "abandoned after 4 interrupted attempts" (2026-12-16
+   * 08:36).
+   */
+  requestPause(options: { notAnAttempt?: boolean } = {}): void {
     if (this.activeTask === null || this.activeController?.signal.aborted === true) return;
+    if (options.notAnAttempt === true) this.pauseRefund = this.activeTask.id;
     if (this.interrupt === null) this.interrupt = "pause";
     this.activeController?.abort(new Error("task paused"));
     logger.info({ taskId: this.activeTask.id }, "pause requested for active task");
@@ -453,7 +465,9 @@ export class Scheduler {
       // fight) is not a failed attempt. Counted as one, the dusk return
       // alone used up an errand's resume budget and it was abandoned
       // (2026-12-09 11:13, "abandoned after 4 interrupted attempts").
-      if (next !== null && SURVIVAL_TASK_TYPES.has(next.type) && (task.attempts ?? 0) > 0) {
+      const safetyPause = this.pauseRefund === task.id;
+      this.pauseRefund = null;
+      if (((next !== null && SURVIVAL_TASK_TYPES.has(next.type)) || safetyPause) && (task.attempts ?? 0) > 0) {
         task.attempts = (task.attempts ?? 0) - 1;
         this.tasks.update(task);
       }

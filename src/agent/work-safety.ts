@@ -101,7 +101,7 @@ export class WorkSafetyCoordinator {
     const active = scheduler.active;
     if (active !== null && !taskSafeToRun(bot, active) && !scheduler.interruptPending) {
       logger.warn({ taskId: active.id, health: bot.health }, "unsafe autonomous work paused; preserving checkpoint");
-      scheduler.requestPause();
+      scheduler.requestPause({ notAnAttempt: true });
     }
     if (bot.health < 14 && nearestThreat(bot) !== null && Date.now() >= this.shelterRetryAt
       && active?.type !== "night_shelter" && !scheduler.queued.some(task => task.type === "night_shelter")) {
