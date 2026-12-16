@@ -161,6 +161,8 @@ export interface BranchMineOptions {
   shouldStop?: () => boolean;
   /** Where the stair began; set by branchMine itself. */
   startY?: number;
+  /** Called with an ore's name when no carried tool can harvest it. */
+  onUnharvestable?: (name: string) => void;
 }
 
 /**
@@ -359,6 +361,12 @@ export async function branchMine(o: BranchMineOptions): Promise<BranchMineResult
   // Every cell stood in, so the way back is the way in: a pathfinder search
   // up from 50 blocks down timed out ("Took too long to decide path").
   const trail: Vec3[] = [];
+  // Ore seen in the walls that no carried tool can harvest: the iron pickaxe
+  // wore out on a diamond run at y=-55 and every diamond after it took 23 s
+  // to come to nothing ("ore collected", gained 0) while the run tunnelled
+  // on (2026-12-16 04:19-04:22).
+  const unharvestable = new Set<string>();
+  o = { ...o, onUnharvestable: (name: string) => unharvestable.add(name) };
   const done = async (reason: string): Promise<BranchMineResult> => {
     const back = await retrace(o, trail);
     logger.info({ drop: o.drop, mined: mined(), reason, retraced: back }, "branch mine finished");
@@ -369,6 +377,7 @@ export async function branchMine(o: BranchMineOptions): Promise<BranchMineResult
     if (Date.now() > o.deadline) return "time budget spent";
     if (bot.health < MIN_HEALTH) return `health ${bot.health} too low to keep mining`;
     if (countItem(bot, o.drop) >= o.target) return "target reached";
+    if (unharvestable.size > 0) return `no pickaxe carried can harvest ${[...unharvestable].join(", ")}`;
     return null;
   };
   if (!bot.inventory.items().some((item) => item.name.endsWith("_pickaxe"))) return { mined: 0, reason: "no pickaxe" };
@@ -636,13 +645,25 @@ async function mineVisibleOre(o: BranchMineOptions): Promise<void> {
     .filter((position) => position.offset(0.5, 0.5, 0.5).distanceTo(eyes) <= ORE_REACH && hasAirNeighbor(bot, position) && !cellTouchesLiquid(bot, position)
       && !FALLING.test(bot.blockAt(position.offset(0, 1, 0))?.name ?? ""))
     .map((position) => bot.blockAt(position))
-    .filter((block): block is Block => block !== null);
+    .filter((block): block is Block => block !== null)
+    .filter((block) => {
+      if (canHarvest(bot, block)) return true;
+      o.onUnharvestable?.(block.name);
+      return false;
+    });
   if (targets.length === 0) return;
   o.logger.info({ ores: targets.length, at: bot.entity?.position.floored() }, "branch mine: ore in the walls");
   await act(o).collect(bot, targets, o.drop, o.target, o.signal, o.logger).catch((err) => {
     if (o.signal?.aborted === true) throw err;
     o.logger.warn({ err: String(err) }, "branch mine: ore collection failed");
   });
+}
+
+/** True when a carried item can harvest `block` (or it needs no particular tool). */
+function canHarvest(bot: Bot, block: Block): boolean {
+  const harvest = (block as { harvestTools?: Record<string, boolean> }).harvestTools;
+  if (harvest === undefined || harvest === null) return true;
+  return bot.inventory.items().some((item) => harvest[String(item.type)] === true);
 }
 
 /** Light the tunnel: a torch on the floor one step back, best effort. */

@@ -377,3 +377,22 @@ test("with the compass points spent, the outer rings still offer starts between 
   assert.equal(avoid(entrance), false);
   assert.ok(Math.hypot(entrance.x, entrance.z) <= 65, `within the 64-block ring: ${entrance}`);
 });
+
+test("ore the carried pickaxe cannot harvest ends the run instead of wasting digs", async () => {
+  // 2026-12-16 04:19-04:22: the iron pickaxe wore out at y=-55; each diamond
+  // after it took 23 s to come to nothing while the run tunnelled on.
+  const m = miner(new Vec3(0, -55, 0), { "(2, -55, 1)": "deepslate_diamond_ore" });
+  const plain = m.bot.blockAt.bind(m.bot);
+  (m.bot as unknown as { blockAt: typeof plain }).blockAt = (p) => {
+    const block = plain(p);
+    if (block?.name === "deepslate_diamond_ore") (block as unknown as { harvestTools: Record<string, boolean> }).harvestTools = { 999: true };
+    return block;
+  };
+  let collected = 0;
+  const result = await branchMine({
+    bot: m.bot, logger: pino({ level: "silent" }), isOre: (b) => b.name === "deepslate_diamond_ore", drop: "diamond", target: 1, targetY: -55, tunnelLength: 16,
+    deadline: Date.now() + 10_000, actions: { ...m.actions, collect: async () => { collected += 1; } },
+  });
+  assert.match(result.reason, /no pickaxe carried can harvest deepslate_diamond_ore/);
+  assert.equal(collected, 0, "no dig at ore it cannot harvest");
+});
