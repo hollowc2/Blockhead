@@ -714,3 +714,11 @@ test("a deep death site is not dug down to with bare hands", async () => {
   assert.equal(deepSiteWithoutPickaxe(60, 71, []), false, "a shallow site is a walk");
   assert.equal(deepSiteWithoutPickaxe(-36, null, []), false);
 });
+
+test("diamond gear at a trap site is worth the trip back", async () => {
+  // Death 693 (2026-12-16): the portal's first diamond pickaxe despawned.
+  const { carriesPreciousGear } = await import("./death-recovery.js");
+  assert.equal(carriesPreciousGear({ diamond_pickaxe: 1, bucket: 1 }), true);
+  assert.equal(carriesPreciousGear({ iron_pickaxe: 1, cobblestone: 64 }), false);
+  assert.equal(carriesPreciousGear({ diamond: 2 }), true, "loose diamonds are the pickaxe to come");
+});

@@ -214,7 +214,11 @@ export class DeathRecoveryRunner {
     const worldId = this.opts.state.worldId;
     const covered = underCover((x, y, z) => bot.blockAt(new Vec3(x, y, z)), params);
     const earlier = worldId === null ? null : recentDeathNearby(this.opts.deaths.list(worldId, 10), params, Date.now(), covered);
-    if (earlier !== null) {
+    const precious = carriesPreciousGear(this.opts.deaths.get(params.deathId)?.inventory ?? {});
+    if (earlier !== null && precious) {
+      logger.warn({ deathId: params.deathId, earlierDeathId: earlier.id }, "death site is near another recent death, but diamond gear lies there; going back");
+    }
+    if (earlier !== null && !precious) {
       logger.warn({ deathId: params.deathId, earlierDeathId: earlier.id, underCover: covered }, "death site is near another recent death; not going back");
       return this.finish(params, data, signals, baseline, "too_dangerous", false, startedAt);
     }
@@ -602,6 +606,17 @@ export function floodedSite(name: (x: number, y: number, z: number) => string | 
     if (/lava/.test(name(x + dx, y + dy, z + dz) ?? "")) return `lava at ${x + dx},${y + dy},${z + dz}`;
   }
   return null;
+}
+
+/**
+ * Drops worth the risk of a trap site: diamonds, or diamond or netherite gear. Death 693
+ * (2026-12-16 09:24) was 16 blocks from one 105 minutes earlier, under an
+ * overhang; the trap rule skipped it and the portal's first diamond
+ * pickaxe, an iron pickaxe and the bucket despawned. The guard checks on the
+ * way still keep the bot out of a camped site.
+ */
+export function carriesPreciousGear(inventory: Readonly<Record<string, number>>): boolean {
+  return Object.entries(inventory).some(([name, count]) => count > 0 && /^(diamond|netherite_ingot|(diamond|netherite)_(pickaxe|axe|sword|shovel|helmet|chestplate|leggings|boots))$/.test(name));
 }
 
 /** A site this far below home is a dig down, not a walk. */
