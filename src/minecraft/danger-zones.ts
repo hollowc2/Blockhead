@@ -25,6 +25,30 @@ export interface DangerZone {
  */
 export const DEATH_ZONE_MS = 3 * 60 * 60_000;
 export const DEATH_ZONE_RADIUS = 16;
+/**
+ * A death to an archer or a patrol marks a wider circle: pillagers shoot
+ * from 16 blocks and their patrol wanders. Respawned and sent 40 blocks
+ * east for logs, the bot walked back into the patrol that had shot it four
+ * minutes earlier, 22 blocks from that death (deaths 682, 683, 2026-12-15);
+ * pillagers have killed it 47 times in five days.
+ */
+export const RANGED_DEATH_ZONE_RADIUS = 32;
+const RANGED_KILLERS: ReadonlySet<string> = new Set(["pillager", "vindicator", "evoker", "ravager", "skeleton", "stray", "bogged", "witch"]);
+
+/** Home stays this far outside a widened zone: errands skip targets in one. */
+const HOME_ZONE_MARGIN = 8;
+
+/**
+ * The danger-zone radius a death to `killer` at `at` marks. A widened circle
+ * stops short of home, never below the plain radius: one over home would
+ * have closed the farm and every tree around it for three hours.
+ */
+export function deathZoneRadius(killer: string | null | undefined, at?: { x: number; z: number }, home?: { x: number; z: number } | null): number {
+  if (killer == null || !RANGED_KILLERS.has(killer)) return DEATH_ZONE_RADIUS;
+  if (at === undefined || home == null) return RANGED_DEATH_ZONE_RADIUS;
+  const fromHome = Math.hypot(at.x - home.x, at.z - home.z);
+  return Math.max(DEATH_ZONE_RADIUS, Math.min(RANGED_DEATH_ZONE_RADIUS, Math.floor(fromHome - HOME_ZONE_MARGIN)));
+}
 /** Being overrun marks the spot for a shorter while. */
 export const CROWD_ZONE_MS = 60 * 60_000;
 export const CROWD_ZONE_RADIUS = 16;

@@ -39,3 +39,15 @@ test("a zone holding either end of the route costs nothing to cross", () => {
   zones.add({ x: 22, y: 66, z: -60 }, "outnumbered", CROWD_ZONE_MS, CROWD_ZONE_RADIUS);
   assert.ok(zones.stepPenalty({ x: 22, y: 66, z: -50 }, [{ x: 24, z: -43 }]) > 0, "another zone over the step still counts");
 });
+
+test("a death to an archer or a patrol marks a wider circle", async () => {
+  const { deathZoneRadius, DEATH_ZONE_RADIUS, RANGED_DEATH_ZONE_RADIUS } = await import("./danger-zones.js");
+  assert.equal(deathZoneRadius("pillager"), RANGED_DEATH_ZONE_RADIUS);
+  assert.equal(deathZoneRadius("skeleton"), RANGED_DEATH_ZONE_RADIUS);
+  assert.equal(deathZoneRadius("zombie"), DEATH_ZONE_RADIUS);
+  assert.equal(deathZoneRadius(null), DEATH_ZONE_RADIUS);
+  // Death 682 at 519,359, 28 blocks from home at 499,340: the circle stops 8 short.
+  assert.equal(deathZoneRadius("pillager", { x: 519, z: 359 }, { x: 499, z: 340 }), 19);
+  assert.equal(deathZoneRadius("pillager", { x: 548, z: 347 }, { x: 499, z: 340 }), RANGED_DEATH_ZONE_RADIUS);
+  assert.equal(deathZoneRadius("pillager", { x: 505, z: 345 }, { x: 499, z: 340 }), DEATH_ZONE_RADIUS, "never below the plain radius");
+});

@@ -23,7 +23,7 @@ import { parseBlockerAnswer, type BlockerDesk } from "../agent/blockers.js";
 import { stopWorldPrimitives } from "../agent/world-actions.js";
 import type { TerrainToolName } from "../tools/terrain.js";
 import { loadSavedBuildPlan } from "../building/saved-plan.js";
-import { DEATH_ZONE_MS, DEATH_ZONE_RADIUS, dangerZones } from "./danger-zones.js";
+import { DEATH_ZONE_MS, dangerZones, deathZoneRadius } from "./danger-zones.js";
 
 /** Home blocks whose loss is worth a log line, and how far around home to watch. */
 const HOME_FIXTURE = /(?:^|_)bed$|chest$|barrel$|furnace$|smoker$/;
@@ -469,7 +469,7 @@ export function registerEvents(bot: Bot, config: MinecraftConfig, logger: Logger
       inventory,
     });
     recentAttackers.length = 0;
-    if (pos) dangerZones.add(pos, `died${killer === null ? "" : ` to a ${killer.name}`}`, DEATH_ZONE_MS, DEATH_ZONE_RADIUS);
+    if (pos) dangerZones.add(pos, `died${killer === null ? "" : ` to a ${killer.name}`}`, DEATH_ZONE_MS, deathZoneRadius(killer?.name, pos, ctx.state.home));
   });
 
   // A bed, chest or furnace near home vanishing is logged with whatever the
