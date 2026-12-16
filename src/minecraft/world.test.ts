@@ -299,3 +299,30 @@ test("trampled farmland is still the field cell a levelling cut chose", async ()
   assert.equal(sameCollectTarget("oak_log", "oak_planks"), false, "a built block that changed is still refused");
   assert.equal(sameCollectTarget("dirt", "cobblestone"), false);
 });
+
+test("a placement capped at one block of rise stays off the roof", async () => {
+  // 2026-12-15 21:44: the bed stood on the base roof at 499,74,340.
+  const { findPlacementSpot } = await import("./world.js");
+  const { Vec3 } = await import("vec3");
+  // Floor at y=70 (stand at 71); walls ring |d|=3 up to 72; roof at 73.
+  const name = (x: number, y: number, z: number): string => {
+    const d = Math.max(Math.abs(x), Math.abs(z));
+    if (y <= 70) return "stone";
+    if (y === 73 && d <= 3) return "oak_planks";
+    if ((y === 71 || y === 72) && d === 3) return "cobblestone";
+    if (y <= 72 && d < 3 && Math.abs(x) <= 2 && Math.abs(z) <= 2 && !(x === 0 && z === 0)) return "chest";
+    return "air";
+  };
+  const bot = {
+    entity: { position: new Vec3(0.5, 71, 0.5) },
+    blockAt: (p: { x: number; y: number; z: number }) => {
+      const n = name(p.x, p.y, p.z);
+      return { name: n, boundingBox: n === "air" ? "empty" : "block", position: new Vec3(p.x, p.y, p.z) };
+    },
+  };
+  const home = { x: 0, y: 71, z: 0 };
+  const loose = findPlacementSpot(bot as never, home, 4);
+  assert.equal(loose?.position.y, 74, "uncapped, the roof is the first floor up");
+  const capped = findPlacementSpot(bot as never, home, 4, [], 1);
+  assert.ok(capped === null || capped.position.y <= 72, `capped spot ${capped?.position}`);
+});

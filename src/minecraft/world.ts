@@ -516,6 +516,7 @@ export function findPlacementSpot(
   center: { x: number; y: number; z: number },
   maxRadius = 4,
   exclude: Vec3[] = [],
+  maxRise = 3,
 ): PlacementSpot | null {
   const self = bot.entity;
   if (!self) return null;
@@ -528,7 +529,7 @@ export function findPlacementSpot(
         if (Math.max(Math.abs(dx), Math.abs(dz)) !== radius) continue;
         const cx = Math.floor(center.x) + dx;
         const cz = Math.floor(center.z) + dz;
-        for (let dy = 0; dy <= 3; dy++) {
+        for (let dy = 0; dy <= maxRise; dy++) {
           candidates.push(new Vec3(cx, baseY + dy, cz));
         }
       }

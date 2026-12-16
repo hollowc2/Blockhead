@@ -206,6 +206,8 @@ const COMPASS_NAMES: Record<string, string> = { "1,0": "east", "0,1": "south", "
 /** Scan radius when looking for an already-placed bed at home. */
 const BED_SCAN_RADIUS = 10;
 /** Placement attempts for the bed, each on a different cell near home. */
+/** Highest above home's floor a bed may stand: inside the house, not on its roof. */
+const BED_MAX_RISE = 1;
 const BED_PLACEMENT_TRIES = 3;
 /** Scan radius when looking for an already-placed chest at home. */
 const CHEST_SCAN_RADIUS = 10;
@@ -1558,7 +1560,11 @@ export class BootstrapRunner {
     for (let attempt = 0; attempt < BED_PLACEMENT_TRIES; attempt++) {
       const item = findBedItem(bot);
       if (item === null) return { ok: false, reason: "bed vanished before placement" };
-      const spot = findPlacementSpot(bot, home, TABLE_SCAN_RADIUS, excluded);
+      // On the floor, not the roof: with the bot on the home column its own
+      // cell was skipped, the first floor up was the base roof, and the bed
+      // stood on top of the house in the open, the respawn point too, until
+      // a creeper blew it up (2026-12-15 21:44, bed at 499,74,340).
+      const spot = findPlacementSpot(bot, home, TABLE_SCAN_RADIUS, excluded, BED_MAX_RISE);
       if (spot === null) return { ok: false, reason: "no floor space near home for a bed" };
       const placed = await placeItemAt(bot, item, spot, this.signal ?? undefined);
       if (placed !== null && isBedBlock(placed)) {
