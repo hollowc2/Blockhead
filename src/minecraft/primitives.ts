@@ -3,6 +3,7 @@ import type { Block } from "prismarine-block";
 import type { Entity } from "prismarine-entity";
 import type { Item } from "prismarine-item";
 import type { Recipe } from "prismarine-recipe";
+import { Vec3 } from "vec3";
 import { cancelCollectTask, digBudgetMs, raceAbort, requireWorldActionCleanupLease, requireWorldActionLease, throwIfAborted } from "../agent/world-actions.js";
 import { junkToShed } from "./inventory.js";
 import type { Reason } from "../trace/reasons.js";
@@ -168,6 +169,21 @@ export async function useHeldItemOn(bot: Bot, block: Block, face: Parameters<Bot
   const lease = requireWorldActionLease(signal); signal ??= lease.signal;
   beforeMutation(lease, "place", blockPoint(block), resultName);
   await traced("place", { position: blockPoint(block), name: resultName }, () => raceAbort(bot.activateBlock(block, face), signal, { timeoutMs: EQUIP_TIMEOUT_MS, label: "use item" }));
+  throwIfAborted(signal);
+}
+
+/**
+ * Look at `aim` and use the held item there: fill a bucket from a fluid
+ * source, or empty one. The server raycasts from the look direction, so the
+ * aim point picks the target. The policy sees `resultName` placed at `cell`.
+ */
+export async function useHeldItemToward(bot: Bot, aim: { x: number; y: number; z: number }, cell: { x: number; y: number; z: number }, resultName: string, signal?: AbortSignal): Promise<void> {
+  const lease = requireWorldActionLease(signal); signal ??= lease.signal;
+  beforeMutation(lease, "place", cell, resultName);
+  await traced("place", { position: cell, name: resultName }, async () => {
+    await raceAbort(bot.lookAt(new Vec3(aim.x, aim.y, aim.z), true), signal, { timeoutMs: EQUIP_TIMEOUT_MS, label: "look" });
+    bot.activateItem();
+  });
   throwIfAborted(signal);
 }
 
