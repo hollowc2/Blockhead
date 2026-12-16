@@ -41,3 +41,10 @@ test("a mining flag stuck with no dig in flight is cleared", async () => {
   await quietPathfinder(bot as never);
   assert.equal((bot.pathfinder as { isMining: () => boolean }).isMining(), false);
 });
+
+test("a pathfinder still holding a goal is stopped even while idle", async () => {
+  const bot = fakeBot({ mining: false });
+  (bot.pathfinder as { goal: unknown }).goal = { x: 499, y: 71, z: 340 };
+  await quietPathfinder(bot as never);
+  assert.deepEqual(bot.goals, [null]);
+});

@@ -687,8 +687,12 @@ const PATHFINDER_DIG_SETTLE_MS = 1_000;
  * pathfinder's own listener.
  */
 export async function quietPathfinder(bot: Bot): Promise<void> {
-  const pathfinder = (bot as { pathfinder?: { isMoving?: () => boolean; isMining?: () => boolean; setGoal?: (goal: null) => void } }).pathfinder;
-  if (pathfinder?.isMining?.() !== true && pathfinder?.isMoving?.() !== true) return;
+  const pathfinder = (bot as { pathfinder?: { goal?: unknown; isMoving?: () => boolean; isMining?: () => boolean; setGoal?: (goal: null) => void } }).pathfinder;
+  // A goal left from a failed trip keeps planning and digging the same
+  // cell: idle when checked, mining again a second into our dig (19:25:42,
+  // "pathfinderMining": true on each abort, 2026-12-15).
+  if (pathfinder === undefined) return;
+  if (pathfinder.isMining?.() !== true && pathfinder.isMoving?.() !== true && (pathfinder.goal ?? null) === null) return;
   pathfinder.setGoal?.(null);
   const until = Date.now() + PATHFINDER_DIG_SETTLE_MS;
   while (pathfinder.isMining?.() === true && Date.now() < until) await new Promise<void>((resolve) => setTimeout(resolve, 50));
