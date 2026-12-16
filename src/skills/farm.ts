@@ -465,6 +465,28 @@ export async function tendFarm(opts: TendFarmOptions): Promise<TendFarmResult> {
     return reached;
   };
 
+  // Wheat is not edible; bread is. Bakes what is carried, at the home table.
+  const bake = async (): Promise<Block | null> => {
+    const loaves = Math.floor(countItem(bot, "wheat") / WHEAT_PER_BREAD);
+    const table = loaves > 0
+      ? await ensureTable(bot, home, logger, signal)
+      : findFarmCraftingTable(bot, home);
+    if (loaves > 0 && table !== null && await walkToTable(table)) {
+      const baked = await craftItem(bot, "bread", { times: loaves, craftingTable: table, signal });
+      if (baked.ok) result.bread += baked.crafted;
+      else logger.warn({ reason: baked.reason }, "farm: could not bake bread");
+    }
+    return table;
+  };
+
+  // 0. Bake the wheat an interrupted pass left carried. The harvest runs up
+  // to 90 s, and a pass the defense reflex broke off before it baked kept
+  // its wheat: 117 wheat carried and hungry, twice in a row (2026-12-15 19:06).
+  if (countItem(bot, "wheat") >= WHEAT_PER_BREAD) {
+    await bake();
+    if (aborted()) return result;
+  }
+
   // 1. Harvest. Collecting the crop breaks it and picks up wheat + seeds.
   let cells = chooseFarmCells(home, lookup, countItem(bot, "wheat_seeds"), opts.preferPlot ?? null, opts.onlyPreferredPlot === true);
   const ripe = cells.filter(isMatureWheat).map((c) => new Vec3(c.x, c.y + 1, c.z));
@@ -482,15 +504,7 @@ export async function tendFarm(opts: TendFarmOptions): Promise<TendFarmResult> {
   if (aborted()) return result;
 
   // 2. Bake. Wheat is not edible; bread is.
-  const loaves = Math.floor(countItem(bot, "wheat") / WHEAT_PER_BREAD);
-  const table = loaves > 0
-    ? await ensureTable(bot, home, logger, signal)
-    : findFarmCraftingTable(bot, home);
-  if (loaves > 0 && table !== null && await walkToTable(table)) {
-    const baked = await craftItem(bot, "bread", { times: loaves, craftingTable: table, signal });
-    if (baked.ok) result.bread = baked.crafted;
-    else logger.warn({ reason: baked.reason }, "farm: could not bake bread");
-  }
+  const table = await bake();
   if (aborted()) return result;
   // Starving: sowing pays off a day from now, the hunt pays off today.
   if (bot.food < STARVING_HUNGER) return result;
