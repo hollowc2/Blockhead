@@ -650,8 +650,16 @@ export function recentDeathNearby(
 }
 
 /**
- * True unless the site sees the sky: a solid block other than leaves within
- * ROOF_SCAN above it, or an unloaded block (unknown counts as a cave).
+ * Blocks that make no cave roof: the bot's own builds and trees. Death 681
+ * (2026-12-15) was under the plank roof of the base at home, read as a
+ * cave, and an iron chestplate and shield were left to despawn.
+ */
+const BUILT_ROOF = /planks|cobblestone|_slab$|_stairs$|glass|_wool$|bricks|_door$|_fence|_bed$|torch|chest$|crafting_table|furnace|_log$|_wood$|_leaves$/;
+
+/**
+ * True unless the site sees the sky: a natural solid block within ROOF_SCAN
+ * above it (not leaves, logs or anything built), or an unloaded block
+ * (unknown counts as a cave).
  */
 export function underCover(
   block: (x: number, y: number, z: number) => { name: string; boundingBox: string } | null,
@@ -661,7 +669,7 @@ export function underCover(
   for (let dy = 2; dy <= ROOF_SCAN; dy++) {
     const above = block(x, y + dy, z);
     if (above === null) return true;
-    if (above.boundingBox === "block" && !above.name.endsWith("_leaves")) return true;
+    if (above.boundingBox === "block" && !BUILT_ROOF.test(above.name)) return true;
   }
   return false;
 }

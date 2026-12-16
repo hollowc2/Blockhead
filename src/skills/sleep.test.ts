@@ -77,3 +77,15 @@ test("banking spare bread before bed never keeps the bot out of it", async () =>
   assert.equal(result.ok, true, result.message);
   assert.equal(slept(), true);
 });
+
+test("at the bed early in the dusk the bot waits for bedtime instead of failing", async (t) => {
+  // Death 681 (2026-12-15 17:21): 75 s at the bed ran out before bedtime.
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+  const { bot, slept } = bedroomBot(10_500, bed);
+  const run = sleepIn(bot);
+  // Bedtime comes 102 s in (2041 ticks); the fixed wait gave up at 75 s.
+  for (let s = 0; s < 110; s += 1) { await new Promise((resolve) => setImmediate(resolve)); t.mock.timers.tick(1_000); bot.time.timeOfDay += 20; }
+  const { result } = await run;
+  assert.equal(result.ok, true, result.message);
+  assert.equal(slept(), true);
+});

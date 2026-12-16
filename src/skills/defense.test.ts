@@ -414,6 +414,9 @@ test("a death site sees the sky through air and leaves, not through rock", async
   assert.equal(underCover(open, site), false);
   assert.equal(underCover((x, y, z) => (y === 80 ? { name: "stone", boundingBox: "block" } : open(x, y, z)), site), true);
   assert.equal(underCover((x, y, z) => (y === 90 ? null : open(x, y, z)), site), true, "unloaded counts as covered");
+  // Death 681: under the base's plank roof, with the bot's own cobblestone below it.
+  const base = (x: number, y: number, z: number) => (y === 73 ? { name: "oak_planks", boundingBox: "block" } : y === 72 ? { name: "cobblestone", boundingBox: "block" } : open(x, y, z));
+  assert.equal(underCover(base, { x: 500, y: 70, z: 338 }), false, "a built roof is no cave");
 });
 
 test("a nearby target with no observed combat progress releases the fight early", async (t) => {

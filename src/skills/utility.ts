@@ -60,8 +60,18 @@ const WAKE_TIMEOUT_MS = 300_000;
 /** The vanilla bed window (mineflayer's check); the night phase starts earlier and ends later. */
 const BEDTIME_TICK = 12_541;
 const DAWN_TICK = 23_458;
-/** Longest wait at the bed for bedtime once the night phase has begun. */
+/** Shortest wait at the bed for bedtime once the night phase has begun. */
 const BEDTIME_WAIT_MS = 75_000;
+/**
+ * Longest wait at the bed: the time left until bedtime, up to this. A fixed
+ * 75 s ran out at the bed before bedtime, the task failed "not night", and
+ * the bot walked out at dusk into two skeletons, two zombies, a creeper and
+ * an enderman, losing its new iron chestplate and shield (death 681,
+ * 2026-12-15 17:21). Dusk trips start anywhere from tick 10000.
+ */
+const BEDTIME_WAIT_MAX_MS = 180_000;
+/** Real time per game tick. */
+const TICK_MS = 50;
 /** Close enough to the bed's head for the click (mineflayer allows 2-3 blocks). */
 const BED_RANGE = 2;
 /** Poll cadence while waiting out sleep. */
@@ -147,7 +157,8 @@ export class UtilityRunner {
           return withTravel({ ok: false, errorCode: "PATH_UNREACHABLE", message: `could not walk to the bed: ${walked.status}`, retryable: true }, walked);
         }
       }
-      const bedtime = Date.now() + BEDTIME_WAIT_MS;
+      const untilBedtimeMs = (BEDTIME_TICK - bot.time.timeOfDay) * TICK_MS + 5_000;
+      const bedtime = Date.now() + Math.min(BEDTIME_WAIT_MAX_MS, Math.max(BEDTIME_WAIT_MS, untilBedtimeMs));
       while (!thundering(bot) && bot.time.timeOfDay < BEDTIME_TICK && Date.now() < bedtime) {
         this.checkInterrupt();
         if (this.stopRequested) return this.interruptedResult();
