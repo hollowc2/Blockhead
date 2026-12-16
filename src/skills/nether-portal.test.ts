@@ -38,3 +38,11 @@ test("the portal goes on open flat ground near home, off the base", () => {
   assert.ok(plan.blocks.every((b) => b.at.x > -4), "not over the pond");
   assert.equal(pickPortalSite(() => ({ name: "stone", boundingBox: "block" }), home), null, "solid rock: nowhere");
 });
+
+test("obsidian digs with a diamond pickaxe take 9.4 s, not mineflayer's 75", async () => {
+  const { obsidianDigMs } = await import("./nether-portal-runner.js");
+  assert.equal(obsidianDigMs("obsidian", "diamond_pickaxe", true), 9375 + 400);
+  assert.equal(obsidianDigMs("obsidian", "iron_pickaxe", true), null, "an iron pickaxe cannot harvest it");
+  assert.equal(obsidianDigMs("stone", "diamond_pickaxe", true), null);
+  assert.ok((obsidianDigMs("obsidian", "diamond_pickaxe", false) ?? 0) > 40_000, "five times slower off the ground");
+});
