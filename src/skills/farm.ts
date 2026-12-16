@@ -7,6 +7,7 @@ import { bareName, countItem, countPlanks, findItem } from "../minecraft/invento
 import type { HomeLocation } from "../minecraft/movement.js";
 import { travelAndWait, walkIntoReach } from "../minecraft/movement.js";
 import { digBlock, equipItem, useHeldItemOn } from "../minecraft/primitives.js";
+import { isDroppedItemEntity } from "../policy/combat.js";
 import { collectBlocks, findBlocksNearPoint, findBlockNear, findBlocksNear, findPlacementSpot, placeItemAt } from "../minecraft/world.js";
 
 /**
@@ -348,6 +349,82 @@ export function farmGrowing(bot: Bot, home: HomeLocation): number {
   return chooseFarmCells(home, botLookup(bot), countItem(bot, "wheat_seeds")).filter((cell) => cell.above === "wheat").length;
 }
 
+/** Wheat broken from where the bot stands: survival reach, eyes to block centre. */
+const HARVEST_REACH = 4;
+/** Drops looked for around the bot after each stand. */
+const DROP_SCAN = 6;
+const DROP_TRAVEL_TIMEOUT_MS = 3_000;
+
+/** World actions a harvest sweep drives; injectable for tests. */
+export interface HarvestActions {
+  /** Walk within `range` of `at`; false when it cannot get there. */
+  travel: (at: Vec3, range: number) => Promise<boolean>;
+  dig: (block: Block) => Promise<void>;
+}
+
+/**
+ * Harvest `ripe` crop cells by standing near them and breaking every ripe
+ * crop in reach, then walking over the drops. Collecting crop by crop (a
+ * route to each plant, then to its drop) brought in about 20 wheat per
+ * 90-second pass, 4.5 s a plant, while a 1357-cell farm on a fast tick
+ * stood ripe and the bot starved: no food reached the chest all day and
+ * each respawn began with a hunger emergency (2026-12-15). Returns when
+ * nothing ripe is left, the deadline passes, or `aborted` says so.
+ */
+export async function harvestSweep(
+  bot: Bot,
+  ripe: readonly Vec3[],
+  actions: HarvestActions,
+  options: { deadline: number; aborted: () => boolean },
+): Promise<void> {
+  const left = new Map(ripe.map((p) => [p.toString(), p] as const));
+  const eyes = (): Vec3 | null => bot.entity?.position?.offset(0, 1.62, 0) ?? null;
+  const inReach = (p: Vec3): boolean => (eyes()?.distanceTo(p.offset(0.5, 0.5, 0.5)) ?? Infinity) <= HARVEST_REACH;
+  while (left.size > 0 && Date.now() < options.deadline && !options.aborted()) {
+    const self = bot.entity?.position;
+    if (self === undefined || self === null) return;
+    let next: Vec3 | null = null;
+    for (const p of left.values()) if (next === null || p.distanceTo(self) < next.distanceTo(self)) next = p;
+    if (next === null) return;
+    if (!inReach(next) && !(await actions.travel(next, WORK_RANGE))) {
+      left.delete(next.toString());
+      continue;
+    }
+    if (options.aborted()) return;
+    const stand = [...left.values()].filter(inReach).sort((a, b) => a.distanceTo(self) - b.distanceTo(self));
+    if (stand.length === 0) left.delete(next.toString());
+    for (const p of stand) {
+      if (options.aborted()) return;
+      left.delete(p.toString());
+      const block = bot.blockAt(p);
+      if (block === null || block.name !== "wheat" || Number(block.getProperties?.().age ?? 0) < WHEAT_MATURE_AGE) continue;
+      await actions.dig(block).catch(() => undefined);
+    }
+    await sweepDrops(bot, actions, options);
+  }
+  await sweepDrops(bot, actions, options);
+}
+
+/** Walk over the item drops around the bot, nearest first. */
+async function sweepDrops(bot: Bot, actions: HarvestActions, options: { deadline: number; aborted: () => boolean }): Promise<void> {
+  // The drops pop out a moment after the break.
+  await new Promise<void>((resolve) => setTimeout(resolve, 250));
+  const tried = new Set<number>();
+  for (;;) {
+    if (Date.now() >= options.deadline || options.aborted()) return;
+    const self = bot.entity?.position;
+    if (self === undefined || self === null) return;
+    let next: { id: number; position: Vec3 } | null = null;
+    for (const entity of Object.values(bot.entities ?? {})) {
+      if (tried.has(entity.id) || !isDroppedItemEntity(entity) || entity.position.distanceTo(self) > DROP_SCAN) continue;
+      if (next === null || entity.position.distanceTo(self) < next.position.distanceTo(self)) next = entity;
+    }
+    if (next === null) return;
+    tried.add(next.id);
+    await actions.travel(next.position, 0.5);
+  }
+}
+
 /**
  * One pass over the farm. Harvests ripe wheat, bakes bread at the home
  * table, gathers seeds from grass when short, tills and plants as many cells
@@ -393,7 +470,13 @@ export async function tendFarm(opts: TendFarmOptions): Promise<TendFarmResult> {
   const ripe = cells.filter(isMatureWheat).map((c) => new Vec3(c.x, c.y + 1, c.z));
   if (ripe.length > 0) {
     const before = countItem(bot, "wheat");
-    await collect(ripe, () => countItem(bot, "wheat"), before + ripe.length);
+    await harvestSweep(bot, ripe, {
+      travel: async (at, range) => {
+        const walked = await travelAndWait(bot, at, { range, timeoutMs: range < 1 ? DROP_TRAVEL_TIMEOUT_MS : CELL_TRAVEL_TIMEOUT_MS, shouldAbort: opts.shouldAbort, signal });
+        return walked.status === "arrived" || walked.status === "already_there";
+      },
+      dig: (block) => digBlock(bot, block, signal),
+    }, { deadline: Date.now() + COLLECT_TIMEOUT_MS, aborted });
     result.harvested = Math.max(0, countItem(bot, "wheat") - before);
   }
   if (aborted()) return result;

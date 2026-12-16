@@ -152,3 +152,30 @@ test("a distant harvest reuses the crafting table at home without carried wood",
   };
   assert.equal(findFarmCraftingTable(bot,{...HOME,dimension:"overworld"}),table);
 });
+
+test("a harvest sweep breaks every ripe crop in reach from each stand", async () => {
+  // 2026-12-15: crop-by-crop collection brought ~20 wheat per 90 s pass.
+  const { harvestSweep } = await import("./farm.js");
+  const { Vec3 } = await import("vec3");
+  const crops = new Map<string, number>();
+  for (let x = 0; x < 5; x++) for (let z = 0; z < 5; z++) crops.set(`${x},65,${z}`, x === 2 && z === 2 ? 3 : 7);
+  const position = new Vec3(-10.5, 65, 0.5);
+  const bot = {
+    entity: { position },
+    entities: {},
+    blockAt: (p: { x: number; y: number; z: number }) => {
+      const age = crops.get(`${p.x},${p.y},${p.z}`);
+      return age === undefined ? null : { name: "wheat", position: new Vec3(p.x, p.y, p.z), getProperties: () => ({ age }) };
+    },
+  };
+  const travels: string[] = [];
+  const dug: string[] = [];
+  const ripe = [...crops.keys()].filter((k) => k !== "2,65,2").map((k) => new Vec3(...(k.split(",").map(Number) as [number, number, number])));
+  await harvestSweep(bot as never, ripe, {
+    travel: async (at) => { travels.push(at.toString()); position.x = at.x + 0.5; position.z = at.z + 0.5; return true; },
+    dig: async (block) => { dug.push(block.position.toString()); crops.delete(`${block.position.x},${block.position.y},${block.position.z}`); },
+  }, { deadline: Date.now() + 10_000, aborted: () => false });
+  assert.equal(dug.length, 24, "all 24 ripe crops broken");
+  assert.ok(!dug.includes("(2, 65, 2)"), "the unripe one stays");
+  assert.ok(travels.length <= 6, `a few stands, not a trip per crop (${travels.length})`);
+});
