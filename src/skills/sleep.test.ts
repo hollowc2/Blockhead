@@ -89,3 +89,17 @@ test("at the bed early in the dusk the bot waits for bedtime instead of failing"
   assert.equal(result.ok, true, result.message);
   assert.equal(slept(), true);
 });
+
+test("monsters by the bed are waited out instead of failing the night", async (t) => {
+  // 2026-12-16 05:54: three failures in two seconds, sleep held ten minutes.
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+  const { bot, slept } = bedroomBot(18_000, bed);
+  let refusals = 2;
+  const sleep = bot.sleep;
+  bot.sleep = async (...args: unknown[]) => { if (refusals-- > 0) throw new Error("there are monsters nearby"); return sleep(...args); };
+  const run = sleepIn(bot);
+  for (let s = 0; s < 20; s += 1) { await new Promise((resolve) => setImmediate(resolve)); t.mock.timers.tick(1_000); }
+  const { result } = await run;
+  assert.equal(result.ok, true, result.message);
+  assert.equal(slept(), true);
+});

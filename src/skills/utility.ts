@@ -72,6 +72,9 @@ const BEDTIME_WAIT_MS = 75_000;
 const BEDTIME_WAIT_MAX_MS = 180_000;
 /** Real time per game tick. */
 const TICK_MS = 50;
+/** Waits at the bed for nearby monsters to leave before the sleep gives up. */
+const MONSTER_WAIT_TRIES = 12;
+const MONSTER_WAIT_MS = 5_000;
 /** Close enough to the bed's head for the click (mineflayer allows 2-3 blocks). */
 const BED_RANGE = 2;
 /** Poll cadence while waiting out sleep. */
@@ -164,13 +167,28 @@ export class UtilityRunner {
         if (this.stopRequested) return this.interruptedResult();
         await waitMs(SLEEP_POLL_MS);
       }
-      try {
-        throwIfAborted(this.signals?.signal);
-        await withTimeout(SLEEP_START_TIMEOUT_MS, sleepAt(bot, bed, this.signals?.signal), undefined, this.signals?.signal);
-        throwIfAborted(this.signals?.signal);
-      } catch (err) {
-        throwIfAborted(this.signals?.signal);
-        return { ok: false, errorCode: "NOT_READY", message: `cannot sleep now: ${String(err).split(";")[0]}`, retryable: false };
+      // A monster within reach of the bed (one outside the wall will do)
+      // refuses the bed. Failing at once, the task was queued three times in
+      // two seconds, the anti-loop watchdog held sleep for ten minutes, and
+      // the night went by awake (2026-12-16 05:54). Wait at the bed for the
+      // mob to wander off or the defense reflex to see to it.
+      for (let attempt = 0; ; attempt++) {
+        try {
+          throwIfAborted(this.signals?.signal);
+          await withTimeout(SLEEP_START_TIMEOUT_MS, sleepAt(bot, bed, this.signals?.signal), undefined, this.signals?.signal);
+          throwIfAborted(this.signals?.signal);
+          break;
+        } catch (err) {
+          throwIfAborted(this.signals?.signal);
+          const monsters = /monsters nearby/i.test(String(err));
+          if (monsters && attempt < MONSTER_WAIT_TRIES) {
+            this.checkInterrupt();
+            if (this.stopRequested) return this.interruptedResult();
+            await waitMs(MONSTER_WAIT_MS);
+            continue;
+          }
+          return { ok: false, errorCode: "NOT_READY", message: `cannot sleep now: ${String(err).split(";")[0]}`, retryable: monsters };
+        }
       }
       if (this.stopRequested) return this.interruptedResult();
       // The server wakes the sleeper at dawn; wait for the wake, bounded.
