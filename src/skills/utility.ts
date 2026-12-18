@@ -59,7 +59,7 @@ const SLEEP_START_TIMEOUT_MS = 30_000;
 const WAKE_TIMEOUT_MS = 300_000;
 /** The vanilla bed window (mineflayer's check); the night phase starts earlier and ends later. */
 const BEDTIME_TICK = 12_541;
-const DAWN_TICK = 23_458;
+export const DAWN_TICK = 23_458;
 /** Before this tick the bed is not waited at: it is day. */
 const EARLIEST_BED_WAIT_TICK = 9_000;
 /** Shortest wait at the bed for bedtime once the night phase has begun. */

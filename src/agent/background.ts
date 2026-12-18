@@ -40,7 +40,7 @@ import { isCreativeMode } from "../minecraft/mode.js";
 import { actionFingerprint } from "./watchdog.js";
 import { workReadiness } from "./work-readiness.js";
 import { findBlocksNearPoint } from "../minecraft/world.js";
-import { isBedBlock } from "../skills/utility.js";
+import { DAWN_TICK, isBedBlock } from "../skills/utility.js";
 import { taskSafeToRun } from "./work-safety.js";
 
 /**
@@ -823,6 +823,7 @@ export class BackgroundManager {
    */
   private nightFalling(): boolean {
     const timeOfDay = this.opts.bot.time?.timeOfDay;
+    if (typeof timeOfDay === "number" && timeOfDay > DAWN_TICK) return false;
     return this.opts.state.timePhase === "night" || (typeof timeOfDay === "number" && timeOfDay >= EVENING_TICK);
   }
 

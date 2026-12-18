@@ -225,3 +225,56 @@ test("a home Y snap never drops home into a pit dug in its column", () => {
   assert.equal(homeSnapAllowed(bot, { x: 0, y: 65, z: 0 }, 62), false, "the shaft bottom is a pit");
   assert.equal(homeSnapAllowed(gridBot({}), { x: 0, y: 66, z: 0 }, 65), true, "an open surface one lower still passes");
 });
+
+test("registered chests inside the base interior do not drag home into a corner", async () => {
+  // 2026-12-17: chests at (497,71,338) and (500,71,342) were 2.2-2.8 blocks
+  // from home=(499,71,340), > ARRIVE_RANGE=2, dragging home to (501,71,342).
+  const bot = gridBot({ "1,65,2": "chest" }, { x: 0, y: 65, z: 0 });
+  const { runner, state, logs } = anchorRunner(bot, { x: 0, y: 65, z: 0 }, { x: 1, y: 65, z: 2 });
+  assert.equal(await runner.ensureReachableHome("bed"), true);
+  assert.equal(logs.includes("home aligned to registered chest"), false);
+  assert.deepEqual([state.home.x, state.home.y, state.home.z], [0, 65, 0]);
+});
+
+test("groundLevelAt ignores feet walled off from home and homeSnapAllowed rejects air floor or roof head", () => {
+  // Standing outside a 2-high wall at y=66 must not snap home=(0,65,0) up to 66.
+  const placed: Record<string, string> = {
+    "0,65,2": "oak_planks",
+    "0,66,2": "oak_planks",
+    "1,65,2": "oak_planks",
+    "1,66,2": "oak_planks",
+    "-1,65,2": "oak_planks",
+    "-1,66,2": "oak_planks",
+    "0,65,3": "dirt",
+    "0,67,0": "oak_planks", // roof over home=(0,65,0)
+  };
+  const outsideBot = gridBot(placed, { x: 0, y: 66, z: 3 });
+  assert.equal(groundLevelAt(outsideBot, 0, 0), 65);
+  assert.equal(homeSnapAllowed(outsideBot, { x: 0, y: 65, z: 0 }, 66), false, "y=66 has air below and roof at head height");
+  const roofHeadOnly = gridBot({ "0,65,0": "stone", "0,67,0": "oak_planks" });
+  assert.equal(homeSnapAllowed(roofHeadOnly, { x: 0, y: 65, z: 0 }, 66), false, "head cell is solid roof");
+});
+
+test("homeAnchorNear never picks a cell on the far side of a wall", () => {
+  const placed: Record<string, string> = { "0,65,0": "chest" };
+  for (let x = -1; x <= 1; x++) {
+    for (let z = -1; z <= 1; z++) {
+      placed[`${x},67,${z}`] = "oak_planks";
+      placed[`${x},68,${z}`] = "oak_planks";
+    }
+  }
+  for (let x = -2; x <= 2; x++) {
+    for (const y of [65, 66, 67, 68]) {
+      placed[`${x},${y},-1`] = "oak_planks";
+      placed[`${x},${y},1`] = "oak_planks";
+    }
+  }
+  for (let z = -1; z <= 1; z++) {
+    for (const y of [65, 66, 67, 68]) {
+      placed[`-1,${y},${z}`] = "oak_planks";
+      placed[`1,${y},${z}`] = "oak_planks";
+    }
+  }
+  const bot = gridBot(placed);
+  assert.equal(homeAnchorNear(bot, { x: 0, y: 65, z: 0 }, 2), null, "cells outside the wall are rejected");
+});

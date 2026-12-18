@@ -1189,6 +1189,10 @@ test("in the evening, before the night phase, the bot sleeps at home instead of 
   (h.options.bot as unknown as { time: { timeOfDay: number } }).time = { timeOfDay: 11_500 };
   assert.equal(manager.nightFalling(), true, "no new errand this close to dark");
   assert.equal(manager.shouldSleepAtHome(), true);
+  state.timePhase = "night";
+  (h.options.bot as unknown as { time: { timeOfDay: number } }).time = { timeOfDay: 23_600 };
+  assert.equal(manager.nightFalling(), false, "past dawn is day even before timePhase flips");
+  assert.equal(manager.shouldSleepAtHome(), false, "no dawn sleep busy-loop");
 });
 
 for (const status of [TaskStatus.QUEUED, TaskStatus.PAUSED]) {

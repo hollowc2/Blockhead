@@ -47,6 +47,7 @@ import {
   isBuildingBlockName,
   travelAndWait,
   travelHomeAndWait,
+  walledOffFromHome,
   withPathfinderDigging,
   type HomeLocation,
 } from "../minecraft/movement.js";
@@ -70,7 +71,7 @@ import { regionContains } from "../minecraft/protection.js";
 import { equipCarriedArmor, ironKitPlan, missingIronKitFor } from "./armor.js";
 import { cancelCollection, collectBlockOperation, digBlock, equipItem, equipToolForBlock, pvpAttack, pvpStop } from "../minecraft/primitives.js";
 import { gameChatBudgetAllows, HUNT_MIN_HEALTH, recoverLowHealth } from "./skill-library.js";
-import { freeChestSlotSpot, stationSlotSpot } from "./base.js";
+import { BASE_INTERIOR_RADIUS, freeChestSlotSpot, stationSlotSpot } from "./base.js";
 import { stopWorldPrimitives, throwIfAborted } from "../agent/world-actions.js";
 import type { WorldMutation } from "../agent/world-actions.js";
 import { isProtectedFixture, revalidateAction } from "../policy/action-boundary.js";
@@ -715,11 +716,20 @@ export class BootstrapRunner {
     if (home === null || bot.entity === null) return false;
 
     const previousHome = home;
-    const registeredHome = this.opts.storage
+    const generalChests = this.opts.storage
       .listByCategory(this.worldId ?? -1, "general")
       .filter((location) => location.dimension === home!.dimension)
       .map((location) => ({ location, block: bot.blockAt(new Vec3(location.x, location.y, location.z)) }))
-      .find(({ block }) => block !== null && isChestBlock(block));
+      .filter(({ block }) => block !== null && isChestBlock(block));
+    // Any loaded general chest already inside the 5x5 starter-base interior
+    // around home means home is already anchored at the house: do not drag
+    // home toward a chest slot 2.2-2.8 blocks away in a corner.
+    const insideBase = generalChests.some(({ location }) =>
+      Math.abs(location.x - home!.x) <= BASE_INTERIOR_RADIUS
+      && Math.abs(location.z - home!.z) <= BASE_INTERIOR_RADIUS
+      && Math.abs(location.y - home!.y) <= 2,
+    );
+    const registeredHome = insideBase ? undefined : generalChests[0];
     if (registeredHome !== undefined) {
       const { location } = registeredHome;
       const distance = Math.hypot(location.x - home.x, location.z - home.z);
@@ -2921,7 +2931,9 @@ export function groundLevelAt(bot: Bot, x: number, z: number): number | null {
     // cave floor, dragging "home" underground a little further each time.
     // Within arrival range, not just the column itself: the home column is
     // often a stack of stations (chest, furnace, table) nobody can stand on.
-    if (Math.abs(feet.x - x) <= ARRIVE_RANGE && Math.abs(feet.z - z) <= ARRIVE_RANGE && isOpenSpace(bot.blockAt(feet)) && isSolid(bot.blockAt(feet.offset(0, -1, 0))) && hasOpenSkyAbove(bot, feet)) {
+    if (Math.abs(feet.x - x) <= ARRIVE_RANGE && Math.abs(feet.z - z) <= ARRIVE_RANGE
+      && isOpenSpace(bot.blockAt(feet)) && isSolid(bot.blockAt(feet.offset(0, -1, 0)))
+      && hasOpenSkyAbove(bot, feet) && !walledOffFromHome(bot, { x, y: feet.y, z }, feet)) {
       return feet.y;
     }
   }
@@ -2970,6 +2982,16 @@ export function homeSnapAllowed(bot: Bot, home: { x: number; y: number; z: numbe
     logger?.warn({ from: Math.floor(home.y), to: candidateY, occupiedBy: feet.name }, "home Y snap refused: the new level is inside a block");
     return false;
   }
+  const head = bot.blockAt(new Vec3(x, candidateY + 1, z));
+  if (head !== null && head.boundingBox === "block") {
+    logger?.warn({ from: Math.floor(home.y), to: candidateY, occupiedBy: head.name }, "home Y snap refused: the new level has a solid block at head height");
+    return false;
+  }
+  const floor = bot.blockAt(new Vec3(x, candidateY - 1, z));
+  if (floor !== null && floor.boundingBox !== "block") {
+    logger?.warn({ from: Math.floor(home.y), to: candidateY, floor: floor.name }, "home Y snap refused: the new level has no solid floor");
+    return false;
+  }
   const drop = Math.floor(home.y) - candidateY;
   // Never down into a pit: night shelters dug in the home column left open
   // shafts, and the bot standing at the bottom snapped home from 71 to 68,
@@ -3011,6 +3033,7 @@ export function homeAnchorNear(bot: Bot, center: { x: number; y: number; z: numb
       if (floor === null || floor.boundingBox !== "block" || /water|lava|magma|campfire|_leaves$|_log$/.test(floor.name)) continue;
       if (isProtectedFixture(floor.name)) continue; // on top of the chest is not beside it
       if (!isOpenSpace(bot.blockAt(feet)) || !isOpenSpace(bot.blockAt(feet.offset(0, 1, 0)))) continue;
+      if (walledOffFromHome(bot, center, { x: feet.x + 0.5, y: feet.y, z: feet.z + 0.5 })) continue;
       const score = horizontal + Math.abs(dy) * 0.75;
       if (best === null || score < best.score) best = { cell: feet, score };
     }

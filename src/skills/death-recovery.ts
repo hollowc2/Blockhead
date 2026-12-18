@@ -8,10 +8,10 @@ import type { EventBus } from "../events/bus.js";
 import type { DeathEventsRepository } from "../memory/deaths.js";
 import type { SkillsRepository } from "../memory/skills.js";
 import type { StorageRepository } from "../memory/storage.js";
-import { craftItem } from "../minecraft/crafting.js";
-import { withdrawFirstOfEach } from "../minecraft/containers.js";
+import { craftItem, craftPlanks, craftSticks } from "../minecraft/crafting.js";
+import { withdrawFirstOfEach, withdrawFromHomeChest } from "../minecraft/containers.js";
 import { armorUp } from "./armor.js";
-import { bareName, countItem, itemsSummary } from "../minecraft/inventory.js";
+import { bareName, countItem, countPlanks, countSticks, itemsSummary } from "../minecraft/inventory.js";
 import { travelAndWait, travelHomeAndWait } from "../minecraft/movement.js";
 import { normalizeDimension } from "../minecraft/protection.js";
 import { findBlockNear } from "../minecraft/world.js";
@@ -228,6 +228,10 @@ export class DeathRecoveryRunner {
       return this.finish(params, data, signals, baseline, "too_dangerous", false, startedAt);
     }
     const homeY = this.opts.state.home?.y ?? null;
+    if (deepSiteWithoutPickaxe(params.y, homeY, bot.inventory.items().map((item) => item.name))) {
+      await this.armPickaxeForDeepRecovery(signals);
+      if (!signals.checkpoint()) return this.finish(params, data, signals, baseline, null, true, startedAt);
+    }
     if (deepSiteWithoutPickaxe(params.y, homeY, bot.inventory.items().map((item) => item.name))) {
       logger.warn({ deathId: params.deathId, siteY: params.y, homeY }, "death site is deep and no pickaxe is carried; not going down");
       return this.finish(params, data, signals, baseline, "path_unreachable", false, startedAt);
@@ -563,6 +567,73 @@ export class DeathRecoveryRunner {
     await craftItem(bot, family === "axe" ? "stone_axe" : "stone_pickaxe", { craftingTable: table, signal: signals.signal });
   }
 
+  /**
+   * Before aborting a deep recovery bare-handed right after respawning at
+   * home, grab a spare pickaxe or craft a stone/wooden one from home stock.
+   */
+  private async armPickaxeForDeepRecovery(signals: TaskSignals): Promise<void> {
+    const bot = this.opts.bot;
+    const home = this.opts.state.home;
+    const dist = distanceFromHome(bot, home);
+    if (dist !== null && dist > 24) return;
+    try {
+      await withdrawFirstOfEach(bot, this.opts.state, this.opts.storage, [SPARE_TOOLS.pickaxe], this.opts.logger, signals.signal);
+      if (hasUsableFamilyTool(bot, "pickaxe")) {
+        this.opts.logger.info("armed spare pickaxe from home chest for deep death recovery");
+        return;
+      }
+      const table = findBlockNear(bot, "crafting_table", TABLE_SCAN_RADIUS);
+      if (table === null) return;
+
+      const stock: Record<string, number> = {};
+      for (const item of bot.inventory.items()) {
+        const name = bareName(item.name);
+        stock[name] = (stock[name] ?? 0) + item.count;
+      }
+      const worldId = this.opts.state.worldId;
+      if (worldId !== null) {
+        for (const chest of this.opts.storage.list(worldId)) {
+          if (home !== null && chest.dimension !== home.dimension) continue;
+          for (const [name, count] of Object.entries(chest.lastContents ?? {})) {
+            const bare = bareName(name);
+            stock[bare] = (stock[bare] ?? 0) + count;
+          }
+        }
+      }
+      const plan = deepRecoveryPickaxePlan(stock);
+      if (plan.craft === null) return;
+
+      for (const { item, count } of plan.withdraw) {
+        if (signals.signal.aborted) return;
+        const need = count - countItem(bot, item);
+        if (need > 0) {
+          await withdrawFromHomeChest(bot, this.opts.state, this.opts.storage, item, need, this.opts.logger, signals.signal);
+        }
+      }
+      const needPlanks = (countSticks(bot) < 2 ? 2 : 0) + (plan.craft === "stone_pickaxe" ? 0 : 3);
+      if (needPlanks > 0 && countPlanks(bot) < needPlanks) {
+        await craftPlanks(bot, needPlanks, signals.signal);
+      }
+      if (countSticks(bot) < 2 && countPlanks(bot) >= 2) {
+        await craftSticks(bot, 2, signals.signal);
+      }
+      const target = countItem(bot, "cobblestone") >= 3 && countSticks(bot) >= 2
+        ? "stone_pickaxe"
+        : countPlanks(bot) >= 3 && countSticks(bot) >= 2
+          ? "wooden_pickaxe"
+          : null;
+      if (target !== null) {
+        await craftItem(bot, target, { craftingTable: table, signal: signals.signal });
+      }
+      if (hasUsableFamilyTool(bot, "pickaxe")) {
+        this.opts.logger.info({ pickaxe: target }, "crafted pickaxe at home for deep death recovery");
+      }
+    } catch (err) {
+      if (signals.signal.aborted) throw err;
+      this.opts.logger.warn({ err: String(err) }, "failed to arm pickaxe for deep death recovery");
+    }
+  }
+
   private errorCodeFor(failure: RecoveryFailure | null): string | undefined {
     switch (failure) {
       case "timeout":
@@ -633,6 +704,59 @@ const DEEP_SITE_DEPTH = 20;
 export function deepSiteWithoutPickaxe(siteY: number, homeY: number | null, carried: readonly string[]): boolean {
   if (homeY === null || homeY - siteY < DEEP_SITE_DEPTH) return false;
   return !carried.some((name) => name.endsWith("_pickaxe"));
+}
+
+/**
+ * Plan what materials to withdraw from home stock to craft a recovery pickaxe
+ * (stone first when cobblestone is stocked, wooden otherwise) so a freshly
+ * respawned bot does not give up on deep diamond/gear recoveries bare-handed.
+ */
+export function deepRecoveryPickaxePlan(stock: Readonly<Record<string, number>>): {
+  withdraw: Array<{ item: string; count: number }>;
+  craft: "stone_pickaxe" | "wooden_pickaxe" | null;
+} {
+  const haveCobble = stock.cobblestone ?? 0;
+  const haveSticks = stock.stick ?? 0;
+  const plankEntries = Object.entries(stock).filter(([name, count]) => count > 0 && name.endsWith("_planks")).sort((a, b) => b[1] - a[1]);
+  const logEntries = Object.entries(stock).filter(([name, count]) => count > 0 && name.endsWith("_log")).sort((a, b) => b[1] - a[1]);
+  const totalPlanks = plankEntries.reduce((sum, [, count]) => sum + count, 0);
+  const totalLogs = logEntries.reduce((sum, [, count]) => sum + count, 0);
+  const totalPlankEquiv = totalPlanks + totalLogs * 4;
+
+  const needPlanksForSticks = haveSticks >= 2 ? 0 : 2;
+  let craft: "stone_pickaxe" | "wooden_pickaxe" | null = null;
+  let needPlanks = 0;
+  const withdraw: Array<{ item: string; count: number }> = [];
+
+  if (haveCobble >= 3 && (haveSticks >= 2 || totalPlankEquiv >= needPlanksForSticks)) {
+    craft = "stone_pickaxe";
+    withdraw.push({ item: "cobblestone", count: 3 });
+    needPlanks = needPlanksForSticks;
+  } else if (totalPlankEquiv >= needPlanksForSticks + 3) {
+    craft = "wooden_pickaxe";
+    needPlanks = needPlanksForSticks + 3;
+  } else {
+    return { withdraw: [], craft: null };
+  }
+
+  if (haveSticks >= 2) {
+    withdraw.push({ item: "stick", count: 2 });
+  }
+  let remainingPlanks = needPlanks;
+  for (const [name, count] of plankEntries) {
+    if (remainingPlanks <= 0) break;
+    const take = Math.min(count, remainingPlanks);
+    withdraw.push({ item: name, count: take });
+    remainingPlanks -= take;
+  }
+  for (const [name, count] of logEntries) {
+    if (remainingPlanks <= 0) break;
+    const take = Math.min(count, Math.ceil(remainingPlanks / 4));
+    withdraw.push({ item: name, count: take });
+    remainingPlanks -= take * 4;
+  }
+
+  return { withdraw, craft };
 }
 
 /**

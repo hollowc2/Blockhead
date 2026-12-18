@@ -7,6 +7,7 @@ import type { Scheduler } from "./scheduler.js";
 import { SURVIVAL_TASK_TYPES, TaskPriority, type Task } from "./task.js";
 import { hasFoodForWork } from "./work-readiness.js";
 import { DAYLIGHT_PROOF_MOBS, DAYLIGHT_PROOF_RADIUS, EVENING_TICK } from "../skills/night-shelter.js";
+import { DAWN_TICK } from "../skills/utility.js";
 import { isMobEntity } from "../policy/combat.js";
 
 /** Below this hunger, with nothing carried to eat, food work runs at night. */
@@ -66,7 +67,7 @@ export function taskSafeToRun(bot: Bot, task: Task): boolean {
  */
 function eveningOutside(bot: Bot): boolean {
   const timeOfDay = bot.time?.timeOfDay;
-  if (typeof timeOfDay !== "number" || timeOfDay < EVENING_TICK) return false;
+  if (typeof timeOfDay !== "number" || timeOfDay < EVENING_TICK || timeOfDay > DAWN_TICK) return false;
   return String(bot.game?.dimension ?? "overworld").replace(/^minecraft:/, "").startsWith("overworld");
 }
 

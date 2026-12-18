@@ -715,6 +715,26 @@ test("a deep death site is not dug down to with bare hands", async () => {
   assert.equal(deepSiteWithoutPickaxe(-36, null, []), false);
 });
 
+test("deep death recovery plans a stone or wooden pickaxe from home chest stock", async () => {
+  const { deepRecoveryPickaxePlan } = await import("./death-recovery.js");
+  assert.deepEqual(deepRecoveryPickaxePlan({ cobblestone: 12, oak_log: 4 }), {
+    withdraw: [{ item: "cobblestone", count: 3 }, { item: "oak_log", count: 1 }],
+    craft: "stone_pickaxe",
+  });
+  assert.deepEqual(deepRecoveryPickaxePlan({ oak_log: 25, bread: 50 }), {
+    withdraw: [{ item: "oak_log", count: 2 }],
+    craft: "wooden_pickaxe",
+  });
+  assert.deepEqual(deepRecoveryPickaxePlan({ cobblestone: 3, stick: 2 }), {
+    withdraw: [{ item: "cobblestone", count: 3 }, { item: "stick", count: 2 }],
+    craft: "stone_pickaxe",
+  });
+  assert.deepEqual(deepRecoveryPickaxePlan({ bread: 50 }), {
+    withdraw: [],
+    craft: null,
+  });
+});
+
 test("diamond gear at a trap site is worth the trip back", async () => {
   // Death 693 (2026-12-16): the portal's first diamond pickaxe despawned.
   const { carriesPreciousGear } = await import("./death-recovery.js");
