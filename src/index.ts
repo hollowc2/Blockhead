@@ -908,7 +908,7 @@ async function runSession(): Promise<"spawned" | "never-connected"> {
         .filter((d) => normalizeDimension(d.dimension) === normalizeDimension(home.dimension) && Date.parse(d.createdAt) >= since);
     },
   });
-  const tidyHome = new TidyHomeRunner({ bot, state, logger });
+  const tidyHome = new TidyHomeRunner({ bot, state, logger, placedBlocks });
   // The bot's own buildings: one at a time, sourced as goal work (not owner work).
   const developmentBuilds = {
     busy: () => {

@@ -68,3 +68,42 @@ test("drops lying around home are home's to pick up; far drops and mobs are not"
   const drops = new TidyHomeRunner({ bot, state, logger }).homeDrops();
   assert.deepEqual(drops.map(String), [String(new Vec3(24.6, 66, -43.3)), String(new Vec3(27.4, 66, -40.2))], "the two near piles, nearest home first");
 });
+
+test("entranceObstructions and interiorObstructions find own-placed and natural blockers without touching doors, chests, or foreign planks", () => {
+  // Home at (499,71,340): door at (499,71..72,343), approach at z=344..345, interior y=72.
+  const blocks: Record<string, string> = {
+    "499,71,343": "oak_door",
+    "499,72,343": "oak_door",
+    "499,73,345": "birch_planks", // own-placed shifted wall
+    "499,72,345": "oak_planks",   // own-placed shifted wall
+    "499,71,344": "dirt",         // natural fill in front of door
+    "498,72,340": "birch_planks", // own-placed shifted interior wall
+    "500,72,340": "oak_planks",   // NOT in placedBlocks -> protected player build
+    "498,72,342": "chest",        // protected container
+  };
+  const ownPlaced = new Set(["499,73,345", "499,72,345", "498,72,340"]);
+  const bot = {
+    registry: minecraftData("1.21.4"),
+    game: { dimension: "overworld" },
+    entity: { position: new Vec3(495.5, 71, 340.5), onGround: true },
+    blockAt: (at: Vec3) => {
+      const p = at.floored();
+      const name = blocks[`${p.x},${p.y},${p.z}`] ?? (p.y <= 70 ? "oak_planks" : "air");
+      return { position: p, name, boundingBox: name === "air" || name === "oak_door" ? "empty" : "block" };
+    },
+  } as any;
+  const homeState = { worldId: 1, home: { x: 499, y: 71, z: 340, dimension: "overworld" } } as any;
+  const placedBlocks = {
+    placedHere: (_wid: number, _dim: string, cell: { x: number; y: number; z: number }, name: string) =>
+      ownPlaced.has(`${cell.x},${cell.y},${cell.z}`) && blocks[`${cell.x},${cell.y},${cell.z}`] === name,
+  } as any;
+  const runner = new TidyHomeRunner({ bot, state: homeState, logger, placedBlocks });
+  assert.deepEqual(
+    runner.entranceObstructions().map((v) => `${v.x},${v.y},${v.z}`),
+    ["499,73,345", "499,72,345", "499,71,344"],
+  );
+  assert.deepEqual(
+    runner.interiorObstructions().map((v) => `${v.x},${v.y},${v.z}`),
+    ["498,72,340"],
+  );
+});

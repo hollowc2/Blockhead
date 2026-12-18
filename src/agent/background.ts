@@ -117,7 +117,7 @@ export interface BackgroundManagerOptions {
   buildProjects?: WorldProjectManager;
   /** Home lighting: dark spots around home are torched before ordinary restores. */
   lightHome?: { darkSpots(): unknown[] };
-  tidyHome?: { spareTables(): unknown[] };
+  tidyHome?: { spareTables(): unknown[]; entranceObstructions?(): unknown[]; interiorObstructions?(): unknown[] };
   /** Present when the nether portal goal is wired (owner goal, 2026-12-15). */
   netherPortal?: object;
   /** Idle-time land development: clear fields and plant them. */
@@ -572,6 +572,23 @@ export class BackgroundManager {
       return;
     }
     this.lastBlockNotice.delete("readiness");
+    if (this.opts.tidyHome !== undefined && !this.kindBlocked("tidy") && !this.nightFalling()) {
+      const obs = await this.worldProbe(async () =>
+        (this.opts.tidyHome!.entranceObstructions?.().length ?? 0) + (this.opts.tidyHome!.interiorObstructions?.().length ?? 0));
+      if (obs > 0) {
+        logger.info({ obstructions: obs }, "home has doorway or interior obstructions; tidying");
+        scheduler.enqueue({
+          type: "tidy_home",
+          priority: TaskPriority.BACKGROUND,
+          source: "background",
+          objective: `Tidy home: clear ${obs} home obstructions.`,
+          parameters: {},
+          workKey: "tidy-home",
+        });
+        scheduler.claim();
+        return;
+      }
+    }
     if (this.opts.lightHome !== undefined && !this.kindBlocked("light")) {
       const dark = await this.worldProbe(async () => this.opts.lightHome!.darkSpots().length);
       if (dark > 0) {

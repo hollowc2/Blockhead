@@ -1,14 +1,18 @@
 import type { Bot } from "mineflayer";
+import type { Block } from "prismarine-block";
 import type { Logger } from "pino";
 import { Vec3 } from "vec3";
 import type { AgentState } from "../agent/state.js";
 import type { TaskSignals } from "../agent/scheduler.js";
 import { throwIfAborted } from "../agent/world-actions.js";
-import { travelHomeAndWait, walkIntoReach } from "../minecraft/movement.js";
-import { digSpareStation, equipToolForBlock } from "../minecraft/primitives.js";
-import { travelAndWait } from "../minecraft/movement.js";
+import type { PlacedBlocksRepository } from "../memory/placed-blocks.js";
+import { travelAndWait, travelHomeAndWait, walkIntoReach } from "../minecraft/movement.js";
+import { isNaturalBlock } from "../minecraft/natural-blocks.js";
+import { digBlock, digSpareStation, equipToolForBlock } from "../minecraft/primitives.js";
+import { normalizeDimension } from "../minecraft/protection.js";
 import { findBlocksNearPoint, pickUpDropsNear } from "../minecraft/world.js";
 import { isDroppedItemEntity } from "../policy/combat.js";
+import { BASE_INTERIOR_RADIUS, baseLayoutFor } from "./base.js";
 import type { SkillResult } from "./skill-library.js";
 import { withTravel } from "./reasons.js";
 
@@ -38,13 +42,17 @@ const DROP_WALK_TIMEOUT_MS = 6_000;
 /** An unreachable pile (on a roof, in a pit) is left this long; drops despawn in five minutes. */
 const DROP_RETRY_MS = 5 * 60_000;
 
-export interface TidyHomeData { spare: number; taken: number; failed: number; drops?: number }
+export interface TidyHomeData { spare: number; taken: number; failed: number; drops?: number; cleared?: number }
 
 export interface TidyHomeOptions {
   bot: Bot;
   state: AgentState;
   logger: Logger;
+  placedBlocks?: PlacedBlocksRepository;
 }
+
+const PROTECTED_HOME_BLOCKS = /(?:chest|furnace|smoker|blast_furnace|barrel|shulker|_bed$|_door$|crafting_table|torch|spawner|obsidian|nether_portal)$/;
+const OBSTRUCTION_REACH = 4.2;
 
 export class TidyHomeRunner {
   /** Cells that failed, keyed by position, with the time they may be tried again. */
@@ -65,6 +73,98 @@ export class TidyHomeRunner {
     const now = Date.now();
     // Keep the station: the table nearest the home anchor.
     return tables.slice(1).filter(cell => (this.deferred.get(cell.toString()) ?? 0) <= now && !holdsSomethingUp(bot, cell));
+  }
+
+  /** Clearable obstructions blocking the doorway corridor into home. */
+  entranceObstructions(): Vec3[] {
+    const bot = this.opts.bot;
+    const home = this.opts.state.home;
+    const self = bot.entity?.position;
+    if (home === null || self === undefined || self === null) return [];
+    if (Math.hypot(self.x - home.x, self.z - home.z) > TIDY_RADIUS * 2) return [];
+    const cx = Math.floor(home.x);
+    const layout = baseLayoutFor(home);
+    const floorY = layout.floorY;
+    const doorZ = layout.doorCells[0]!.z;
+    const candidates = [
+      new Vec3(cx, floorY + 2, doorZ + 2),
+      new Vec3(cx, floorY + 1, doorZ + 2),
+      new Vec3(cx, floorY, doorZ + 2),
+      new Vec3(cx, floorY + 1, doorZ + 1),
+      new Vec3(cx, floorY, doorZ + 1),
+      ...layout.doorCells.slice().reverse(),
+    ];
+    return candidates.filter((cell) => this.canClearObstruction(cell, bot.blockAt(cell)));
+  }
+
+  /** Clearable headroom obstructions at eye height inside the starter base. */
+  interiorObstructions(): Vec3[] {
+    const bot = this.opts.bot;
+    const home = this.opts.state.home;
+    const self = bot.entity?.position;
+    if (home === null || self === undefined || self === null) return [];
+    if (Math.hypot(self.x - home.x, self.z - home.z) > TIDY_RADIUS * 2) return [];
+    const cx = Math.floor(home.x);
+    const cz = Math.floor(home.z);
+    const y = Math.floor(home.y) + 1;
+    const cells: Vec3[] = [];
+    for (let dz = BASE_INTERIOR_RADIUS; dz >= -BASE_INTERIOR_RADIUS; dz--) {
+      const dxs: number[] = [];
+      for (let dx = -BASE_INTERIOR_RADIUS; dx <= BASE_INTERIOR_RADIUS; dx++) dxs.push(dx);
+      dxs.sort((a, b) => Math.abs(a) - Math.abs(b));
+      for (const dx of dxs) {
+        const cell = new Vec3(cx + dx, y, cz + dz);
+        if (this.canClearObstruction(cell, bot.blockAt(cell))) cells.push(cell);
+      }
+    }
+    return cells;
+  }
+
+  private canClearObstruction(cell: Vec3, block: Block | null): boolean {
+    const bot = this.opts.bot;
+    const home = this.opts.state.home;
+    if (home === null || block === null || block.boundingBox !== "block") return false;
+    const bare = block.name.replace(/^minecraft:/, "");
+    if (PROTECTED_HOME_BLOCKS.test(bare) || holdsSomethingUp(bot, cell)) return false;
+    if ((this.deferred.get(`obs:${cell.toString()}`) ?? 0) > Date.now()) return false;
+    if (isNaturalBlock(bare)) return true;
+    const worldId = this.opts.state.worldId;
+    if (this.opts.placedBlocks === undefined || worldId === null) return false;
+    return this.opts.placedBlocks.placedHere(worldId, normalizeDimension(home.dimension), cell, bare);
+  }
+
+  private async clearObstructionCells(cells: readonly Vec3[], exterior: boolean, data: TidyHomeData, signals: TaskSignals | undefined): Promise<boolean> {
+    const bot = this.opts.bot;
+    const signal = signals?.signal;
+    for (const cell of cells.slice(0, MAX_PER_RUN)) {
+      if (signals?.checkpoint() === false) return true;
+      const block = bot.blockAt(cell);
+      if (!this.canClearObstruction(cell, block) || block === null) continue;
+      try {
+        const dist = bot.entity?.position?.distanceTo(cell.offset(0.5, 0.5, 0.5)) ?? Infinity;
+        if (dist > OBSTRUCTION_REACH) {
+          if (exterior) {
+            await travelAndWait(bot, cell, { range: 3.5, timeoutMs: 25_000, signal, shouldAbort: () => signals?.checkpoint() === false });
+            if (signals?.checkpoint() === false) return true;
+          }
+          const afterDist = bot.entity?.position?.distanceTo(cell.offset(0.5, 0.5, 0.5)) ?? Infinity;
+          if (afterDist > OBSTRUCTION_REACH && !(await walkIntoReach(bot, block, signal))) {
+            throw new Error("out of reach");
+          }
+        }
+        await equipToolForBlock(bot, block, signal).catch(() => undefined);
+        await digBlock(bot, block, signal);
+        await pickUpDropsNear(bot, cell, signal);
+        data.cleared = (data.cleared ?? 0) + 1;
+      } catch (error) {
+        throwIfAborted(signal);
+        if (signals?.checkpoint() === false) return true;
+        data.failed += 1;
+        this.deferred.set(`obs:${cell.toString()}`, Date.now() + RETRY_MS);
+        this.opts.logger.info({ at: cell, block: block.name, error: String(error) }, "tidy home: left an obstruction");
+      }
+    }
+    return false;
   }
 
   /** Dropped items near home the bot can see, nearest home first, skipping deferred piles. */
@@ -108,15 +208,24 @@ export class TidyHomeRunner {
     const signals = options.signals;
     const signal = signals?.signal;
     const home = this.opts.state.home;
-    const data: TidyHomeData = { spare: 0, taken: 0, failed: 0 };
+    const data: TidyHomeData = { spare: 0, taken: 0, failed: 0, cleared: 0 };
     if (home === null) return { ok: false, status: "failed", errorCode: "NOT_READY", message: "no home to tidy", retryable: false, data };
     const interrupted = (): SkillResult<TidyHomeData> => ({ ok: false, status: "interrupted", message: "interrupted", data });
+
+    const entrance = this.entranceObstructions();
+    if (entrance.length > 0 && await this.clearObstructionCells(entrance, true, data, signals)) return interrupted();
 
     const travel = await travelHomeAndWait(bot, home, { dimension: home.dimension, timeoutMs: TRAVEL_TIMEOUT_MS * 2, signal, shouldAbort: () => signals?.checkpoint() === false });
     if (signals?.checkpoint() === false) return interrupted();
     if (travel.status !== "arrived" && travel.status !== "already_there") {
+      if ((data.cleared ?? 0) > 0) {
+        return { ok: true, status: "completed", message: `Tidied home: cleared ${data.cleared} entrance obstructions.`, data };
+      }
       return withTravel({ ok: false, status: "failed", errorCode: "PATH_UNREACHABLE", message: `could not reach home: ${travel.status}`, retryable: true, data }, travel);
     }
+
+    const interior = this.interiorObstructions();
+    if (interior.length > 0 && await this.clearObstructionCells(interior, false, data, signals)) return interrupted();
 
     data.drops = await this.gatherDrops(signals);
     if (signals?.checkpoint() === false) return interrupted();
@@ -142,11 +251,14 @@ export class TidyHomeRunner {
       }
     }
     const left = this.spareTables().length;
-    this.opts.logger.info({ ...data, left }, "tidy home: spare tables");
-    if (data.taken === 0 && data.spare > 0) {
-      return { ok: false, status: "failed", errorCode: "PATH_UNREACHABLE", message: `could not pick up any of ${data.spare} spare crafting tables`, retryable: true, data };
+    this.opts.logger.info({ ...data, left }, "tidy home: complete");
+    if (data.taken === 0 && (data.cleared ?? 0) === 0 && (data.spare > 0 || entrance.length > 0 || interior.length > 0)) {
+      return { ok: false, status: "failed", errorCode: "PATH_UNREACHABLE", message: "could not clear home obstructions or spare crafting tables", retryable: true, data };
     }
-    return { ok: true, status: "completed", message: data.taken > 0 ? `Tidied home: picked up ${data.taken} spare crafting tables.` : "Home has no spare crafting tables.", data };
+    const parts: string[] = [];
+    if ((data.cleared ?? 0) > 0) parts.push(`cleared ${data.cleared} obstructions`);
+    if (data.taken > 0) parts.push(`picked up ${data.taken} spare crafting tables`);
+    return { ok: true, status: "completed", message: parts.length > 0 ? `Tidied home: ${parts.join(", ")}.` : "Home is tidy.", data };
   }
 }
 

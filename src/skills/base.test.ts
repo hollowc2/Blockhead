@@ -9,6 +9,7 @@ import {
   BASE_INTERIOR_RADIUS,
   BASE_WALL_HEIGHT,
   baseLayoutFor,
+  displacedBaseAt,
   displacedBaseOffset,
   DOOR_PLANK_COST,
   freeChestSlotSpot,
@@ -814,6 +815,7 @@ test("a home-Y shift does not start a second base shell", () => {
   assert.equal(displacedBaseOffset(bot, { dimension: "overworld", x: 65, y: 100, z: 51 }), null, "the base itself is not displaced");
   assert.equal(displacedBaseOffset(bot, { dimension: "overworld", x: 65, y: 103, z: 51 }), -3);
   assert.equal(displacedBaseOffset(bot, { dimension: "overworld", x: 65, y: 97, z: 51 }), 3, "the crawlspace below is not a building site");
+  assert.deepEqual(displacedBaseAt(bot, { dimension: "overworld", x: 67, y: 101, z: 53 }), { dx: -2, dy: -1, dz: -2 }, "horizontal + vertical shift finds the existing base");
 });
 
 test("an upstairs slice approaches its pending storey instead of the home floor, including after resuming", async () => {

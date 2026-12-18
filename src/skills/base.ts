@@ -267,19 +267,37 @@ export interface StructureMeasurement {
  * built base already stands a few blocks above or below, report its offset
  * instead of starting a second one.
  */
-export function displacedBaseOffset(bot: Bot, home: HomeLocation): number | null {
-  const shellMissing = (dy: number): number => {
-    const layout = baseLayoutFor({ ...home, y: Math.floor(home.y) + dy });
+export function displacedBaseAt(bot: Bot, home: HomeLocation): { dx: number; dy: number; dz: number } | null {
+  const shellMissing = (dx: number, dy: number, dz: number): number => {
+    const layout = baseLayoutFor({
+      ...home,
+      x: Math.floor(home.x) + dx,
+      y: Math.floor(home.y) + dy,
+      z: Math.floor(home.z) + dz,
+    });
     const m = measureStructure(bot, layout);
     // Foreign blocks count too: a layout buried in another floor is not a base.
     return Math.min(1, (m.missingWalls + m.missingRoof + m.blocked) / (layout.wallCells.length + layout.roofCells.length));
   };
-  const here = shellMissing(0);
+  const here = shellMissing(0, 0, 0);
   if (here <= 0.5) return null;
   for (const dy of [-1, 1, -2, 2, -3, 3, -4, 4]) {
-    if (shellMissing(dy) <= 0.25) return dy;
+    if (shellMissing(0, dy, 0) <= 0.25) return { dx: 0, dy, dz: 0 };
+  }
+  for (let dx = -3; dx <= 3; dx++) {
+    for (let dz = -3; dz <= 3; dz++) {
+      if (dx === 0 && dz === 0) continue;
+      for (const dy of [0, -1, 1, -2, 2]) {
+        if (shellMissing(dx, dy, dz) <= 0.25) return { dx, dy, dz };
+      }
+    }
   }
   return null;
+}
+
+export function displacedBaseOffset(bot: Bot, home: HomeLocation): number | null {
+  const at = displacedBaseAt(bot, home);
+  return at !== null && at.dx === 0 && at.dz === 0 ? at.dy : null;
 }
 
 export function measureStructure(bot: Bot, layout: BaseLayout): StructureMeasurement {
@@ -1730,7 +1748,7 @@ export class BaseBuilderRunner {
    */
   verifiedComplete(): boolean {
     const home = this.opts.state.home;
-    if (home === null || displacedBaseOffset(this.opts.bot, home) !== null) return false;
+    if (home === null || displacedBaseAt(this.opts.bot, home) !== null) return false;
     return !measureStructure(this.opts.bot, baseLayoutFor(home)).needsWork;
   }
 
@@ -1738,7 +1756,7 @@ export class BaseBuilderRunner {
   async needsAttention(): Promise<{ needsWork: boolean; reason: string | null }> {
     const home = this.opts.state.home;
     if (home === null) return { needsWork: false, reason: "no home configured" };
-    if (displacedBaseOffset(this.opts.bot, home) !== null) return { needsWork: false, reason: null };
+    if (displacedBaseAt(this.opts.bot, home) !== null) return { needsWork: false, reason: null };
     const measurement = measureStructure(this.opts.bot, baseLayoutFor(home));
     this.opts.bus.emit("structure.checked", {
       missingWalls: measurement.missingWalls,
@@ -1790,10 +1808,13 @@ export class BaseBuilderRunner {
       return withTravel(this.fail(data, "PATH_UNREACHABLE", `could not reach home: ${travel.status}`), travel);
     }
 
-    const displaced = displacedBaseOffset(bot, home);
+    const displaced = displacedBaseAt(bot, home);
     if (displaced !== null) {
-      const message = `a base already stands ${Math.abs(displaced)} block${Math.abs(displaced) === 1 ? "" : "s"} ${displaced > 0 ? "above" : "below"} home; not starting a second shell`;
-      this.opts.logger.warn({ home, displaced }, "base build skipped: existing base at another height");
+      const vertical = displaced.dy === 0 ? "" : `${Math.abs(displaced.dy)} block${Math.abs(displaced.dy) === 1 ? "" : "s"} ${displaced.dy > 0 ? "above" : "below"}`;
+      const horizontal = displaced.dx === 0 && displaced.dz === 0 ? "" : `offset (${displaced.dx}, ${displaced.dz}) from`;
+      const where = [vertical, horizontal].filter(Boolean).join(", ");
+      const message = `a base already stands ${where} home; not starting a second shell`;
+      this.opts.logger.warn({ home, displaced }, "base build skipped: existing base nearby");
       return { ok: false, status: "blocked", data, errorCode: "BLOCKED", message, retryable: false };
     }
     const layout = baseLayoutFor(home);
