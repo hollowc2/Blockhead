@@ -1587,6 +1587,16 @@ export class BootstrapRunner {
         if (this.signal?.aborted === true) throw error;
         return { ok: false, reason: `could not pick up the bed outside the house: ${String(error)}` };
       }
+      // A bed floating over a hole drops its item down the hole: walk to it
+      // (2026-12-20 14:17 it fell three blocks and nearly despawned).
+      for (let tries = 0; tries < 3 && findBedItem(bot) === null; tries++) {
+        const drop = Object.values(bot.entities ?? {}).find((entity) => entity.name === "item"
+          && entity.position.distanceTo(existing.position) <= 8
+          && /_bed$/.test((entity as { getDroppedItem?: () => { name: string } | null }).getDroppedItem?.()?.name ?? ""));
+        if (drop === undefined) break;
+        await travelAndWait(bot, drop.position, { range: 1, timeoutMs: 15_000, signal: this.signal ?? undefined });
+        await new Promise<void>((resolve) => setTimeout(resolve, 400));
+      }
       if (findBedItem(bot) === null) return { ok: false, reason: "picked up the bed but it did not reach the inventory" };
       movingInside = true;
     }
