@@ -651,8 +651,10 @@ export class BackgroundManager {
     }
 
     // The home bed outside the house (left in the open when a stray shell
-    // came down, 2026-12-20) goes inside by day once the house has room.
-    if (!this.kindBlocked("bed") && !this.nightFalling() && !isThundering(bot)
+    // came down, 2026-12-20) goes inside once the house has room. At night
+    // too: it is a few seconds at the door, and the bed left floating
+    // outside could not be slept in.
+    if (!this.kindBlocked("bed")
       && await this.worldProbe(async () => this.opts.bootstrap.bedToMoveInside?.() ?? null) !== null) {
       logger.info("home bed stands outside the house; moving it in");
       scheduler.enqueue({ type: "obtain_bed", priority: TaskPriority.BACKGROUND, source: "background", objective: "Move the home bed inside the house.", parameters: {}, workKey: "obtain-bed" });

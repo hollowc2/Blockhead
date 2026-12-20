@@ -1544,7 +1544,11 @@ export class BootstrapRunner {
     const self = bot.entity?.position;
     if (home === null || self === undefined || self === null || Math.hypot(self.x - home.x, self.z - home.z) > 24) return null;
     const bed = bedBlockNear(bot, BED_SCAN_RADIUS);
-    if (bed === null || !walledOffFromHome(bot, home, bed.position)) return null;
+    // Off the house's interior pad. Walled-off-from-home let the doorway
+    // through: a bed just outside the door counted as inside (2026-12-20).
+    const insidePad = bed !== null && Math.abs(bed.position.x - Math.floor(home.x)) <= 2 && Math.abs(bed.position.z - Math.floor(home.z)) <= 2
+      && Math.abs(bed.position.y - Math.floor(home.y)) <= 1;
+    if (bed === null || insidePad) return null;
     // Only a real house: a built roof over the home column.
     let roofed = false;
     for (let y = Math.floor(home.y) + 2; y <= Math.floor(home.y) + 4 && !roofed; y++) {
