@@ -557,6 +557,20 @@ export class BackgroundManager {
       return;
     }
     const readiness = workReadiness(bot);
+    // Ground around the house comes before readiness: the rearm fetches food
+    // from the home chest, and the crater is what keeps the bot from getting
+    // there. Waiting on food left the ground pass, and so home, out of reach
+    // (2026-12-20 15:00).
+    if (readiness !== null && this.opts.tidyHome?.groundWork !== undefined && !this.kindBlocked("tidy") && !this.tidyHeld()
+      && !this.nightFalling() && bot.health > 10) {
+      const ground = await this.worldProbe(async () => this.opts.tidyHome!.groundWork!());
+      if (ground > 0) {
+        logger.info({ ground, waitingOn: readiness.reason }, "putting back ground around the house before restocking");
+        scheduler.enqueue({ type: "tidy_home", priority: TaskPriority.BACKGROUND, source: "background", objective: `Tidy home: put back ${ground} blocks of ground around the house.`, parameters: {}, workKey: "tidy-home" });
+        scheduler.claim();
+        return;
+      }
+    }
     if (readiness !== null) {
       if (this.lastBlockNotice.get("readiness") !== readiness.reason) {
         logger.info({ reason: readiness.reason }, "background waiting for safe work readiness");
