@@ -861,3 +861,22 @@ test("an interior roof cell can be placed from on top of a placed neighbour", as
   assert.deepEqual(approaches[0], { x: 489, y: 71, z: 373 }, "below first, as before");
   assert.ok(approaches.some((a) => a.x === 489 && a.y === 73 && a.z === 372), JSON.stringify(approaches));
 });
+
+test("measurement: a dug-out floor counts its open cells and budgets planks for them", () => {
+  const world = airWorld();
+  const l = layout();
+  assert.equal(l.floorCells.length, (2 * BASE_INTERIOR_RADIUS + 1) ** 2);
+  assert.ok(l.floorCells.every((c) => c.y === FY - 1), "the floor sits one under the pad");
+  assert.ok(l.floorCells[0]!.z > l.floorCells.at(-1)!.z, "the doorway side is laid first");
+  for (const cell of l.wallCells) world[`${cell.x},${cell.y},${cell.z}`] = "planks";
+  for (const cell of l.roofCells) world[`${cell.x},${cell.y},${cell.z}`] = "planks";
+  for (const cell of l.doorCells) world[`${cell.x},${cell.y},${cell.z}`] = "oak_door";
+  for (const cell of l.floorCells) world[`${cell.x},${cell.y},${cell.z}`] = "solid";
+  assert.equal(measureStructure(stubBot(world), l).needsWork, false);
+  // 2026-12-19: home floated over a pit; three floor cells gone.
+  for (const cell of l.floorCells.slice(0, 3)) world[`${cell.x},${cell.y},${cell.z}`] = "air";
+  const m = measureStructure(stubBot(world), l);
+  assert.equal(m.missingFloor, 3);
+  assert.equal(m.planksNeeded, 3);
+  assert.equal(m.needsWork, true);
+});

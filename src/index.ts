@@ -66,7 +66,7 @@ import { BreathWatch } from "./agent/breath-watch.js";
 import { HungerWatch } from "./agent/hunger-watch.js";
 import { DeliveryRunner } from "./skills/delivery.js";
 import { OrganizeStorageRunner } from "./skills/organize-storage.js";
-import { BaseBuilderRunner } from "./skills/base.js";
+import { BaseBuilderRunner, baseLayoutFor } from "./skills/base.js";
 import { StockpileManager } from "./agent/maintenance.js";
 import { LlamaClient } from "./llm/client.js";
 import { createPublicModel } from "./llm/public-model.js";
@@ -117,7 +117,7 @@ import type { DashboardSnapshot } from "./dashboard/types.js";
 import { enableCreativeFlight } from "./minecraft/mode.js";
 import { DestructiveAuthorizationRegistry } from "./policy/destructive-authorization.js";
 import { mineshaftExitRoute, TerrainProjectRunner } from "./skills/terrain-project.js";
-import { setEscapeRouteProvider, setMovementHold, setPickaxeFallback, setHomingRecovery } from "./minecraft/movement.js";
+import { setEscapeRouteProvider, setMovementHold, setPickaxeFallback, setHomingRecovery, setOwnBlockOracle, setProtectedBreakCells } from "./minecraft/movement.js";
 import { setBlockLedgerObserver } from "./minecraft/primitives.js";
 import { PlacedBlocksRepository } from "./memory/placed-blocks.js";
 import { craftPickaxeInField, recoverSuppliesInField } from "./skills/field-craft.js";
@@ -229,6 +229,34 @@ setBlockLedgerObserver((bot, cell, blockName) => {
   const dimension = normalizeDimension(bot.game?.dimension ?? "");
   if (blockName === null) placedBlocks.forget(worldId, dimension, cell);
   else placedBlocks.record(worldId, dimension, cell, blockName);
+});
+// The home base's cells, cached per home: its floor no route may dig, and
+// none of it is fair game for a pocket escape.
+let homeBaseCells: { key: string; all: Set<string>; floor: Set<string> } | null = null;
+function baseCellsForHome(): { all: Set<string>; floor: Set<string> } | null {
+  const home = state.home;
+  if (home === null) return null;
+  const key = `${home.dimension}:${Math.floor(home.x)},${Math.floor(home.y)},${Math.floor(home.z)}`;
+  if (homeBaseCells?.key !== key) {
+    const layout = baseLayoutFor(home);
+    const k = (c: { x: number; y: number; z: number }): string => `${c.x},${c.y},${c.z}`;
+    const floor = new Set([...layout.floorCells, layout.doorCells[0]!.offset(0, -1, 0)].map(k));
+    const all = new Set([...floor, ...layout.wallCells.map(k), ...layout.roofCells.map(k), ...layout.doorCells.map(k), ...layout.chestSlots.map(k), k(layout.tableSlot), k(layout.furnaceSlot)]);
+    homeBaseCells = { key, all, floor };
+  }
+  return homeBaseCells;
+}
+const sameDimensionAsHome = (bot: Bot): boolean => state.home !== null
+  && normalizeDimension(bot.game?.dimension ?? "") === normalizeDimension(state.home.dimension);
+setProtectedBreakCells((bot) => (sameDimensionAsHome(bot) ? baseCellsForHome()?.floor ?? null : null));
+// Escaping a pocket may cut through the bot's own blocks, never a container,
+// bed, door or station, nor the home base itself.
+const KEEP_OWN_BLOCK = /chest|barrel|shulker|_bed$|_door$|trapdoor|fence_gate|crafting_table|furnace|smoker|anvil|enchanting|brewing|torch|lantern/;
+setOwnBlockOracle((bot, cell, blockName) => {
+  const worldId = state.worldId;
+  if (worldId === null || KEEP_OWN_BLOCK.test(blockName)) return false;
+  if (sameDimensionAsHome(bot) && baseCellsForHome()?.all.has(`${cell.x},${cell.y},${cell.z}`) === true) return false;
+  return placedBlocks.placedHere(worldId, normalizeDimension(bot.game?.dimension ?? ""), cell, blockName);
 });
 // Failed branch-mine stair starts outlive restarts (a day, newest 64).
 setFailedStairStore({

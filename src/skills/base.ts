@@ -110,6 +110,13 @@ export interface BaseLayout {
   /** The 2-high door gap cells on the front (+Z) face. */
   doorCells: Vec3[];
   /**
+   * The interior pad's floor, one below `floorY`. Natural ground serves as
+   * the floor; only open cells are built, in planks. On 2026-12-19 the
+   * ground under the house had been dug away, home floated over a five-deep
+   * pit, and every trip home aimed for the roof instead.
+   */
+  floorCells: Vec3[];
+  /**
    * Flat roof cells over the pad, ordered so every roof cell already has a
    * placed neighbor when it is built: the outer ring first, then the
    * interior rows west-to-east and back-to-front.
@@ -177,7 +184,22 @@ export function baseLayoutFor(home: HomeLocation): BaseLayout {
   const tableSlot = new Vec3(cx - 1, floorY, cz + 1);
   const furnaceSlot = new Vec3(cx + 1, floorY, cz + 1);
 
-  return { floorY, wallCells, doorCells, roofCells, chestSlots, tableSlot, furnaceSlot };
+  // Floor: the interior pad, doorway side first so each cell leans on the
+  // doorway's floor or on one placed before it.
+  const floorCells: Vec3[] = [];
+  for (let dz = BASE_INTERIOR_RADIUS; dz >= -BASE_INTERIOR_RADIUS; dz--) {
+    for (const dx of [0, -1, 1, -2, 2]) floorCells.push(new Vec3(cx + dx, floorY - 1, cz + dz));
+  }
+
+  return { floorY, wallCells, doorCells, roofCells, floorCells, chestSlots, tableSlot, furnaceSlot };
+}
+
+/** Within this many blocks of home a floor repair may start without arriving. */
+const FLOOR_REPAIR_RADIUS = 12;
+
+function nearHome(bot: Bot, home: HomeLocation): boolean {
+  const p = bot.entity?.position;
+  return p !== undefined && Math.hypot(p.x - home.x, p.z - home.z) <= FLOOR_REPAIR_RADIUS && Math.abs(p.y - home.y) <= 8;
 }
 
 /** True when a block is a walk-through door (any wood, never a trapdoor). */
@@ -241,6 +263,8 @@ async function ensureCreativeItem(bot: Bot, itemName: string, quantity: number, 
 export interface StructureMeasurement {
   /** Wall cells that are still air (placeable). */
   missingWalls: number;
+  /** Floor cells that are open (air or liquid): the pad has a hole. */
+  missingFloor: number;
   /** Roof cells that are still air (placeable). */
   missingRoof: number;
   /** True when the door gap is empty and a door can be placed. */
@@ -303,7 +327,13 @@ export function displacedBaseOffset(bot: Bot, home: HomeLocation): number | null
 export function measureStructure(bot: Bot, layout: BaseLayout): StructureMeasurement {
   let missingWalls = 0;
   let missingRoof = 0;
+  let missingFloor = 0;
   let blocked = 0;
+
+  for (const cell of layout.floorCells ?? []) {
+    const block = bot.blockAt(cell);
+    if (block !== null && (isAir(block) || /water|lava/.test(block.name))) missingFloor++;
+  }
 
   for (const cell of layout.wallCells) {
     const block = bot.blockAt(cell);
@@ -337,8 +367,8 @@ export function measureStructure(bot: Bot, layout: BaseLayout): StructureMeasure
   const support = bot.blockAt(layout.doorCells[0]!.offset(0, -1, 0));
   const doorSupportMissing = doorMissing && isAir(support);
   if (doorMissing && !doorSupportMissing && (support === null || !isSolid(support))) blocked++;
-  const planksNeeded = missingWalls + missingRoof + (doorMissing ? DOOR_PLANK_COST : 0) + Number(doorSupportMissing);
-  return { missingWalls, missingRoof, doorMissing, doorSupportMissing, blocked, planksNeeded, needsWork: planksNeeded > 0 || blocked > 0 };
+  const planksNeeded = missingWalls + missingRoof + missingFloor + (doorMissing ? DOOR_PLANK_COST : 0) + Number(doorSupportMissing);
+  return { missingWalls, missingRoof, missingFloor, doorMissing, doorSupportMissing, blocked, planksNeeded, needsWork: planksNeeded > 0 || blocked > 0 };
 }
 
 // --- placement primitives ---
@@ -711,6 +741,8 @@ export interface BaseBuildData {
   missingBefore: number;
   placedWalls: number;
   placedRoof: number;
+  /** Floor holes filled this run. */
+  placedFloor?: number;
   doorPlaced: boolean;
   /** Decorative room items placed during a house build. */
   decorated: number;
@@ -1771,7 +1803,7 @@ export class BaseBuilderRunner {
     return {
       needsWork: actionable,
       reason: actionable
-        ? `${measurement.missingWalls} wall, ${measurement.missingRoof} roof blocks, door ${measurement.doorMissing ? "missing" : "ok"}`
+        ? `${measurement.missingWalls} wall, ${measurement.missingRoof} roof, ${measurement.missingFloor} floor blocks, door ${measurement.doorMissing ? "missing" : "ok"}`
         : null,
     };
   }
@@ -1804,7 +1836,10 @@ export class BaseBuilderRunner {
       signal: this.signals?.signal,
     });
     if (this.stopRequested) return this.interrupted(data);
-    if (travel.status !== "arrived" && travel.status !== "already_there") {
+    // A house with a hole in its floor is no arrival: the home cell has
+    // nothing to stand on. Beside it, mend the floor from where it stands.
+    if (travel.status !== "arrived" && travel.status !== "already_there"
+      && !(nearHome(bot, home) && measureStructure(bot, baseLayoutFor(home)).missingFloor > 0)) {
       return withTravel(this.fail(data, "PATH_UNREACHABLE", `could not reach home: ${travel.status}`), travel);
     }
 
@@ -1864,9 +1899,25 @@ export class BaseBuilderRunner {
       }
     }
 
-    // 3. Place: bottom wall layer, top wall layer, roof (ring then inner),
-    // then the door — the last block, so the shed encloses the build.
+    // 3. Place: floor holes, bottom wall layer, top wall layer, roof (ring
+    // then inner), then the door — the last block, so the shed encloses the
+    // build. A floor cell over a pit leans on one placed before it, so a
+    // second pass picks up any that had no neighbour yet.
     const placedCells = new Set<string>();
+    for (let pass = 0; pass < 2 && !this.stopRequested; pass++) {
+      for (const cell of layout.floorCells) {
+        this.checkInterrupt();
+        if (this.stopRequested) break;
+        const block = bot.blockAt(cell);
+        if (block === null || !(isAir(block) || /water|lava/.test(block.name))) continue;
+        const plank = findPlanksItem(bot);
+        if (plank === null) break;
+        if (await this.placeShellCell(plank, cell, placedCells) !== null) {
+          placedCells.add(cellKey(cell));
+          data.placedFloor = (data.placedFloor ?? 0) + 1;
+        }
+      }
+    }
     for (const cell of layout.wallCells) {
       this.checkInterrupt();
       if (this.stopRequested) break;
@@ -1921,8 +1972,8 @@ export class BaseBuilderRunner {
     data.remaining = after.planksNeeded;
     const message =
       data.remaining === 0
-        ? "Base structure built: walls, roof, and door at home."
-        : `Base partially built: ${after.missingWalls} wall, ${after.missingRoof} roof, door ${after.doorMissing ? "missing" : "ok"} still to go.`;
+        ? "Base structure built: floor, walls, roof, and door at home."
+        : `Base partially built: ${after.missingFloor} floor, ${after.missingWalls} wall, ${after.missingRoof} roof, door ${after.doorMissing ? "missing" : "ok"} still to go.`;
     this.announce(message);
     this.recordSuccess(data, startedAt, baseline, message);
     return {

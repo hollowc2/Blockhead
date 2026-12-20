@@ -348,8 +348,21 @@ export function configureMovements(bot: Bot, movements: Pathfinder.Movements): v
   // hut dug out the grass beneath its door and left the house without one
   // (door-closed-behind: the door and the block under it gone, 9/10 on main).
   const safeToBreak = movements.safeToBreak.bind(movements);
-  movements.safeToBreak = (block) =>
-    safeToBreak(block) && movements.getBlock(block.position, 0, 1, 0).name?.endsWith("_door") !== true;
+  movements.safeToBreak = (block) => {
+    if (movements.getBlock(block.position, 0, 1, 0).name?.endsWith("_door") === true) return false;
+    const position0 = block.position as Vec3 | undefined;
+    if (position0 !== undefined && protectedBreakCells?.(bot)?.has(`${position0.x},${position0.y},${position0.z}`) === true) return false;
+    // Cells an escape may cut through: the bot's own blocks around its pocket
+    // (see `withOwnBlockEscape`). Lift the type ban for this one cell only.
+    const pass = ownBreakCells.get(bot);
+    const position = block.position as Vec3 | undefined;
+    if (pass !== undefined && position !== undefined && block.type !== undefined && movements.blocksCantBreak.has(block.type)
+      && pass.has(`${position.x},${position.y},${position.z}`)) {
+      movements.blocksCantBreak.delete(block.type);
+      try { return safeToBreak(block); } finally { movements.blocksCantBreak.add(block.type); }
+    }
+    return safeToBreak(block);
+  };
   (movements as unknown as { exclusionAreasStep: Array<(block: { position?: Vec3 } | null | undefined) => number> }).exclusionAreasStep.push((block) => (block?.position === undefined || block.position === null ? 0 : stuckCellCost(block.position)));
   for (const block of registry.blocksArray) {
     if (!isNaturalBlock(block.name) || !block.diggable) movements.blocksCantBreak.add(block.id);
@@ -508,6 +521,68 @@ export async function withOwnFillDigging<T>(bot: Bot, action: () => Promise<T>):
 }
 
 /**
+ * Whether the bot may cut through the block at `cell` to escape a pocket:
+ * one it placed itself that is not a container, bed, door or part of the
+ * home base. Wired to the placed-block ledger at boot; null allows none.
+ */
+export type OwnBlockOracle = (bot: Bot, cell: { x: number; y: number; z: number }, blockName: string) => boolean;
+let ownBlockOracle: OwnBlockOracle | null = null;
+
+export function setOwnBlockOracle(oracle: OwnBlockOracle | null): void {
+  ownBlockOracle = oracle;
+}
+
+/**
+ * Cells no route may dig whatever their block: the home base's floor. Its
+ * ground is natural dirt, so routes in and out of the house dug it away a
+ * block at a time until home floated over a five-deep pit (2026-12-19).
+ */
+let protectedBreakCells: ((bot: Bot) => ReadonlySet<string> | null) | null = null;
+
+export function setProtectedBreakCells(provider: ((bot: Bot) => ReadonlySet<string> | null) | null): void {
+  protectedBreakCells = provider;
+}
+
+/** Per-bot cells the pathfinder may break despite their block type (escape only). */
+const ownBreakCells = new WeakMap<Bot, Set<string>>();
+/** How far around the bot an escape may cut through its own blocks. */
+const OWN_ESCAPE_RADIUS = 3;
+
+/** The bot's own breakable blocks within `OWN_ESCAPE_RADIUS` of its feet (feet-1 up to the roof line). */
+export function ownEscapeCells(bot: Bot, feet: Vec3, oracle: OwnBlockOracle | null = ownBlockOracle): Vec3[] {
+  if (oracle === null || typeof bot.blockAt !== "function") return [];
+  const cells: Vec3[] = [];
+  for (let dx = -OWN_ESCAPE_RADIUS; dx <= OWN_ESCAPE_RADIUS; dx++) for (let dz = -OWN_ESCAPE_RADIUS; dz <= OWN_ESCAPE_RADIUS; dz++) {
+    for (let dy = 0; dy <= 2; dy++) {
+      const cell = feet.offset(dx, dy, dz);
+      const block = bot.blockAt(cell);
+      if (block === null || block.boundingBox !== "block" || isNaturalBlock(block.name)) continue;
+      try { if (oracle(bot, cell, block.name)) cells.push(cell); } catch { /* unknown is not ours */ }
+    }
+  }
+  return cells;
+}
+
+/**
+ * Run `action` with the pathfinder allowed to break the bot's own placed
+ * blocks around it. 2026-12-19 02:03 the bot sealed a night shelter in the
+ * one-block gap between its house wall and a stray second plank shell; the
+ * planks were its own, but only cobblestone fill was ever diggable, and it
+ * sat there 34 hours retrying the same route home.
+ */
+export async function withOwnBlockEscape<T>(bot: Bot, cells: readonly Vec3[], action: () => Promise<T>): Promise<T> {
+  if (cells.length === 0) return action();
+  const previous = ownBreakCells.get(bot);
+  ownBreakCells.set(bot, new Set([...(previous ?? []), ...cells.map(c => `${c.x},${c.y},${c.z}`)]));
+  try {
+    return await action();
+  } finally {
+    if (previous === undefined) ownBreakCells.delete(bot);
+    else ownBreakCells.set(bot, previous);
+  }
+}
+
+/**
  * A trip that found no route from under cover may be walled in by the
  * bot's own fill: retry it once with that fill diggable. Out in the open a
  * NoPath is the terrain's, and digging cobblestone would only cut through
@@ -520,9 +595,10 @@ async function digOutThroughOwnFill(bot: Bot, result: TravelWaitResult, options:
   if ((!isNoPath(result) && !entranceBlocked(result)) || options.signal?.aborted === true || options.shouldAbort?.() === true) return result;
   const self = bot.entity?.position;
   if (self === undefined || !hasRoof(bot, self)) return result;
-  if (!isNoPath(result) && !boxedInByOwnFill(bot, self)) return result;
-  logger.warn({ at: { x: Math.floor(self.x), y: Math.floor(self.y), z: Math.floor(self.z) }, error: result.status === "failed" ? result.error : undefined }, "no route out from under cover; retrying through the bot's own cobblestone fill");
-  return withOwnFillDigging(bot, () => withPathfinderDigging(bot, true, retry));
+  if (!isNoPath(result) && !boxedInByOwnFill(bot, self) && !boxedInByOwnBlocks(bot, self)) return result;
+  const own = ownEscapeCells(bot, self.floored());
+  logger.warn({ at: { x: Math.floor(self.x), y: Math.floor(self.y), z: Math.floor(self.z) }, ownBlocks: own.length, error: result.status === "failed" ? result.error : undefined }, "no route out from under cover; retrying through the bot's own cobblestone fill");
+  return withOwnFillDigging(bot, () => withOwnBlockEscape(bot, own, () => withPathfinderDigging(bot, true, retry)));
 }
 
 /** A doorway descent may need four blocks to the support floor (three air). */
@@ -1858,6 +1934,14 @@ function homeStandingY(bot: Bot, home: HomeLocation, skyY: number | null): numbe
           && !/water|lava/.test(lower.name) && !/water|lava/.test(upper.name)) return level;
       }
     }
+    // Open home cell under a built roof, but no floor anywhere: the house
+    // stands over a dug-out pit. Its interior is still home; the sky
+    // surface is the roof, and on 2026-12-19 every trip home aimed there.
+    const feet = new Vec3(Math.floor(home.x), y, Math.floor(home.z));
+    const lower = bot.blockAt(feet);
+    const upper = bot.blockAt(feet.offset(0, 1, 0));
+    if (lower?.boundingBox === "empty" && upper?.boundingBox === "empty"
+      && !/water|lava/.test(lower.name) && !/water|lava/.test(upper.name) && builtRoofOver(bot, home, y, skyY)) return y;
   }
   return skyY ?? surfaceStandingY(bot, home.x, home.z, y);
 }
@@ -2393,6 +2477,17 @@ function boxedInByOwnFill(bot: Bot, position: Vec3): boolean {
   const sides = ([[1, 0], [-1, 0], [0, 1], [0, -1]] as const).map(([dx, dz]) =>
     [0, 1].map(dy => bot.blockAt(feet.offset(dx, dy, dz))).filter(block => block?.boundingBox === "block"));
   return sides.every(solid => solid.length > 0) && sides.some(solid => solid.every(block => isOwnFillBlock(block!.name)));
+}
+
+/** No step out of the bot's cell, but one side is all blocks the bot placed itself. */
+function boxedInByOwnBlocks(bot: Bot, position: Vec3): boolean {
+  if (ownBlockOracle === null) return false;
+  const feet = position.floored();
+  const sides = ([[1, 0], [-1, 0], [0, 1], [0, -1]] as const).map(([dx, dz]) =>
+    [0, 1].map(dy => feet.offset(dx, dy, dz)).filter(cell => bot.blockAt(cell)?.boundingBox === "block"));
+  if (!sides.every(solid => solid.length > 0)) return false;
+  const own = new Set(ownEscapeCells(bot, feet).map(c => `${c.x},${c.y},${c.z}`));
+  return sides.some(solid => solid.every(cell => own.has(`${cell.x},${cell.y},${cell.z}`) || isOwnFillBlock(bot.blockAt(cell)?.name ?? "")));
 }
 
 /**

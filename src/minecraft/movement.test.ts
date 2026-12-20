@@ -5,7 +5,7 @@ import minecraftData from "minecraft-data";
 import { Vec3 } from "vec3";
 import { WorldActionExecutor } from "../agent/world-actions.js";
 import { stopWorldPrimitives } from "../agent/world-actions.js";
-import { climbToward, creativeFlyToAndWait, digToolKind, thriftyPickaxe, hasRoof, nearestShore, stepOffPerch, swimToShore, followPlayer, dropAhead, raceTrip, stepOffPartialBlock, travelAndWait, unwedge, avoidStuckCell, stuckCellCost, travelHomeAndWait, walkToward, equipDigTool, setPickaxeFallback, SWIM_COST, routeEnds, plannedFixtureTouches, plannedHazardDigs, withinGoalRange } from "./movement.js";
+import { climbToward, creativeFlyToAndWait, digToolKind, thriftyPickaxe, hasRoof, nearestShore, stepOffPerch, swimToShore, followPlayer, dropAhead, raceTrip, stepOffPartialBlock, travelAndWait, unwedge, avoidStuckCell, stuckCellCost, travelHomeAndWait, walkToward, equipDigTool, setPickaxeFallback, SWIM_COST, routeEnds, plannedFixtureTouches, plannedHazardDigs, withinGoalRange, ownEscapeCells } from "./movement.js";
 import { openReachableDoor, configureMovements, walledOffFromHome, withPathfinderDigging } from "./movement.js";
 import prismarineBlock from "prismarine-block";
 import pathfinderPkg from "mineflayer-pathfinder";
@@ -1557,4 +1557,50 @@ test("off a bed walled in on three sides, the bot steps down into a one-block ho
   } as never;
   await stepOffPartialBlock(bot);
   assert.deepEqual(controls, ["forward:true", "forward:false"]);
+});
+
+test("home over a dug-out pit is its interior, not the roof", async () => {
+  // A 7x7 hut at 499,71,340: planks walls y71-72, roof y73, and nothing
+  // under the interior down to y65 (2026-12-19, every trip aimed at y74).
+  const position = new Vec3(499.5, 71, 346.5);
+  const heights: number[] = [];
+  const bot = {
+    registry: minecraftData("1.21.4"), game: { dimension: "overworld" }, collectBlock: {},
+    entity: { position },
+    blockAt: (at: Vec3) => {
+      const p = at.floored();
+      const dx = Math.abs(p.x - 499), dz = Math.abs(p.z - 340);
+      const inHouse = dx <= 3 && dz <= 3;
+      let solid: boolean;
+      if (inHouse) solid = p.y === 73 || ((dx === 3 || dz === 3) && (p.y === 71 || p.y === 72)) || p.y <= 64;
+      else solid = p.y <= 70;
+      return { position: p, name: solid ? (inHouse && p.y >= 71 ? "oak_planks" : "stone") : "air", boundingBox: solid ? "block" : "empty" };
+    },
+    pathfinder: {
+      setMovements: () => {}, stop: () => {}, setGoal: () => {},
+      goto: async (goal: { x: number; y: number; z: number; goals?: Array<{ x: number; y: number; z: number }> }) => {
+        const target = goal.goals?.[0] ?? goal;
+        heights.push(target.y); position.set(499.5, target.y, 340.5);
+      },
+    },
+  } as never;
+  const signal = new AbortController().signal;
+  const result = await new WorldActionExecutor().run("pit-home", signal, () => travelHomeAndWait(bot, { x: 499, y: 71, z: 340, dimension: "overworld" }, { signal, timeoutMs: 3000 }));
+  assert.equal(result.status, "arrived");
+  assert.deepEqual(heights, [71], "the interior level, not the roof top at 74");
+});
+
+test("an escape may cut through the bot's own blocks around it, nothing else", () => {
+  const feet = new Vec3(503, 72, 342);
+  const own = new Set(["504,72,342", "504,73,342", "503,74,342"]);
+  const bot = {
+    blockAt: (at: Vec3) => {
+      const p = at.floored();
+      const name = own.has(`${p.x},${p.y},${p.z}`) ? "oak_planks" : p.x === 502 ? "oak_planks" : p.y === 71 ? "granite" : "air";
+      return { position: p, name, boundingBox: name === "air" ? "empty" : "block" };
+    },
+  } as never;
+  const cells = ownEscapeCells(bot, feet, (_bot, cell) => own.has(`${cell.x},${cell.y},${cell.z}`));
+  assert.deepEqual(cells.map((c) => `${c.x},${c.y},${c.z}`).sort(), [...own].sort());
+  assert.deepEqual(ownEscapeCells(bot, feet, null), [], "no ledger, no escape cells");
 });
