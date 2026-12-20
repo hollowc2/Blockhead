@@ -594,8 +594,13 @@ async function digOutThroughOwnFill(bot: Bot, result: TravelWaitResult, options:
   // 7 hours in a 1x1 pocket two blocks from home, cobblestone fill between.
   if ((!isNoPath(result) && !entranceBlocked(result)) || options.signal?.aborted === true || options.shouldAbort?.() === true) return result;
   const self = bot.entity?.position;
-  if (self === undefined || !hasRoof(bot, self)) return result;
-  if (!isNoPath(result) && !boxedInByOwnFill(bot, self) && !boxedInByOwnBlocks(bot, self)) return result;
+  if (self === undefined) return result;
+  // In the open a NoPath is the terrain's, unless the bot's own blocks are
+  // what wall its cell: 2026-12-20 a stray shell's roof was gone but its
+  // planks, the bed and a six-block drop still boxed the bot in a doorway.
+  const boxed = boxedInByOwnFill(bot, self) || boxedInByOwnBlocks(bot, self);
+  if (!hasRoof(bot, self) && !boxed) return result;
+  if (!isNoPath(result) && !boxed) return result;
   const own = ownEscapeCells(bot, self.floored());
   logger.warn({ at: { x: Math.floor(self.x), y: Math.floor(self.y), z: Math.floor(self.z) }, ownBlocks: own.length, error: result.status === "failed" ? result.error : undefined }, "no route out from under cover; retrying through the bot's own cobblestone fill");
   return withOwnFillDigging(bot, () => withOwnBlockEscape(bot, own, () => withPathfinderDigging(bot, true, retry)));
@@ -2492,15 +2497,24 @@ function boxedInByOwnFill(bot: Bot, position: Vec3): boolean {
   return sides.every(solid => solid.length > 0) && sides.some(solid => solid.every(block => isOwnFillBlock(block!.name)));
 }
 
-/** No step out of the bot's cell, but one side is all blocks the bot placed itself. */
-function boxedInByOwnBlocks(bot: Bot, position: Vec3): boolean {
+/**
+ * No step out of the bot's cell (each side walled at feet or head height, or
+ * open over a drop deeper than the pathfinder takes), and one walled side is
+ * all blocks the bot placed itself.
+ */
+export function boxedInByOwnBlocks(bot: Bot, position: Vec3): boolean {
   if (ownBlockOracle === null) return false;
   const feet = position.floored();
   const sides = ([[1, 0], [-1, 0], [0, 1], [0, -1]] as const).map(([dx, dz]) =>
     [0, 1].map(dy => feet.offset(dx, dy, dz)).filter(cell => bot.blockAt(cell)?.boundingBox === "block"));
-  if (!sides.every(solid => solid.length > 0)) return false;
+  const overDrop = ([dx, dz]: readonly [number, number]): boolean => {
+    for (let dy = 1; dy <= 4; dy++) if (bot.blockAt(feet.offset(dx, -dy, dz))?.boundingBox === "block") return false;
+    return true;
+  };
+  const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const;
+  if (!sides.every((solid, i) => solid.length > 0 || overDrop(dirs[i]!))) return false;
   const own = new Set(ownEscapeCells(bot, feet).map(c => `${c.x},${c.y},${c.z}`));
-  return sides.some(solid => solid.every(cell => own.has(`${cell.x},${cell.y},${cell.z}`) || isOwnFillBlock(bot.blockAt(cell)?.name ?? "")));
+  return sides.some(solid => solid.length > 0 && solid.every(cell => own.has(`${cell.x},${cell.y},${cell.z}`) || isOwnFillBlock(bot.blockAt(cell)?.name ?? "")));
 }
 
 /**

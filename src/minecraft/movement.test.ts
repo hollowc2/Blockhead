@@ -5,7 +5,7 @@ import minecraftData from "minecraft-data";
 import { Vec3 } from "vec3";
 import { WorldActionExecutor } from "../agent/world-actions.js";
 import { stopWorldPrimitives } from "../agent/world-actions.js";
-import { climbToward, creativeFlyToAndWait, digToolKind, thriftyPickaxe, hasRoof, nearestShore, stepOffPerch, swimToShore, followPlayer, dropAhead, raceTrip, stepOffPartialBlock, travelAndWait, unwedge, avoidStuckCell, stuckCellCost, travelHomeAndWait, walkToward, equipDigTool, setPickaxeFallback, SWIM_COST, routeEnds, plannedFixtureTouches, plannedHazardDigs, withinGoalRange, ownEscapeCells } from "./movement.js";
+import { climbToward, creativeFlyToAndWait, digToolKind, thriftyPickaxe, hasRoof, nearestShore, stepOffPerch, swimToShore, followPlayer, dropAhead, raceTrip, stepOffPartialBlock, travelAndWait, unwedge, avoidStuckCell, stuckCellCost, travelHomeAndWait, walkToward, equipDigTool, setPickaxeFallback, SWIM_COST, routeEnds, plannedFixtureTouches, plannedHazardDigs, withinGoalRange, ownEscapeCells, boxedInByOwnBlocks, setOwnBlockOracle } from "./movement.js";
 import { openReachableDoor, configureMovements, walledOffFromHome, withPathfinderDigging } from "./movement.js";
 import prismarineBlock from "prismarine-block";
 import pathfinderPkg from "mineflayer-pathfinder";
@@ -1629,4 +1629,29 @@ test("a reflex taking the pathfinder's goal mid-trip re-plans the leg instead of
   const result = await new WorldActionExecutor().run("goal-changed", signal, () => travelHomeAndWait(bot, { x: 65, y: 64, z: 51, dimension: "overworld" }, { signal, timeoutMs: 3000 }));
   assert.equal(result.status, "arrived");
   assert.equal(trips, 2);
+});
+
+test("a doorway walled by the bot's own planks, a bed and a long drop is a pocket to cut out of", () => {
+  // 2026-12-20 13:00: 501,72,345, bed north, own planks east and west, a
+  // six-block drop south, and no roof left overhead.
+  const blocks = new Map<string, string>([
+    ["501,72,344", "black_bed"], ["500,72,345", "oak_planks"], ["502,72,345", "birch_planks"],
+    ["501,71,345", "oak_planks"], ["500,71,345", "dirt"], ["502,71,345", "dirt"], ["501,71,344", "dirt"],
+  ]);
+  const bot = {
+    blockAt: (at: Vec3) => {
+      const p = at.floored();
+      const name = blocks.get(`${p.x},${p.y},${p.z}`) ?? (p.y <= 65 ? "stone" : "air");
+      return { position: p, name, boundingBox: name === "air" ? "empty" : "block" };
+    },
+  } as never;
+  const own = new Set(["500,72,345", "502,72,345"]);
+  setOwnBlockOracle((_bot, cell) => own.has(`${cell.x},${cell.y},${cell.z}`));
+  try {
+    assert.equal(boxedInByOwnBlocks(bot, new Vec3(501.5, 72, 345.5)), true);
+    own.clear();
+    assert.equal(boxedInByOwnBlocks(bot, new Vec3(501.5, 72, 345.5)), false, "walls that are not the bot's own are the terrain's");
+  } finally {
+    setOwnBlockOracle(null);
+  }
 });
