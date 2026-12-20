@@ -650,6 +650,16 @@ export class BackgroundManager {
       return;
     }
 
+    // The home bed outside the house (left in the open when a stray shell
+    // came down, 2026-12-20) goes inside by day once the house has room.
+    if (!this.kindBlocked("bed") && !this.nightFalling() && !isThundering(bot)
+      && await this.worldProbe(async () => this.opts.bootstrap.bedToMoveInside?.() ?? null) !== null) {
+      logger.info("home bed stands outside the house; moving it in");
+      scheduler.enqueue({ type: "obtain_bed", priority: TaskPriority.BACKGROUND, source: "background", objective: "Move the home bed inside the house.", parameters: {}, workKey: "obtain-bed" });
+      scheduler.claim();
+      return;
+    }
+
     // A house over the bed and chests comes before the iron kit: the kit is
     // lost at every death, the house is not. At the new home the upgrade
     // always ran first, the base never got its turn, and pillager patrols

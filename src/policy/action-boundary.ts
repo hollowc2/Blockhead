@@ -22,7 +22,7 @@ export function revalidateAction(
   point: { x: number; y: number; z: number },
   config: MinecraftConfig,
   region: ProtectedRegion | null,
-  options: { blockName?: string; userRequested?: boolean; escape?: boolean; dimension?: string; authorization?: MutationAuthorizationContext; taskId?: string; projectId?: string; worldId?: string | number; now?: Date; ownBuildReplacement?: boolean; ownPlaced?: boolean; spareStation?: boolean; bedHeadroom?: boolean; bedExit?: boolean } = {},
+  options: { blockName?: string; userRequested?: boolean; escape?: boolean; dimension?: string; authorization?: MutationAuthorizationContext; taskId?: string; projectId?: string; worldId?: string | number; now?: Date; ownBuildReplacement?: boolean; ownPlaced?: boolean; spareStation?: boolean; bedHeadroom?: boolean; bedExit?: boolean; bedMove?: boolean } = {},
 ): SafetyVerdict {
   if (bot.entity === null) return { allowed: false, violation: { code: "DANGER_TOO_HIGH", reason: "bot is not spawned" } };
   if (action === "dimension") {
@@ -85,6 +85,9 @@ export function revalidateAction(
     // ledger existed.
     const ownBlock = (options.ownPlaced === true && !holdsItemsOrSpawn(options.blockName))
       || (options.spareStation === true && options.blockName.replace(/^minecraft:/, "") === "crafting_table")
+      // The bed task may pick up the home bed to move it inside the house:
+      // it goes straight back down, and the next sleep sets the spawn again.
+      || (options.bedMove === true && /_bed$/.test(options.blockName))
       // A solid block over a bed makes it unusable (vanilla: "the bed is
       // obstructed"); fill over the home bed kept the bot from sleeping and
       // out under the night mobs (2026-12-09). Clearing it serves the bed.

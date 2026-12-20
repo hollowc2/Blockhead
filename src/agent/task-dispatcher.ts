@@ -253,6 +253,7 @@ export class TaskDispatcher {
           spareStation: mutation.spareStation === true && task.type === "tidy_home",
           bedHeadroom: mutation.bedHeadroom === true && task.type === "sleep",
           bedExit: mutation.bedExit === true,
+          bedMove: mutation.bedMove === true && task.type === "obtain_bed",
           authorization: authorization ?? undefined,
           taskId: task.id,
           projectId: task.projectId,

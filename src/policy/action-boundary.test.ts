@@ -23,7 +23,7 @@ test("inside home the bot may dig blocks it placed, but not storage or beds, and
   // not the bot's own fill, pillars and duplicate tables.
   const { createProtectedRegion } = await import("../minecraft/protection.js");
   const region = createProtectedRegion({ name: "home", dimension: "overworld", center: { x: 0, z: 0 }, sizeX: 100, sizeZ: 100 });
-  const dig = (blockName: string, options: { ownPlaced?: boolean; spareStation?: boolean } = {}) =>
+  const dig = (blockName: string, options: { ownPlaced?: boolean; spareStation?: boolean; bedMove?: boolean } = {}) =>
     revalidateAction(bot(20), "dig", point, config, region, { blockName, ...options }).allowed;
   assert.equal(dig("oak_planks"), false, "someone else's planks stay protected");
   assert.equal(dig("oak_planks", { ownPlaced: true }), true);
@@ -35,6 +35,8 @@ test("inside home the bot may dig blocks it placed, but not storage or beds, and
   assert.equal(dig("crafting_table"), false);
   assert.equal(dig("crafting_table", { spareStation: true }), true);
   assert.equal(dig("oak_planks", { spareStation: true }), false, "tidying takes tables, nothing else");
+  assert.equal(dig("black_bed", { bedMove: true }), true, "the bed task may carry the bed inside");
+  assert.equal(dig("chest", { bedMove: true }), false, "moving the bed takes only the bed");
 });
 
 test("inside home the bot may clear a block off the top of a bed, and nothing else for the bed's sake", async () => {

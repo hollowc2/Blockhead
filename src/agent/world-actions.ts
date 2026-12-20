@@ -27,6 +27,8 @@ export interface WorldMutation {
   bedHeadroom?: boolean;
   /** Digging rough fill beside a bed the bot is boxed onto, to step off it. */
   bedExit?: boolean;
+  /** Picking up the home bed that stands outside the house, to set it down inside. */
+  bedMove?: boolean;
 }
 
 const worldActionContext = new AsyncLocalStorage<WorldActionLease>();

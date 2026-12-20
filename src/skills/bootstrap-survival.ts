@@ -47,6 +47,7 @@ import {
   isBuildingBlockName,
   travelAndWait,
   travelHomeAndWait,
+  walkIntoReach,
   walledOffFromHome,
   withPathfinderDigging,
   type HomeLocation,
@@ -65,11 +66,12 @@ import {
   isTrunkBase,
   placeItemAt,
   collectTargetKey,
+  pickUpDropsNear,
 } from "../minecraft/world.js";
 import { huntOutcomeMessage, watchEaten } from "./gather-food.js";
 import { regionContains } from "../minecraft/protection.js";
 import { equipCarriedArmor, ironKitPlan, missingIronKitFor } from "./armor.js";
-import { cancelCollection, collectBlockOperation, digBlock, equipItem, equipToolForBlock, pvpAttack, pvpStop } from "../minecraft/primitives.js";
+import { cancelCollection, collectBlockOperation, digBedToMove, digBlock, equipItem, equipToolForBlock, pvpAttack, pvpStop } from "../minecraft/primitives.js";
 import { gameChatBudgetAllows, HUNT_MIN_HEALTH, recoverLowHealth } from "./skill-library.js";
 import { BASE_INTERIOR_RADIUS, freeChestSlotSpot, stationSlotSpot } from "./base.js";
 import { stopWorldPrimitives, throwIfAborted } from "../agent/world-actions.js";
@@ -1526,6 +1528,31 @@ export class BootstrapRunner {
    * retries on fresh cells, since a bed occupies two blocks and the head may
    * collide with existing blocks.
    */
+  /** A floor cell inside the house for the bed, or null when the house has none free. */
+  private insideBedSpot(home: HomeLocation, excluded: Vec3[] = []): PlacementSpot | null {
+    const spot = findPlacementSpot(this.opts.bot, home, 2, excluded, 0);
+    return spot !== null && !walledOffFromHome(this.opts.bot, home, spot.position) ? spot : null;
+  }
+
+  /**
+   * The home bed when it stands outside the house (walled off from the home
+   * column) while the house has a free floor cell for it; else null.
+   */
+  bedToMoveInside(): Block | null {
+    const bot = this.opts.bot;
+    const home = this.opts.state.home;
+    const self = bot.entity?.position;
+    if (home === null || self === undefined || self === null || Math.hypot(self.x - home.x, self.z - home.z) > 24) return null;
+    const bed = bedBlockNear(bot, BED_SCAN_RADIUS);
+    if (bed === null || !walledOffFromHome(bot, home, bed.position)) return null;
+    // Only a real house: a built roof over the home column.
+    let roofed = false;
+    for (let y = Math.floor(home.y) + 2; y <= Math.floor(home.y) + 4 && !roofed; y++) {
+      roofed = isBuildingBlockName(bot.blockAt(new Vec3(Math.floor(home.x), y, Math.floor(home.z)))?.name ?? "");
+    }
+    return roofed && this.insideBedSpot(home) !== null ? bed : null;
+  }
+
   private async stageBed(): Promise<StageOutcome> {
     const bot = this.opts.bot;
     let home = this.opts.state.home;
@@ -1542,7 +1569,23 @@ export class BootstrapRunner {
     }
 
     const existing = bedBlockNear(bot, BED_SCAN_RADIUS);
-    if (existing !== null) return { ok: true, message: "Bed already placed at home." };
+    let movingInside = false;
+    if (existing !== null) {
+      if (this.bedToMoveInside() === null) return { ok: true, message: "Bed already placed at home." };
+      // The home bed stood outside the house, in a stray shell the bot had
+      // built beside it, and once that came down, in the open beside the
+      // door (2026-12-20). Pick it up and set it down on the house floor.
+      try {
+        if (!(await walkIntoReach(bot, existing, this.signal ?? undefined))) return { ok: false, reason: "could not reach the bed outside the house" };
+        await digBedToMove(bot, existing, this.signal ?? undefined);
+        await pickUpDropsNear(bot, existing.position, this.signal ?? undefined);
+      } catch (error) {
+        if (this.signal?.aborted === true) throw error;
+        return { ok: false, reason: `could not pick up the bed outside the house: ${String(error)}` };
+      }
+      if (findBedItem(bot) === null) return { ok: false, reason: "picked up the bed but it did not reach the inventory" };
+      movingInside = true;
+    }
 
     if (findBedItem(bot) === null) {
       // A persisted world may have completed the old WOOL stage by counting
@@ -1574,11 +1617,12 @@ export class BootstrapRunner {
       // cell was skipped, the first floor up was the base roof, and the bed
       // stood on top of the house in the open, the respawn point too, until
       // a creeper blew it up (2026-12-15 21:44, bed at 499,74,340).
-      const spot = findPlacementSpot(bot, home, TABLE_SCAN_RADIUS, excluded, BED_MAX_RISE);
+      // Inside the house when it has room, else anywhere near home.
+      const spot = this.insideBedSpot(home, excluded) ?? findPlacementSpot(bot, home, TABLE_SCAN_RADIUS, excluded, BED_MAX_RISE);
       if (spot === null) return { ok: false, reason: "no floor space near home for a bed" };
       const placed = await placeItemAt(bot, item, spot, this.signal ?? undefined);
       if (placed !== null && isBedBlock(placed)) {
-        return { ok: true, message: "Bed crafted and placed at home." };
+        return { ok: true, message: movingInside ? "Moved the bed inside the house." : "Bed crafted and placed at home." };
       }
       excluded.push(spot.position);
     }
