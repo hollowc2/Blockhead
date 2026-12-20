@@ -11,7 +11,7 @@ import type { EventBus } from "../events/bus.js";
 import type { SkillsRepository } from "../memory/skills.js";
 import type { CollectResourceRunner } from "./collect-resource.js";
 import type { HomeLocation } from "../minecraft/movement.js";
-import { withoutPathfinderScaffolding, creativeFlyToAndWait, travelAndWait, travelHomeAndWait, doorwayDropLimit, withPathfinderDropLimit, isOwnFillBlock, withOwnFillDigging, type Location, type TravelWaitResult } from "../minecraft/movement.js";
+import { walkIntoReach, withoutPathfinderScaffolding, creativeFlyToAndWait, travelAndWait, travelHomeAndWait, doorwayDropLimit, withPathfinderDropLimit, isOwnFillBlock, withOwnFillDigging, type Location, type TravelWaitResult } from "../minecraft/movement.js";
 import { craftItem, craftPlanks } from "../minecraft/crafting.js";
 import { bareName, countLogs, countPlanks, isPlanksItemName, itemsSummary } from "../minecraft/inventory.js";
 import {
@@ -25,6 +25,7 @@ import {
   placeItemAt,
   type PlacementSpot,
   isInteractableBlock,
+  pickUpDropsNear,
 } from "../minecraft/world.js";
 import { ChatThrottle, gameChatBudgetAllows, withTimeout, type SkillResult } from "./skill-library.js";
 import { cancelCollection, collectBlockOperation, digBlock, digOwnBuildBlock, equipToolForBlock } from "../minecraft/primitives.js";
@@ -269,6 +270,8 @@ export interface StructureMeasurement {
   missingRoof: number;
   /** True when the door gap is empty and a door can be placed. */
   doorMissing: boolean;
+  /** The door stands turned a quarter across its doorway and needs re-hanging. */
+  doorTurned?: boolean;
   /** The doorway has no floor; a door cannot attach to a side wall. */
   doorSupportMissing: boolean;
   /**
@@ -363,12 +366,13 @@ export function measureStructure(bot: Bot, layout: BaseLayout): StructureMeasure
     if (doorBlock === null || (!isAir(doorBlock) && !isDoorBlock(doorBlock))) blocked++;
   }
   const doorMissing = lower !== null && upper !== null && isAir(lower) && isAir(upper);
+  const turned = doorTurned(bot, layout.doorCells[0]!);
 
   const support = bot.blockAt(layout.doorCells[0]!.offset(0, -1, 0));
   const doorSupportMissing = doorMissing && isAir(support);
   if (doorMissing && !doorSupportMissing && (support === null || !isSolid(support))) blocked++;
   const planksNeeded = missingWalls + missingRoof + missingFloor + (doorMissing ? DOOR_PLANK_COST : 0) + Number(doorSupportMissing);
-  return { missingWalls, missingRoof, missingFloor, doorMissing, doorSupportMissing, blocked, planksNeeded, needsWork: planksNeeded > 0 || blocked > 0 };
+  return { missingWalls, missingRoof, missingFloor, doorMissing, doorTurned: turned, doorSupportMissing, blocked, planksNeeded, needsWork: planksNeeded > 0 || blocked > 0 || turned };
 }
 
 // --- placement primitives ---
@@ -614,6 +618,24 @@ export async function placeStarterDoor(
   return { block: null, reason };
 }
 
+/** The axis the way through a doorway runs along: between walls on x it is z. */
+export function doorwayAxis(bot: Pick<Bot, "blockAt">, lower: Vec3): "x" | "z" | null {
+  const solid = (dx: number, dz: number): boolean => isSolid(bot.blockAt(lower.offset(dx, 0, dz)));
+  const alongZ = solid(1, 0) && solid(-1, 0);
+  const alongX = solid(0, 1) && solid(0, -1);
+  return alongZ === alongX ? null : alongZ ? "z" : "x";
+}
+
+/** True when the door standing at `lower` is turned across its doorway's axis. */
+export function doorTurned(bot: Pick<Bot, "blockAt">, lower: Vec3): boolean {
+  const door = bot.blockAt(lower);
+  if (!isDoorBlock(door)) return false;
+  const facing = String((door as Block).getProperties?.().facing ?? "");
+  const axis = doorwayAxis(bot, lower);
+  if (axis === null || facing === "") return false;
+  return axis === "z" ? facing === "east" || facing === "west" : facing === "north" || facing === "south";
+}
+
 /** Walk to a real floor, not the air immediately outside the doorway. */
 export function doorwayApproaches(bot: Bot, lower: Vec3, placed: ReadonlySet<string> = new Set()): Vec3[] {
   const floor = lower.offset(0, -1, 0);
@@ -624,6 +646,11 @@ export function doorwayApproaches(bot: Bot, lower: Vec3, placed: ReadonlySet<str
     for (const dy of [0, -1]) for (let dx = -3; dx <= 3; dx++) for (let dz = -3; dz <= 3; dz++) {
       // The bot must not occupy either half of the new door.
       if (dx === 0 && dz === 0) continue;
+      // A door faces the way the bot looks as it places it: placed from the
+      // side, the house door went in turned a quarter and, opened, lay across
+      // its own doorway (2026-12-20). Stand in line with the way through.
+      const axis = doorwayAxis(bot, lower);
+      if ((axis === "z" && dx !== 0) || (axis === "x" && dz !== 0)) continue;
       const feet = lower.offset(dx, dy, dz);
       if (!isAir(bot.blockAt(feet)) || !isAir(bot.blockAt(feet.offset(0, 1, 0))) || !isSolid(bot.blockAt(feet.offset(0, -1, 0)))) continue;
       const destination = feet.offset(0.5, 0, 0.5);
@@ -1799,11 +1826,11 @@ export class BaseBuilderRunner {
     // Only placeable work starts a build: blocked cells alone (a foreign
     // block in the gap) cannot be fixed by building and looped every
     // cooldown from 10:10 on 2026-10-05.
-    const actionable = measurement.planksNeeded > 0;
+    const actionable = measurement.planksNeeded > 0 || measurement.doorTurned === true;
     return {
       needsWork: actionable,
       reason: actionable
-        ? `${measurement.missingWalls} wall, ${measurement.missingRoof} roof, ${measurement.missingFloor} floor blocks, door ${measurement.doorMissing ? "missing" : "ok"}`
+        ? `${measurement.missingWalls} wall, ${measurement.missingRoof} roof, ${measurement.missingFloor} floor blocks, door ${measurement.doorMissing ? "missing" : measurement.doorTurned === true ? "turned" : "ok"}`
         : null,
     };
   }
@@ -1839,7 +1866,7 @@ export class BaseBuilderRunner {
     // A house with a hole in its floor is no arrival: the home cell has
     // nothing to stand on. Beside it, mend the floor from where it stands.
     if (travel.status !== "arrived" && travel.status !== "already_there"
-      && !(nearHome(bot, home) && measureStructure(bot, baseLayoutFor(home)).missingFloor > 0)) {
+      && !(nearHome(bot, home) && ((m) => m.missingFloor > 0 || m.doorTurned === true)(measureStructure(bot, baseLayoutFor(home))))) {
       return withTravel(this.fail(data, "PATH_UNREACHABLE", `could not reach home: ${travel.status}`), travel);
     }
 
@@ -1948,7 +1975,26 @@ export class BaseBuilderRunner {
     }
     if (this.stopRequested) return this.interrupted(data);
 
-    if (before.doorMissing) {
+    // A door turned across its doorway comes down and goes back up in line
+    // (2026-12-20: opened, it shut the bot in; shut, he stalled in it).
+    let doorGap = before.doorMissing;
+    if (before.doorTurned === true) {
+      const turned = bot.blockAt(layout.doorCells[0]!);
+      if (turned !== null && isDoorBlock(turned)) {
+        try {
+          if (await walkIntoReach(bot, turned, this.signals?.signal)) {
+            await digBlock(bot, turned, this.signals?.signal);
+            await pickUpDropsNear(bot, turned.position, this.signals?.signal);
+            doorGap = isAir(bot.blockAt(layout.doorCells[0]!)) && isAir(bot.blockAt(layout.doorCells[1]!));
+            this.opts.logger.info({ at: turned.position, gap: doorGap, carried: findDoorItem(bot) !== null }, "build_base: took down a turned door to hang it in line");
+          }
+        } catch (error) {
+          if (this.signals?.signal.aborted === true) return this.interrupted(data);
+          this.opts.logger.warn({ error: String(error) }, "build_base: could not take down the turned door");
+        }
+      }
+    }
+    if (doorGap) {
       const doorItem = findDoorItem(bot);
       if (doorItem !== null) {
         const lower = layout.doorCells[0]!;

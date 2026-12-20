@@ -880,3 +880,31 @@ test("measurement: a dug-out floor counts its open cells and budgets planks for 
   assert.equal(m.planksNeeded, 3);
   assert.equal(m.needsWork, true);
 });
+
+test("a door turned across its doorway is found, and doors are placed from in line", async () => {
+  // 2026-12-20: the house door in an east-west wall was placed from the
+  // side, facing east; opened, it shut the bot in its house.
+  const { doorTurned, doorwayAxis, doorwayApproaches } = await import("./base.js");
+  const { Vec3: V } = await import("vec3");
+  const lower = new V(499, 71, 343);
+  const blocks = new Map<string, { name: string; facing?: string }>([
+    ["498,71,343", { name: "oak_planks" }], ["500,71,343", { name: "oak_planks" }],
+    ["498,72,343", { name: "oak_planks" }], ["500,72,343", { name: "oak_planks" }],
+  ]);
+  const bot = (doorFacing: string | null) => ({
+    entity: { position: new V(499.5, 71, 346.5) },
+    blockAt: (at: InstanceType<typeof V>) => {
+      const p = at.floored(); const k = `${p.x},${p.y},${p.z}`;
+      if (doorFacing !== null && p.x === 499 && p.z === 343 && (p.y === 71 || p.y === 72)) return { position: p, name: "oak_door", boundingBox: "block", getProperties: () => ({ facing: doorFacing }) } as unknown as Block;
+      const b = blocks.get(k);
+      if (b !== undefined) return { position: p, name: b.name, boundingBox: "block", getProperties: () => ({}) } as unknown as Block;
+      return { position: p, name: p.y <= 70 ? "dirt" : "air", boundingBox: p.y <= 70 ? "block" : "empty", getProperties: () => ({}) } as unknown as Block;
+    },
+  }) as unknown as Bot;
+  assert.equal(doorwayAxis(bot(null), lower), "z");
+  assert.equal(doorTurned(bot("east"), lower), true);
+  assert.equal(doorTurned(bot("north"), lower), false);
+  const spots = doorwayApproaches(bot(null), lower);
+  assert.ok(spots.length > 0);
+  assert.ok(spots.every((s) => Math.floor(s.x) === 499), `in line with the doorway: ${spots.map(String).join(" ")}`);
+});
