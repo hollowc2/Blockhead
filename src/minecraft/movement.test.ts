@@ -1604,3 +1604,29 @@ test("an escape may cut through the bot's own blocks around it, nothing else", (
   assert.deepEqual(cells.map((c) => `${c.x},${c.y},${c.z}`).sort(), [...own].sort());
   assert.deepEqual(ownEscapeCells(bot, feet, null), [], "no ledger, no escape cells");
 });
+
+test("a reflex taking the pathfinder's goal mid-trip re-plans the leg instead of failing home", async () => {
+  const position = new Vec3(65.5, 64, 70.5);
+  let trips = 0;
+  const bot = {
+    registry: minecraftData("1.21.4"), game: { dimension: "overworld" }, collectBlock: {},
+    entity: { position },
+    blockAt: (at: Vec3) => {
+      const p = at.floored();
+      const solid = p.y <= 63;
+      return { position: p, name: solid ? "stone" : "air", boundingBox: solid ? "block" : "empty" };
+    },
+    pathfinder: {
+      setMovements: () => {}, stop: () => {}, setGoal: () => {},
+      goto: async () => {
+        trips += 1;
+        if (trips === 1) throw new Error("GoalChanged: The goal was changed before it could be completed!");
+        position.set(65.5, 64, 51.5);
+      },
+    },
+  } as never;
+  const signal = new AbortController().signal;
+  const result = await new WorldActionExecutor().run("goal-changed", signal, () => travelHomeAndWait(bot, { x: 65, y: 64, z: 51, dimension: "overworld" }, { signal, timeoutMs: 3000 }));
+  assert.equal(result.status, "arrived");
+  assert.equal(trips, 2);
+});

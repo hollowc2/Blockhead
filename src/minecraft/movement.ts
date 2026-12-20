@@ -974,6 +974,8 @@ export function hasRoof(bot: Bot, position: Vec3): boolean {
   return false;
 }
 
+/** Legs a trip home re-plans after a reflex took the pathfinder's goal. */
+const MAX_GOAL_CHANGES = 3;
 /** Perch rescues one trip may make before it reports no progress. */
 const MAX_PERCH_RESCUES = 2;
 /** Hard cap for a perch rescue; fall damage still has to leave the bot above RESCUE_MIN_HEALTH. */
@@ -2270,6 +2272,7 @@ async function travelHomeAndWaitImpl(bot: Bot, home: HomeLocation, options: Trav
   let noProgressLegs = 0;
   let perchRescues = 0;
   let doorsOpened = 0;
+  let goalChanges = 0;
   while (!atHome(bot.entity?.position)) {
     if (signal.aborted || options.shouldAbort?.() === true) return { status: "aborted" };
     const current = bot.entity;
@@ -2343,6 +2346,16 @@ async function travelHomeAndWaitImpl(bot: Bot, home: HomeLocation, options: Trav
     }
     if (result.status !== "arrived" && result.status !== "already_there") {
       if (signal.aborted || options.shouldAbort?.() === true) return { status: "aborted" };
+      // A survival reflex (the breath watch swimming to air) took the
+      // pathfinder's goal mid-leg. That is an interruption, not a blocked
+      // route: 2026-12-20 12:53 a trip home through a flooded cave at y=30
+      // reported "Stuck: could not return home" the moment the watch took over.
+      if (result.status === "failed" && /GoalChanged/.test(result.error) && goalChanges < MAX_GOAL_CHANGES) {
+        goalChanges += 1;
+        await waitForMovementHold({ signal, shouldAbort: options.shouldAbort });
+        distance = Math.hypot((bot.entity?.position.x ?? home.x) - home.x, (bot.entity?.position.z ?? home.z) - home.z);
+        continue;
+      }
       if (doorsOpened < 2 && await openReachableDoor(bot, signal)) {
         doorsOpened += 1;
         continue;
