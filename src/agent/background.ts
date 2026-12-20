@@ -572,7 +572,7 @@ export class BackgroundManager {
       return;
     }
     this.lastBlockNotice.delete("readiness");
-    if (this.opts.tidyHome !== undefined && !this.kindBlocked("tidy") && !this.nightFalling()) {
+    if (this.opts.tidyHome !== undefined && !this.kindBlocked("tidy") && !this.tidyHeld() && !this.nightFalling()) {
       const obs = await this.worldProbe(async () =>
         (this.opts.tidyHome!.entranceObstructions?.().length ?? 0) + (this.opts.tidyHome!.interiorObstructions?.().length ?? 0));
       if (obs > 0) {
@@ -607,7 +607,7 @@ export class BackgroundManager {
     }
     // Spare crafting tables wall off cells around home (a pocket held the
     // bot for 7 hours on 2026-12-08); pick them up by day.
-    if (this.opts.tidyHome !== undefined && !this.kindBlocked("tidy") && !this.nightFalling()) {
+    if (this.opts.tidyHome !== undefined && !this.kindBlocked("tidy") && !this.tidyHeld() && !this.nightFalling()) {
       const spare = await this.worldProbe(async () => this.opts.tidyHome!.spareTables().length);
       const clutter = spare > 0 ? 0 : await this.worldProbe(async () => this.opts.tidyHome!.strayClutter?.().length ?? 0);
       const ground = spare > 0 || clutter > 0 ? 0 : await this.worldProbe(async () => this.opts.tidyHome!.groundWork?.() ?? 0);
@@ -975,6 +975,16 @@ export class BackgroundManager {
     });
     this.opts.scheduler.claim();
     return true;
+  }
+
+  /**
+   * The anti-loop watchdog holds tidy_home. Enqueued anyway, the held task
+   * took every background tick for ten minutes and nothing else ran
+   * (2026-12-20 13:04).
+   */
+  private tidyHeld(): boolean {
+    const fingerprint = actionFingerprint("tidy_home", {});
+    return this.opts.scheduler.blockedActions().some(block => block.action === fingerprint);
   }
 
   private kindBlocked(key: string): boolean {
