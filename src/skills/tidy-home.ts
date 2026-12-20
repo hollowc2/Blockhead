@@ -376,19 +376,21 @@ export class TidyHomeRunner {
       if (await this.clearObstructionCells(clutter, true, data, signals, MAX_CLUTTER_PER_RUN, true)) return interrupted();
     }
 
+    // The ground too, from wherever the bot is: the crater it fills is what
+    // keeps the trip home from arriving (2026-12-20 14:45).
+    if (await this.restoreGround(data, signals)) return interrupted();
+
     const travel = await travelHomeAndWait(bot, home, { dimension: home.dimension, timeoutMs: TRAVEL_TIMEOUT_MS * 2, signal, shouldAbort: () => signals?.checkpoint() === false });
     if (signals?.checkpoint() === false) return interrupted();
     if (travel.status !== "arrived" && travel.status !== "already_there") {
-      if ((data.cleared ?? 0) > 0) {
-        return { ok: true, status: "completed", message: `Tidied home: cleared ${data.cleared} obstructions and stray blocks.`, data };
+      if ((data.cleared ?? 0) > 0 || (data.grounded ?? 0) > 0) {
+        return { ok: true, status: "completed", message: `Tidied home: cleared ${data.cleared ?? 0} obstructions and stray blocks, put back ${data.grounded ?? 0} blocks of ground.`, data };
       }
       return withTravel({ ok: false, status: "failed", errorCode: "PATH_UNREACHABLE", message: `could not reach home: ${travel.status}`, retryable: true, data }, travel);
     }
 
     const interior = this.interiorObstructions();
     if (interior.length > 0 && await this.clearObstructionCells(interior, false, data, signals)) return interrupted();
-
-    if (await this.restoreGround(data, signals)) return interrupted();
 
     data.drops = await this.gatherDrops(signals);
     if (signals?.checkpoint() === false) return interrupted();
