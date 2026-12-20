@@ -117,7 +117,7 @@ export interface BackgroundManagerOptions {
   buildProjects?: WorldProjectManager;
   /** Home lighting: dark spots around home are torched before ordinary restores. */
   lightHome?: { darkSpots(): unknown[] };
-  tidyHome?: { spareTables(): unknown[]; entranceObstructions?(): unknown[]; interiorObstructions?(): unknown[] };
+  tidyHome?: { spareTables(): unknown[]; entranceObstructions?(): unknown[]; interiorObstructions?(): unknown[]; strayClutter?(): unknown[] };
   /** Present when the nether portal goal is wired (owner goal, 2026-12-15). */
   netherPortal?: object;
   /** Idle-time land development: clear fields and plant them. */
@@ -609,13 +609,14 @@ export class BackgroundManager {
     // bot for 7 hours on 2026-12-08); pick them up by day.
     if (this.opts.tidyHome !== undefined && !this.kindBlocked("tidy") && !this.nightFalling()) {
       const spare = await this.worldProbe(async () => this.opts.tidyHome!.spareTables().length);
-      if (spare > 0) {
-        logger.info({ spare }, "home has spare crafting tables; tidying");
+      const clutter = spare > 0 ? 0 : await this.worldProbe(async () => this.opts.tidyHome!.strayClutter?.().length ?? 0);
+      if (spare > 0 || clutter > 0) {
+        logger.info({ spare, clutter }, "home has spare crafting tables or stray blocks; tidying");
         scheduler.enqueue({
           type: "tidy_home",
           priority: TaskPriority.BACKGROUND,
           source: "background",
-          objective: `Tidy home: pick up ${spare} spare crafting tables.`,
+          objective: spare > 0 ? `Tidy home: pick up ${spare} spare crafting tables.` : `Tidy home: take down ${clutter} stray blocks around the house.`,
           parameters: {},
           workKey: "tidy-home",
         });

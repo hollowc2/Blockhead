@@ -107,3 +107,30 @@ test("entranceObstructions and interiorObstructions find own-placed and natural 
     ["498,72,340"],
   );
 });
+
+test("the bot's own blocks around the house that are not the house are clutter, top down", () => {
+  // 2026-12-19: a second plank shell one block off the house, and a sealed
+  // gap between the two that held the bot for 34 hours.
+  const blocks = new Map<string, string>([
+    ["28,68,-41", "oak_planks"], // stray shell wall: own block, not the base
+    ["28,70,-41", "oak_planks"], // its roof, higher: taken first
+    ["21,66,-43", "oak_planks"], // a base wall cell: kept
+    ["28,67,-41", "cobblestone"], // own cobblestone pillar
+    ["29,67,-41", "stone"], // natural stone the bot never placed: kept
+    ["26,67,-45", "oak_planks"], // holds up a torch: kept
+    ["26,68,-45", "torch"],
+    ["24,66,-30", "oak_planks"], // too far from the house
+  ]);
+  const own = new Set(["28,68,-41", "28,70,-41", "21,66,-43", "28,67,-41", "26,67,-45", "24,66,-30"]);
+  const bot = {
+    entity: { position: new Vec3(24.5, 66, -42.5) },
+    blockAt: (at: Vec3) => {
+      const p = at.floored();
+      const name = blocks.get(`${p.x},${p.y},${p.z}`) ?? (p.y <= 65 ? "dirt" : "air");
+      return { position: p, name, boundingBox: name === "air" || name === "torch" ? "empty" : "block" };
+    },
+  } as any;
+  const placedBlocks = { placedHere: (_w: number, _d: string, c: { x: number; y: number; z: number }) => own.has(`${c.x},${c.y},${c.z}`) } as any;
+  const runner = new TidyHomeRunner({ bot, state: { ...state, worldId: 1 }, logger, placedBlocks });
+  assert.deepEqual(runner.strayClutter().map(c => `${c.x},${c.y},${c.z}`), ["28,70,-41", "28,68,-41", "28,67,-41"]);
+});

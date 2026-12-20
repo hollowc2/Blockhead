@@ -51,6 +51,17 @@ export interface TidyHomeOptions {
   placedBlocks?: PlacedBlocksRepository;
 }
 
+/**
+ * Around the house, its own blocks above the floor that are not the base
+ * are clutter: a second plank shell built one block off before 21b15e9,
+ * cobblestone perch pillars and night-shelter seals. On 2026-12-19 the bot
+ * sealed itself into the gap between the two shells for 34 hours.
+ */
+const CLUTTER_RADIUS = 6;
+const CLUTTER_HEIGHT = 6;
+const CLUTTER_BLOCK = /^(?:[a-z_]+_planks|[a-z_]+_log|cobblestone|cobbled_deepslate|dirt|coarse_dirt|granite|diorite|andesite|stone|gravel|sand)$/;
+const MAX_CLUTTER_PER_RUN = 24;
+
 const PROTECTED_HOME_BLOCKS = /(?:chest|furnace|smoker|blast_furnace|barrel|shulker|_bed$|_door$|crafting_table|torch|spawner|obsidian|nether_portal)$/;
 const OBSTRUCTION_REACH = 4.2;
 
@@ -120,6 +131,35 @@ export class TidyHomeRunner {
     return cells;
   }
 
+  /** The bot's own building blocks around the house that are not the house, top down. */
+  strayClutter(): Vec3[] {
+    const bot = this.opts.bot;
+    const home = this.opts.state.home;
+    const self = bot.entity?.position;
+    const worldId = this.opts.state.worldId;
+    if (home === null || self === undefined || self === null || this.opts.placedBlocks === undefined || worldId === null) return [];
+    if (Math.hypot(self.x - home.x, self.z - home.z) > TIDY_RADIUS * 2) return [];
+    const layout = baseLayoutFor(home);
+    const k = (c: { x: number; y: number; z: number }): string => `${c.x},${c.y},${c.z}`;
+    const base = new Set([...layout.wallCells, ...layout.roofCells, ...layout.doorCells, ...layout.floorCells, ...layout.chestSlots, layout.tableSlot, layout.furnaceSlot].map(k));
+    const dimension = normalizeDimension(home.dimension);
+    const now = Date.now();
+    const cx = Math.floor(home.x), cz = Math.floor(home.z);
+    const cells: Vec3[] = [];
+    for (let y = layout.floorY + CLUTTER_HEIGHT; y >= layout.floorY; y--) {
+      for (let dx = -CLUTTER_RADIUS; dx <= CLUTTER_RADIUS; dx++) for (let dz = -CLUTTER_RADIUS; dz <= CLUTTER_RADIUS; dz++) {
+        const cell = new Vec3(cx + dx, y, cz + dz);
+        if (base.has(k(cell)) || (this.deferred.get(`obs:${cell.toString()}`) ?? 0) > now) continue;
+        const block = bot.blockAt(cell);
+        if (block === null || block.boundingBox !== "block") continue;
+        const bare = block.name.replace(/^minecraft:/, "");
+        if (!CLUTTER_BLOCK.test(bare) || holdsSomethingUp(bot, cell)) continue;
+        if (this.opts.placedBlocks.placedHere(worldId, dimension, cell, bare)) cells.push(cell);
+      }
+    }
+    return cells;
+  }
+
   private canClearObstruction(cell: Vec3, block: Block | null): boolean {
     const bot = this.opts.bot;
     const home = this.opts.state.home;
@@ -133,10 +173,10 @@ export class TidyHomeRunner {
     return this.opts.placedBlocks.placedHere(worldId, normalizeDimension(home.dimension), cell, bare);
   }
 
-  private async clearObstructionCells(cells: readonly Vec3[], exterior: boolean, data: TidyHomeData, signals: TaskSignals | undefined): Promise<boolean> {
+  private async clearObstructionCells(cells: readonly Vec3[], exterior: boolean, data: TidyHomeData, signals: TaskSignals | undefined, limit = MAX_PER_RUN): Promise<boolean> {
     const bot = this.opts.bot;
     const signal = signals?.signal;
-    for (const cell of cells.slice(0, MAX_PER_RUN)) {
+    for (const cell of cells.slice(0, limit)) {
       if (signals?.checkpoint() === false) return true;
       const block = bot.blockAt(cell);
       if (!this.canClearObstruction(cell, block) || block === null) continue;
@@ -227,6 +267,12 @@ export class TidyHomeRunner {
     const interior = this.interiorObstructions();
     if (interior.length > 0 && await this.clearObstructionCells(interior, false, data, signals)) return interrupted();
 
+    const clutter = this.strayClutter();
+    if (clutter.length > 0) {
+      this.opts.logger.info({ clutter: clutter.length }, "tidy home: taking down stray blocks around the house");
+      if (await this.clearObstructionCells(clutter, true, data, signals, MAX_CLUTTER_PER_RUN)) return interrupted();
+    }
+
     data.drops = await this.gatherDrops(signals);
     if (signals?.checkpoint() === false) return interrupted();
 
@@ -252,7 +298,7 @@ export class TidyHomeRunner {
     }
     const left = this.spareTables().length;
     this.opts.logger.info({ ...data, left }, "tidy home: complete");
-    if (data.taken === 0 && (data.cleared ?? 0) === 0 && (data.spare > 0 || entrance.length > 0 || interior.length > 0)) {
+    if (data.taken === 0 && (data.cleared ?? 0) === 0 && (data.spare > 0 || entrance.length > 0 || interior.length > 0 || clutter.length > 0)) {
       return { ok: false, status: "failed", errorCode: "PATH_UNREACHABLE", message: "could not clear home obstructions or spare crafting tables", retryable: true, data };
     }
     const parts: string[] = [];
