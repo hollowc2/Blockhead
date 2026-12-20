@@ -564,7 +564,8 @@ export class BackgroundManager {
     if (readiness !== null && this.opts.tidyHome?.groundWork !== undefined && !this.kindBlocked("tidy") && !this.tidyHeld()
       && !this.nightFalling() && bot.health > 10) {
       const ground = await this.worldProbe(async () => this.opts.tidyHome!.groundWork!());
-      if (ground > 0) {
+      const probe = { type: "tidy_home", source: "background", parameters: {} } as unknown as Task;
+      if (ground > 0 && taskSafeToRun(bot, probe)) {
         logger.info({ ground, waitingOn: readiness.reason }, "putting back ground around the house before restocking");
         scheduler.enqueue({ type: "tidy_home", priority: TaskPriority.BACKGROUND, source: "background", objective: `Tidy home: put back ${ground} blocks of ground around the house.`, parameters: {}, workKey: "tidy-home" });
         scheduler.claim();

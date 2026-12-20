@@ -57,7 +57,11 @@ export function taskSafeToRun(bot: Bot, task: Task): boolean {
   // through a whole day (2026-12-13 18:38-19:04).
   // A hungry bot still stocks food first, as the readiness gate asks.
   const kit = task.type === "ensure_item" && REARM_KIT.has(String(task.parameters.item)) && Number.isFinite(bot.food) && bot.food >= KIT_WITHOUT_FOOD_MIN_HUNGER;
-  return bot.entity !== null && bot.health >= 14 && nearestThreat(bot) === null && (kit || hasFoodForWork(bot));
+  // Tidying beside the house needs no food in the pack: the food is in the
+  // home chest, and the tidy (the ground pass) is how the bot gets back to
+  // it. Held for food, it was cancelled every second (2026-12-20 15:09).
+  const tidy = task.type === "tidy_home" && Number.isFinite(bot.food) && bot.food >= KIT_WITHOUT_FOOD_MIN_HUNGER;
+  return bot.entity !== null && bot.health >= 14 && nearestThreat(bot) === null && (kit || tidy || hasFoodForWork(bot));
 }
 
 /**
