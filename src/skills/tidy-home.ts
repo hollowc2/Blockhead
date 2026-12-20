@@ -69,7 +69,9 @@ const MAX_CLUTTER_PER_RUN = 24;
  * trips home stalled climbing out of it. A little per run, every quarter
  * hour, so progression keeps its turn.
  */
-const GROUND_RADIUS = 8;
+// Out to the crater rim: 8 stopped four blocks short of the cliff east of home,
+// where every trip home stalled climbing out (2026-12-20 12:44, 14:29).
+const GROUND_RADIUS = 12;
 const GROUND_MAX_DEPTH = 8;
 const GROUND_PER_RUN = 48;
 const GROUND_INTERVAL_MS = 15 * 60_000;
