@@ -5,7 +5,7 @@ import minecraftData from "minecraft-data";
 import { Vec3 } from "vec3";
 import { WorldActionExecutor } from "../agent/world-actions.js";
 import { stopWorldPrimitives } from "../agent/world-actions.js";
-import { climbToward, creativeFlyToAndWait, digToolKind, thriftyPickaxe, hasRoof, nearestShore, stepOffPerch, swimToShore, followPlayer, dropAhead, raceTrip, stepOffPartialBlock, travelAndWait, unwedge, avoidStuckCell, stuckCellCost, travelHomeAndWait, walkToward, equipDigTool, setPickaxeFallback, SWIM_COST, routeEnds, plannedFixtureTouches, plannedHazardDigs, withinGoalRange, ownEscapeCells, boxedInByOwnBlocks, setOwnBlockOracle } from "./movement.js";
+import { climbToward, creativeFlyToAndWait, digToolKind, thriftyPickaxe, hasRoof, nearestShore, stepOffPerch, swimToShore, followPlayer, dropAhead, raceTrip, stepOffPartialBlock, travelAndWait, unwedge, avoidStuckCell, stuckCellCost, travelHomeAndWait, walkToward, equipDigTool, setPickaxeFallback, SWIM_COST, routeEnds, plannedFixtureTouches, plannedHazardDigs, withinGoalRange, ownEscapeCells, boxedInByOwnBlocks, setOwnBlockOracle, doorBlocksPassage } from "./movement.js";
 import { openReachableDoor, configureMovements, walledOffFromHome, withPathfinderDigging } from "./movement.js";
 import prismarineBlock from "prismarine-block";
 import pathfinderPkg from "mineflayer-pathfinder";
@@ -1654,4 +1654,20 @@ test("a doorway walled by the bot's own planks, a bed and a long drop is a pocke
   } finally {
     setOwnBlockOracle(null);
   }
+});
+
+test("a door blocks its doorway by where its panel lies, not by whether it is open", () => {
+  // 2026-12-20 13:49: the house door in an east-west wall was set in facing
+  // east; opened, its panel lay across the way out and the bot was shut in.
+  const bot = {
+    blockAt: (at: Vec3) => {
+      const p = at.floored();
+      const wall = p.z === 343 && (p.x === 498 || p.x === 500);
+      return { position: p, name: wall ? "oak_planks" : "air", boundingBox: wall ? "block" : "empty" };
+    },
+  } as never;
+  const door = (open: boolean, shape: number[]) => ({ position: new Vec3(499, 71, 343), getProperties: () => ({ open }), shapes: [shape] });
+  assert.equal(doorBlocksPassage(bot, door(true, [0, 0, 0, 1, 1, 0.1875])), true, "open, panel across the north-south way");
+  assert.equal(doorBlocksPassage(bot, door(false, [0, 0, 0, 0.1875, 1, 1])), false, "shut, panel along the west edge: the way is clear");
+  assert.equal(doorBlocksPassage(bot, door(false, [0, 0, 0.8125, 1, 1, 1])), true, "an ordinary shut door");
 });

@@ -336,7 +336,12 @@ export function configureMovements(bot: Bot, movements: Pathfinder.Movements): v
   const getBlock = movements.getBlock.bind(movements);
   movements.getBlock = (pos, dx, dy, dz) => {
     const block = getBlock(pos, dx, dy, dz);
-    if (block.name?.endsWith("_door") && block.getProperties().open === true) {
+    // Any wooden door, open or shut: what blocks a step is where its panel
+    // lies, which `restrictDoorwayMoves` checks. A door set in turned a
+    // quarter leaves its doorway clear when shut and blocks it when open;
+    // treated as a wall when shut, the bot was shut in its house with the
+    // door open across the way (2026-12-20 13:49).
+    if (block.name?.endsWith("_door") && (block.name !== "iron_door" || block.getProperties().open === true)) {
       block.safe = true;
       block.physical = false;
       block.height = pos.y + dy;
@@ -1217,7 +1222,7 @@ export async function openReachableDoor(bot: Bot, signal?: AbortSignal): Promise
   const ids = bot.registry.blocksArray.filter(block => block.name.endsWith("_door") && block.name !== "iron_door").map(block => block.id);
   const closedDoors = (maxDistance: number) => bot.findBlocks({ matching: ids, maxDistance, count: 16 }).map(pos => bot.blockAt(pos))
     .filter((block): block is NonNullable<typeof block> => block !== null)
-    .filter(block => block.getProperties().half === "lower" && block.getProperties().open === false);
+    .filter(block => block.getProperties().half === "lower" && doorBlocksPassage(bot, block));
   const inReach = () => {
     const eye = self.position.offset(0, 1.62, 0);
     return closedDoors(6)
@@ -1241,6 +1246,7 @@ export async function openReachableDoor(bot: Bot, signal?: AbortSignal): Promise
     if (door === undefined) return false;
   }
   lease.beforeMutation?.({ action: "interact", point: door.position, blockName: door.name });
+  const wasOpen = door.getProperties().open === true;
   await raceAbort(bot.activateBlock(door), signal, { timeoutMs: 2_000, label: "open door" });
   const deadline = Date.now() + 1_000;
   while (Date.now() < deadline) {
@@ -1248,7 +1254,9 @@ export async function openReachableDoor(bot: Bot, signal?: AbortSignal): Promise
     const lower = bot.blockAt(door.position);
     const upper = bot.blockAt(door.position.offset(0, 1, 0));
     if (lower?.name === door.name && upper?.name === door.name
-      && lower.getProperties().open === true && upper.getProperties().open === true) {
+      && lower.getProperties().open !== wasOpen && upper.getProperties().open !== wasOpen) {
+      // A turned door clears its way by shutting: leave it so.
+      if (wasOpen) { logger.info({ at: door.position, name: door.name }, "shut a turned door that lay across its doorway"); return true; }
       logger.info({ at: door.position, name: door.name }, "opened door for navigation");
       closeDoorBehind(bot, door.position, lease);
       return true;
@@ -1257,6 +1265,21 @@ export async function openReachableDoor(bot: Bot, signal?: AbortSignal): Promise
   }
   logger.warn({ at: door.position, name: door.name }, "door did not open; navigation remains blocked");
   return false;
+}
+
+/**
+ * True when the door's panel, as it stands, lies across its doorway: the
+ * cell between two walls is crossed along the open axis, and a panel thin
+ * along that axis blocks it. With no clear doorway (no two facing walls),
+ * a shut door is the obstacle, as before.
+ */
+export function doorBlocksPassage(bot: Bot, door: { position: Vec3; getProperties(): Record<string, unknown>; shapes?: number[][] }): boolean {
+  const solid = (dx: number, dz: number): boolean => bot.blockAt(door.position.offset(dx, 0, dz))?.boundingBox === "block";
+  const alongZ = solid(1, 0) && solid(-1, 0);
+  const alongX = solid(0, 1) && solid(0, -1);
+  const shapes = door.shapes ?? [];
+  if (alongZ === alongX || shapes.length === 0) return door.getProperties().open === false;
+  return shapes.some(([x0, , z0, x1, , z1]) => alongZ ? z1! - z0! < 1 && x1! - x0! > 0.9 : x1! - x0! < 1 && z1! - z0! > 0.9);
 }
 
 /** Consecutive failed steps before a staircase climb gives up. */
