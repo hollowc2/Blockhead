@@ -59,7 +59,7 @@ export interface TidyHomeOptions {
  */
 const CLUTTER_RADIUS = 6;
 const CLUTTER_HEIGHT = 6;
-const CLUTTER_BLOCK = /^(?:[a-z_]+_planks|[a-z_]+_log|cobblestone|cobbled_deepslate|dirt|coarse_dirt|granite|diorite|andesite|stone|gravel|sand)$/;
+const CLUTTER_BLOCK = /^(?:[a-z_]+_planks|[a-z_]+_log|cobblestone|cobbled_deepslate|dirt|coarse_dirt|granite|diorite|andesite|stone|gravel|sand|[a-z_]+_door)$/;
 const MAX_CLUTTER_PER_RUN = 24;
 
 /**
@@ -250,20 +250,31 @@ export class TidyHomeRunner {
         const cell = new Vec3(cx + dx, y, cz + dz);
         if (base.has(k(cell)) || (this.deferred.get(`obs:${cell.toString()}`) ?? 0) > now) continue;
         const block = bot.blockAt(cell);
-        if (block === null || block.boundingBox !== "block") continue;
+        if (block === null) continue;
         const bare = block.name.replace(/^minecraft:/, "");
-        if (!CLUTTER_BLOCK.test(bare) || holdsSomethingUp(bot, cell)) continue;
+        if (block.boundingBox !== "block" && !bare.endsWith("_door")) continue;
+        if (!CLUTTER_BLOCK.test(bare) || bare.endsWith("trapdoor")) continue;
+        // A door's own upper half is not something it holds up.
+        if (holdsSomethingUp(bot, cell) && !(bare.endsWith("_door") && bot.blockAt(cell.offset(0, 1, 0))?.name === block.name)) continue;
         if (this.opts.placedBlocks.placedHere(worldId, dimension, cell, bare)) cells.push(cell);
       }
     }
     return cells;
   }
 
-  private canClearObstruction(cell: Vec3, block: Block | null): boolean {
+  private canClearObstruction(cell: Vec3, block: Block | null, clutter = false): boolean {
     const bot = this.opts.bot;
     const home = this.opts.state.home;
-    if (home === null || block === null || block.boundingBox !== "block") return false;
+    if (home === null || block === null) return false;
     const bare = block.name.replace(/^minecraft:/, "");
+    // A stray door of the bot's own (not the base's) is clutter like its frame.
+    const strayDoor = clutter && bare.endsWith("_door") && !bare.endsWith("trapdoor");
+    if (block.boundingBox !== "block" && !strayDoor) return false;
+    if (strayDoor) {
+      if ((this.deferred.get(`obs:${cell.toString()}`) ?? 0) > Date.now()) return false;
+      const worldId = this.opts.state.worldId;
+      return this.opts.placedBlocks !== undefined && worldId !== null && this.opts.placedBlocks.placedHere(worldId, normalizeDimension(home.dimension), cell, bare);
+    }
     if (PROTECTED_HOME_BLOCKS.test(bare) || holdsSomethingUp(bot, cell)) return false;
     if ((this.deferred.get(`obs:${cell.toString()}`) ?? 0) > Date.now()) return false;
     if (isNaturalBlock(bare)) return true;
@@ -272,13 +283,13 @@ export class TidyHomeRunner {
     return this.opts.placedBlocks.placedHere(worldId, normalizeDimension(home.dimension), cell, bare);
   }
 
-  private async clearObstructionCells(cells: readonly Vec3[], exterior: boolean, data: TidyHomeData, signals: TaskSignals | undefined, limit = MAX_PER_RUN): Promise<boolean> {
+  private async clearObstructionCells(cells: readonly Vec3[], exterior: boolean, data: TidyHomeData, signals: TaskSignals | undefined, limit = MAX_PER_RUN, clutter = false): Promise<boolean> {
     const bot = this.opts.bot;
     const signal = signals?.signal;
     for (const cell of cells.slice(0, limit)) {
       if (signals?.checkpoint() === false) return true;
       const block = bot.blockAt(cell);
-      if (!this.canClearObstruction(cell, block) || block === null) continue;
+      if (!this.canClearObstruction(cell, block, clutter) || block === null) continue;
       try {
         const dist = bot.entity?.position?.distanceTo(cell.offset(0.5, 0.5, 0.5)) ?? Infinity;
         if (dist > OBSTRUCTION_REACH) {
@@ -354,23 +365,26 @@ export class TidyHomeRunner {
     const entrance = this.entranceObstructions();
     if (entrance.length > 0 && await this.clearObstructionCells(entrance, true, data, signals)) return interrupted();
 
+    // Clutter first, from outside: a stray shell's door and bed walled the
+    // bot in beside the house, and every trip home failed before it got
+    // the chance (2026-12-20 13:00).
+    const clutter = this.strayClutter();
+    if (clutter.length > 0) {
+      this.opts.logger.info({ clutter: clutter.length }, "tidy home: taking down stray blocks around the house");
+      if (await this.clearObstructionCells(clutter, true, data, signals, MAX_CLUTTER_PER_RUN, true)) return interrupted();
+    }
+
     const travel = await travelHomeAndWait(bot, home, { dimension: home.dimension, timeoutMs: TRAVEL_TIMEOUT_MS * 2, signal, shouldAbort: () => signals?.checkpoint() === false });
     if (signals?.checkpoint() === false) return interrupted();
     if (travel.status !== "arrived" && travel.status !== "already_there") {
       if ((data.cleared ?? 0) > 0) {
-        return { ok: true, status: "completed", message: `Tidied home: cleared ${data.cleared} entrance obstructions.`, data };
+        return { ok: true, status: "completed", message: `Tidied home: cleared ${data.cleared} obstructions and stray blocks.`, data };
       }
       return withTravel({ ok: false, status: "failed", errorCode: "PATH_UNREACHABLE", message: `could not reach home: ${travel.status}`, retryable: true, data }, travel);
     }
 
     const interior = this.interiorObstructions();
     if (interior.length > 0 && await this.clearObstructionCells(interior, false, data, signals)) return interrupted();
-
-    const clutter = this.strayClutter();
-    if (clutter.length > 0) {
-      this.opts.logger.info({ clutter: clutter.length }, "tidy home: taking down stray blocks around the house");
-      if (await this.clearObstructionCells(clutter, true, data, signals, MAX_CLUTTER_PER_RUN)) return interrupted();
-    }
 
     if (await this.restoreGround(data, signals)) return interrupted();
 

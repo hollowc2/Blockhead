@@ -161,3 +161,24 @@ test("ground around the house is put back lowest first, never in the house, over
   assert.deepEqual(cells, ["28,63,-43"], "only the supported bottom cell clear of water");
   assert.ok(runner.groundWork() > 0);
 });
+
+test("a stray door of the bot's own is clutter; the house door is not", () => {
+  // 2026-12-20 13:00: the bot woke in a stray shell's doorway, bed on one
+  // side and a six-block drop on the other, and no trip could start.
+  const blocks = new Map<string, string>([
+    ["26,66,-38", "oak_door"], ["26,67,-38", "oak_door"], // stray shell door
+    ["24,66,-40", "oak_door"], ["24,67,-40", "oak_door"], // the house door
+  ]);
+  const own = new Set(["26,66,-38", "24,66,-40"]);
+  const bot = {
+    entity: { position: new Vec3(24.5, 66, -42.5) },
+    blockAt: (at: Vec3) => {
+      const p = at.floored();
+      const name = blocks.get(`${p.x},${p.y},${p.z}`) ?? (p.y <= 65 ? "dirt" : "air");
+      return { position: p, name, boundingBox: name === "air" ? "empty" : "block" };
+    },
+  } as any;
+  const placedBlocks = { placedHere: (_w: number, _d: string, c: { x: number; y: number; z: number }) => own.has(`${c.x},${c.y},${c.z}`) } as any;
+  const runner = new TidyHomeRunner({ bot, state: { ...state, worldId: 1 }, logger, placedBlocks });
+  assert.deepEqual(runner.strayClutter().map(c => `${c.x},${c.y},${c.z}`), ["26,66,-38"]);
+});
