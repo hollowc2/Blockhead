@@ -295,3 +295,18 @@ test("carrying no food, the run takes a meal from the home chest, best food firs
   assert.equal(await internals.takeFromLarder(), 6);
   assert.deepEqual(asked.filter((name) => chest[name] !== undefined), ["cooked_porkchop", "cooked_mutton", "apple"]);
 });
+
+test("an animal the bot could not approach is passed over for the next one", async () => {
+  // 72 food runs failed "could not approach the sheep" by 2026-12-20: the
+  // same sheep across the crater was the nearest every time.
+  const { nearestMatchingMob } = await import("./gather-food.js");
+  const { Vec3 } = await import("vec3");
+  const mob = (id: number, x: number) => ({ id, type: "animal", name: "sheep", position: new Vec3(x, 63, 0), isValid: true, health: 8 });
+  const bot = {
+    entity: { position: new Vec3(0, 63, 0) },
+    entities: { 1: mob(1, 3), 2: mob(2, 9) },
+    blockAt: () => ({ name: "grass_block" }),
+  } as unknown as Bot;
+  assert.equal(nearestMatchingMob(bot, 32, (name) => name === "sheep")?.id, 1);
+  assert.equal(nearestMatchingMob(bot, 32, (name) => name === "sheep", (entity) => entity.id === 1)?.id, 2);
+});

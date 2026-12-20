@@ -365,14 +365,14 @@ export function inWater(bot: Bot, position: { x: number; y: number; z: number })
 }
 
 /** Nearest matching mob within `maxDistance` of the bot, or null. Mobs in water are not chased. */
-export function nearestMatchingMob(bot: Bot, maxDistance: number, matches: (name: string) => boolean): Entity | null {
+export function nearestMatchingMob(bot: Bot, maxDistance: number, matches: (name: string) => boolean, skip: (entity: Entity) => boolean = () => false): Entity | null {
   const self = bot.entity;
   if (self === null) return null;
   let best: Entity | null = null;
   let bestDistance = Infinity;
   for (const entity of Object.values(bot.entities)) {
     const name = canonicalMobName(entity);
-    if (!isLiveMob(entity) || !matches(name) || inWater(bot, entity.position)) continue;
+    if (!isLiveMob(entity) || !matches(name) || inWater(bot, entity.position) || skip(entity)) continue;
     const distance = self.position.distanceTo(entity.position);
     if (distance <= maxDistance && distance < bestDistance) {
       best = entity;
@@ -521,8 +521,17 @@ function foodDropsNear(bot: Bot, radius: number): Entity[] {
  * Deterministic `gather_food` skill. One run at a time; the stockpile manager
  * serializes maintenance, so a second run returns ALREADY_RUNNING.
  */
+/** An animal no route reaches is passed over this long. */
+const UNREACHABLE_MOB_MS = 10 * 60_000;
+
 export class GatherFoodRunner {
   private running = false;
+  /**
+   * Animals the bot could not approach, by entity id, until when. The same
+   * sheep across the crater beside home was the nearest every run: 72 food
+   * runs failed "could not approach the sheep" by 2026-12-20.
+   */
+  private readonly unreachableMobs = new Map<number, number>();
 
   /** Cooperative signals for the current run; null when unbound. */
   private signals: TaskSignals | null = null;
@@ -846,7 +855,8 @@ export class GatherFoodRunner {
       this.checkInterrupt();
       if (this.stopped()) return this.interrupted(data);
       const matches = huntTargetPredicate(this.targetMob);
-      const mob = nearestMatchingMob(bot, radius, matches);
+      const now = Date.now();
+      const mob = nearestMatchingMob(bot, radius, matches, (entity) => (this.unreachableMobs.get(entity.id) ?? 0) > now);
       if (mob === null) {
         // Farmed crops and food drops cannot fight back, so foraging is safe
         // even at the health that blocks hunting — and it is the only
@@ -941,6 +951,7 @@ export class GatherFoodRunner {
         // A cow that bolts mid-fight is not a danger; try again (it or the
         // next animal) a few times. A hostile that got away still ends the run.
         killFailures += 1;
+        if (/could not approach/.test(kill.reason)) this.unreachableMobs.set(mob.id, Date.now() + UNREACHABLE_MOB_MS);
         if (HOSTILE_MOB_NAMES.has(mob.name ?? "") || killFailures >= MAX_KILL_FAILURES) return this.fail(data, "DANGER_TOO_HIGH", kill.reason);
         this.opts.logger.info({ mob: mob.name, reason: kill.reason, killFailures }, "gather_food kill failed; retrying");
         continue;
