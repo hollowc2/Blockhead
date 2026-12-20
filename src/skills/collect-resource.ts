@@ -171,6 +171,13 @@ const BRANCH_MINE_MS_PER_DEPTH = 2_000;
  * cave-riddled ground around home empty (2026-12-09: 1 iron in 10 runs).
  */
 const BRANCH_MINE_RELOCATIONS = 4;
+/**
+ * No stair starts this close to home. Every iron run began its stair where
+ * the bot stood, mostly at the house: by 2026-12-20 the ground for a dozen
+ * blocks around it was a crater five deep, the house floor had fallen in,
+ * and every trip home was a climb out of it.
+ */
+const HOME_STAIR_CLEARANCE = 12;
 /** Cave search radius for a branch-minable ore before digging for it instead. */
 const BRANCH_FIRST_RADIUS = 32;
 /** Nearest blocks handed to collectBlock in one pass. */
@@ -540,19 +547,24 @@ export class CollectResourceRunner {
       // Underground deaths mark a cave below: no stair starts above one.
       const caveDeaths = undergroundDeaths(this.allRecentDeaths(), bot.entity?.position.y ?? null, Date.now());
       const overCaveDeath = (p: { x: number; z: number }): boolean => caveDeaths.some((death) => Math.hypot(death.x - p.x, death.z - p.z) <= CAVE_DEATH_RADIUS);
+      const home = this.opts.state.home;
+      const byHome = (p: { x: number; z: number }): boolean => home !== null
+        && normalizeDimension(home.dimension) === normalizeDimension(bot.game?.dimension ?? "")
+        && Math.hypot(home.x - p.x, home.z - p.z) <= HOME_STAIR_CLEARANCE;
       // Walk to fresh solid rock away from every stair start that failed.
       const relocate = async (why: string): Promise<boolean> => {
         const here = bot.entity?.position.floored();
         const rejected: Record<string, number> = {};
-        let failedStairs = 0, zoned = 0, caveDeathsAvoided = 0;
+        let failedStairs = 0, zoned = 0, caveDeathsAvoided = 0, homeGround = 0;
         const entrance = here === undefined ? null : pickMineEntrance((p) => bot.blockAt(p), here, (p) => {
           if (nearFailedStair(bot, p)) { failedStairs += 1; return true; }
           if (overCaveDeath(p)) { caveDeathsAvoided += 1; return true; }
+          if (byHome(p)) { homeGround += 1; return true; }
           if (dangerZones.at(p) !== null) { zoned += 1; return true; }
           return false;
         }, rejected);
         if (entrance === null) {
-          this.opts.logger.info({ from: here, why, rejected, failedStairs, zoned, caveDeaths: caveDeathsAvoided }, "branch mine: no fresh entrance nearby");
+          this.opts.logger.info({ from: here, why, rejected, failedStairs, zoned, caveDeaths: caveDeathsAvoided, homeGround }, "branch mine: no fresh entrance nearby");
           return false;
         }
         this.opts.logger.info({ from: here, entrance, why }, "branch mine: moving the stair to solid rock");
@@ -561,8 +573,8 @@ export class CollectResourceRunner {
       };
       for (let attempt = 0; attempt <= BRANCH_MINE_RELOCATIONS; attempt++) {
         const start = bot.entity?.position.floored();
-        if (start !== undefined && (nearFailedStair(bot, start) || overCaveDeath(start))) {
-          const moved = await relocate(nearFailedStair(bot, start) ? "a stair from here already failed" : "a cave below here has killed the bot");
+        if (start !== undefined && (nearFailedStair(bot, start) || overCaveDeath(start) || byHome(start))) {
+          const moved = await relocate(nearFailedStair(bot, start) ? "a stair from here already failed" : overCaveDeath(start) ? "a cave below here has killed the bot" : "too close to home; keeping its ground whole");
           if (this.stopped()) return this.interrupted(data);
           if (!moved) break;
         }
