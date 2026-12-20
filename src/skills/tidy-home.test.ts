@@ -134,3 +134,30 @@ test("the bot's own blocks around the house that are not the house are clutter, 
   const runner = new TidyHomeRunner({ bot, state: { ...state, worldId: 1 }, logger, placedBlocks });
   assert.deepEqual(runner.strayClutter().map(c => `${c.x},${c.y},${c.z}`), ["28,70,-41", "28,68,-41", "28,67,-41"]);
 });
+
+test("ground around the house is put back lowest first, never in the house, over crops or beside water", () => {
+  // Home 24,66,-43: ground level is y=65. A crater east of the house.
+  const blocks = new Map<string, string>();
+  const at = (x: number, y: number, z: number): string => `${x},${y},${z}`;
+  // Crater: columns x=28..30, z=-43 dug down to y=63 (solid at 62).
+  for (const x of [28, 29, 30]) for (const y of [63, 64, 65]) blocks.set(at(x, y, -43), "air");
+  blocks.set(at(30, 63, -43), "water"); // a pool in the crater bottom
+  blocks.set(at(24, 64, -43), "air"); // a hole under the house: build_base's floor job
+  blocks.set(at(24, 65, -43), "air");
+  blocks.set(at(20, 65, -48), "air"); // over farmland
+  blocks.set(at(20, 64, -48), "farmland");
+  const bot = {
+    entity: { position: new Vec3(28.5, 66, -40.5) },
+    inventory: { items: () => [{ name: "cobblestone", count: 64 }] },
+    blockAt: (v: Vec3) => {
+      const p = v.floored();
+      const name = blocks.get(at(p.x, p.y, p.z)) ?? (p.y <= 65 ? "dirt" : "air");
+      return { position: p, name, boundingBox: /air|water/.test(name) ? "empty" : "block" };
+    },
+  } as any;
+  const runner = new TidyHomeRunner({ bot, state, logger });
+  const cells = runner.groundCells().map(c => at(c.x, c.y, c.z));
+  // 29,63 (beside the pool at 30,63) and 30,64 (over the pool) are left alone.
+  assert.deepEqual(cells, ["28,63,-43"], "only the supported bottom cell clear of water");
+  assert.ok(runner.groundWork() > 0);
+});

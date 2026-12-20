@@ -117,7 +117,7 @@ export interface BackgroundManagerOptions {
   buildProjects?: WorldProjectManager;
   /** Home lighting: dark spots around home are torched before ordinary restores. */
   lightHome?: { darkSpots(): unknown[] };
-  tidyHome?: { spareTables(): unknown[]; entranceObstructions?(): unknown[]; interiorObstructions?(): unknown[]; strayClutter?(): unknown[] };
+  tidyHome?: { spareTables(): unknown[]; entranceObstructions?(): unknown[]; interiorObstructions?(): unknown[]; strayClutter?(): unknown[]; groundWork?(): number };
   /** Present when the nether portal goal is wired (owner goal, 2026-12-15). */
   netherPortal?: object;
   /** Idle-time land development: clear fields and plant them. */
@@ -610,13 +610,14 @@ export class BackgroundManager {
     if (this.opts.tidyHome !== undefined && !this.kindBlocked("tidy") && !this.nightFalling()) {
       const spare = await this.worldProbe(async () => this.opts.tidyHome!.spareTables().length);
       const clutter = spare > 0 ? 0 : await this.worldProbe(async () => this.opts.tidyHome!.strayClutter?.().length ?? 0);
-      if (spare > 0 || clutter > 0) {
-        logger.info({ spare, clutter }, "home has spare crafting tables or stray blocks; tidying");
+      const ground = spare > 0 || clutter > 0 ? 0 : await this.worldProbe(async () => this.opts.tidyHome!.groundWork?.() ?? 0);
+      if (spare > 0 || clutter > 0 || ground > 0) {
+        logger.info({ spare, clutter, ground }, "home has spare crafting tables, stray blocks or dug-out ground; tidying");
         scheduler.enqueue({
           type: "tidy_home",
           priority: TaskPriority.BACKGROUND,
           source: "background",
-          objective: spare > 0 ? `Tidy home: pick up ${spare} spare crafting tables.` : `Tidy home: take down ${clutter} stray blocks around the house.`,
+          objective: spare > 0 ? `Tidy home: pick up ${spare} spare crafting tables.` : clutter > 0 ? `Tidy home: take down ${clutter} stray blocks around the house.` : `Tidy home: put back ${ground} blocks of ground around the house.`,
           parameters: {},
           workKey: "tidy-home",
         });

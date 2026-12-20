@@ -12,7 +12,7 @@ import { digBlock, digSpareStation, equipToolForBlock } from "../minecraft/primi
 import { normalizeDimension } from "../minecraft/protection.js";
 import { findBlocksNearPoint, pickUpDropsNear } from "../minecraft/world.js";
 import { isDroppedItemEntity } from "../policy/combat.js";
-import { BASE_INTERIOR_RADIUS, baseLayoutFor } from "./base.js";
+import { BASE_INTERIOR_RADIUS, baseLayoutFor, placeFillBlock } from "./base.js";
 import type { SkillResult } from "./skill-library.js";
 import { withTravel } from "./reasons.js";
 
@@ -42,7 +42,7 @@ const DROP_WALK_TIMEOUT_MS = 6_000;
 /** An unreachable pile (on a roof, in a pit) is left this long; drops despawn in five minutes. */
 const DROP_RETRY_MS = 5 * 60_000;
 
-export interface TidyHomeData { spare: number; taken: number; failed: number; drops?: number; cleared?: number }
+export interface TidyHomeData { spare: number; taken: number; failed: number; drops?: number; cleared?: number; grounded?: number }
 
 export interface TidyHomeOptions {
   bot: Bot;
@@ -62,6 +62,21 @@ const CLUTTER_HEIGHT = 6;
 const CLUTTER_BLOCK = /^(?:[a-z_]+_planks|[a-z_]+_log|cobblestone|cobbled_deepslate|dirt|coarse_dirt|granite|diorite|andesite|stone|gravel|sand)$/;
 const MAX_CLUTTER_PER_RUN = 24;
 
+/**
+ * Put the ground back around the house: open cells up to its ground level
+ * (one under the floor), lowest first so each lands on solid. By 2026-12-20
+ * stairs dug from home had left a crater five deep around the house, and
+ * trips home stalled climbing out of it. A little per run, every quarter
+ * hour, so progression keeps its turn.
+ */
+const GROUND_RADIUS = 8;
+const GROUND_MAX_DEPTH = 8;
+const GROUND_PER_RUN = 48;
+const GROUND_INTERVAL_MS = 15 * 60_000;
+/** Cobblestone kept back for shelters and pillars. */
+const GROUND_RESERVE = 16;
+const GROUND_FILL = ["dirt", "cobblestone", "cobbled_deepslate"] as const;
+
 const PROTECTED_HOME_BLOCKS = /(?:chest|furnace|smoker|blast_furnace|barrel|shulker|_bed$|_door$|crafting_table|torch|spawner|obsidian|nether_portal)$/;
 const OBSTRUCTION_REACH = 4.2;
 
@@ -70,6 +85,90 @@ export class TidyHomeRunner {
   private readonly deferred = new Map<string, number>();
 
   constructor(private readonly opts: TidyHomeOptions) {}
+
+  /** Earliest time the next ground pass may run. */
+  private groundDueAt = 0;
+
+  /**
+   * Open cells around the house at or under its ground level with solid
+   * below, lowest first, then nearest the bot. Never the house footprint
+   * (build_base floors it), never over farmland, crops, leaves or logs, and
+   * never beside water or lava.
+   */
+  groundCells(): Vec3[] {
+    const bot = this.opts.bot;
+    const home = this.opts.state.home;
+    const self = bot.entity?.position;
+    if (home === null || self === undefined || self === null) return [];
+    if (Math.hypot(self.x - home.x, self.z - home.z) > TIDY_RADIUS * 2) return [];
+    const top = Math.floor(home.y) - 1;
+    const cx = Math.floor(home.x), cz = Math.floor(home.z);
+    const now = Date.now();
+    const cells: Vec3[] = [];
+    for (let dx = -GROUND_RADIUS; dx <= GROUND_RADIUS; dx++) for (let dz = -GROUND_RADIUS; dz <= GROUND_RADIUS; dz++) {
+      if (Math.abs(dx) <= BASE_INTERIOR_RADIUS + 1 && Math.abs(dz) <= BASE_INTERIOR_RADIUS + 1) continue;
+      for (let y = top - GROUND_MAX_DEPTH; y <= top; y++) {
+        const cell = new Vec3(cx + dx, y, cz + dz);
+        if (!/^(air|cave_air)$/.test(bot.blockAt(cell)?.name ?? "")) continue;
+        const below = bot.blockAt(cell.offset(0, -1, 0));
+        if (below === null || below.boundingBox !== "block" || /farmland|_leaves$|_log$|_bed$|chest|torch/.test(below.name)) continue;
+        if ((this.deferred.get(`ground:${cell.toString()}`) ?? 0) > now) continue;
+        const wet = [[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [0, 1, 0]].some(([ox, oy, oz]) => /water|lava/.test(bot.blockAt(cell.offset(ox!, oy!, oz!))?.name ?? ""));
+        if (!wet) cells.push(cell);
+      }
+    }
+    return cells.sort((a, b) => a.y - b.y || a.distanceTo(self) - b.distanceTo(self));
+  }
+
+  /** Fill blocks carried beyond the reserve. */
+  private groundMaterial(): number {
+    let total = 0;
+    for (const item of this.opts.bot.inventory?.items?.() ?? []) {
+      if ((GROUND_FILL as readonly string[]).includes(item.name.replace(/^minecraft:/, ""))) total += item.count;
+    }
+    return Math.max(0, total - GROUND_RESERVE);
+  }
+
+  /** Ground cells a pass would fill now: none until the pass is due and fill is carried. */
+  groundWork(): number {
+    if (Date.now() < this.groundDueAt || this.groundMaterial() < 8) return 0;
+    return Math.min(GROUND_PER_RUN, this.groundCells().length);
+  }
+
+  private fillItem(top: boolean): import("prismarine-item").Item | null {
+    const items = this.opts.bot.inventory.items();
+    const order = top ? GROUND_FILL : ["cobblestone", "cobbled_deepslate", "dirt"];
+    for (const name of order) {
+      const item = items.find((carried) => carried.name.replace(/^minecraft:/, "") === name);
+      if (item !== undefined) return item;
+    }
+    return null;
+  }
+
+  private async restoreGround(data: TidyHomeData, signals: TaskSignals | undefined): Promise<boolean> {
+    const home = this.opts.state.home;
+    if (home === null || Date.now() < this.groundDueAt) return false;
+    this.groundDueAt = Date.now() + GROUND_INTERVAL_MS;
+    const top = Math.floor(home.y) - 1;
+    for (let placed = 0, tries = 0; placed < GROUND_PER_RUN && tries < GROUND_PER_RUN * 2 && this.groundMaterial() > 0; tries++) {
+      if (signals?.checkpoint() === false) return true;
+      const cell = this.groundCells()[0];
+      if (cell === undefined) break;
+      const item = this.fillItem(cell.y === top);
+      if (item === null) break;
+      let ok = false;
+      try {
+        ok = await placeFillBlock(this.opts.bot, item, cell, this.opts.logger, signals?.signal);
+      } catch (error) {
+        throwIfAborted(signals?.signal);
+        if (signals?.checkpoint() === false) return true;
+      }
+      if (ok) { placed += 1; data.grounded = (data.grounded ?? 0) + 1; }
+      else this.deferred.set(`ground:${cell.toString()}`, Date.now() + RETRY_MS);
+    }
+    if ((data.grounded ?? 0) > 0) this.opts.logger.info({ grounded: data.grounded, left: this.groundCells().length }, "tidy home: put back ground around the house");
+    return false;
+  }
 
   /** Spare tables near home, nearest first; empty while home's chunks are unloaded. */
   spareTables(): Vec3[] {
@@ -273,6 +372,8 @@ export class TidyHomeRunner {
       if (await this.clearObstructionCells(clutter, true, data, signals, MAX_CLUTTER_PER_RUN)) return interrupted();
     }
 
+    if (await this.restoreGround(data, signals)) return interrupted();
+
     data.drops = await this.gatherDrops(signals);
     if (signals?.checkpoint() === false) return interrupted();
 
@@ -298,12 +399,13 @@ export class TidyHomeRunner {
     }
     const left = this.spareTables().length;
     this.opts.logger.info({ ...data, left }, "tidy home: complete");
-    if (data.taken === 0 && (data.cleared ?? 0) === 0 && (data.spare > 0 || entrance.length > 0 || interior.length > 0 || clutter.length > 0)) {
+    if (data.taken === 0 && (data.cleared ?? 0) === 0 && (data.grounded ?? 0) === 0 && (data.spare > 0 || entrance.length > 0 || interior.length > 0 || clutter.length > 0)) {
       return { ok: false, status: "failed", errorCode: "PATH_UNREACHABLE", message: "could not clear home obstructions or spare crafting tables", retryable: true, data };
     }
     const parts: string[] = [];
     if ((data.cleared ?? 0) > 0) parts.push(`cleared ${data.cleared} obstructions`);
     if (data.taken > 0) parts.push(`picked up ${data.taken} spare crafting tables`);
+    if ((data.grounded ?? 0) > 0) parts.push(`put back ${data.grounded} blocks of ground`);
     return { ok: true, status: "completed", message: parts.length > 0 ? `Tidied home: ${parts.join(", ")}.` : "Home is tidy.", data };
   }
 }

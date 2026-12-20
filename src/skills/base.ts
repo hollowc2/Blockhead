@@ -2135,3 +2135,21 @@ function sameOperationCell(blueprint: Blueprint, operation: Blueprint["operation
     && (operation.absolute?.z ?? blueprint.origin.z + operation.z) === cell.z
     && (operation.absolute?.dimension ?? blueprint.origin.dimension) === blueprint.origin.dimension;
 }
+
+/**
+ * Place a fill block (cobblestone, dirt) at `cell`: walk to a standing spot
+ * that reaches its support, then place. Used by tidy_home to put back the
+ * ground around the house. True when the cell ends up solid.
+ */
+export async function placeFillBlock(bot: Bot, item: Item, cell: Vec3, logger: Logger, signal?: AbortSignal): Promise<boolean> {
+  const support = findReferenceFor(bot, cell, new Set());
+  if (support === null) return false;
+  if (!isPlacementWithinReach(bot, support.reference, support.face) || (bot.entity !== null && bodyOverlapsCell(bot.entity.position, cell))) {
+    const spot = placementStandSpots(bot, cell, support)[0];
+    if (spot === undefined) return false;
+    const travel = await travelAndWait(bot, spot, { range: 0.5, timeoutMs: 20_000, signal });
+    if (travel.status !== "arrived" && travel.status !== "already_there") return false;
+  }
+  const placed = await placeAtCell(bot, item, cell, new Set(), signal, { logger }, (block) => isSolid(block));
+  return placed !== null;
+}
