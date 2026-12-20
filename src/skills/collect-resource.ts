@@ -552,6 +552,7 @@ export class CollectResourceRunner {
         && normalizeDimension(home.dimension) === normalizeDimension(bot.game?.dimension ?? "")
         && Math.hypot(home.x - p.x, home.z - p.z) <= HOME_STAIR_CLEARANCE;
       // Walk to fresh solid rock away from every stair start that failed.
+      let noEntrance = false;
       const relocate = async (why: string): Promise<boolean> => {
         const here = bot.entity?.position.floored();
         const rejected: Record<string, number> = {};
@@ -565,18 +566,25 @@ export class CollectResourceRunner {
         }, rejected);
         if (entrance === null) {
           this.opts.logger.info({ from: here, why, rejected, failedStairs, zoned, caveDeaths: caveDeathsAvoided, homeGround }, "branch mine: no fresh entrance nearby");
+          noEntrance = true;
           return false;
         }
         this.opts.logger.info({ from: here, entrance, why }, "branch mine: moving the stair to solid rock");
         const moved = await travelAndWait(bot, entrance.offset(0.5, 0, 0.5), { range: 1, timeoutMs: 60_000, signal: this.signals?.signal });
-        return moved.status === "arrived" || moved.status === "already_there";
+        if (moved.status === "arrived" || moved.status === "already_there") return true;
+        // An entrance the bot could not walk to is spent like a failed stair:
+        // one stalled walk across the caves by home ended the whole iron run
+        // (2026-12-20 14:25), and the next run picked the same spot.
+        if (moved.status !== "aborted") noteFailedStair(bot, entrance);
+        return false;
       };
       for (let attempt = 0; attempt <= BRANCH_MINE_RELOCATIONS; attempt++) {
         const start = bot.entity?.position.floored();
         if (start !== undefined && (nearFailedStair(bot, start) || overCaveDeath(start) || byHome(start))) {
           const moved = await relocate(nearFailedStair(bot, start) ? "a stair from here already failed" : overCaveDeath(start) ? "a cave below here has killed the bot" : "too close to home; keeping its ground whole");
           if (this.stopped()) return this.interrupted(data);
-          if (!moved) break;
+          // Unreached, the entrance is now a failed start: the next attempt picks another.
+          if (!moved) { if (noEntrance) break; continue; }
         }
         // A stone pickaxe for the tunnel, so the rock does not wear out the
         // pickaxe the ore needs: on the diamond runs for the portal the iron
@@ -610,7 +618,7 @@ export class CollectResourceRunner {
         if (!empty || Date.now() > deadline) break;
         const moved = await relocate(branch.reason);
         if (this.stopped()) return this.interrupted(data);
-        if (!moved) break;
+        if (!moved && noEntrance) break;
       }
     }
 
