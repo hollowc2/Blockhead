@@ -3,6 +3,7 @@ import type { Goal } from "../agent/goal.js";
 import type { SelfState } from "../agent/state.js";
 import type { BlockView } from "../agent/watchdog.js";
 import type { LlmCallRecord } from "../llm/decider.js";
+import type { LlmUsageStats } from "../llm/client.js";
 import type { TaskOutcome } from "./outcomes.js";
 import type { BuildProjectManager } from "../agent/build-projects.js";
 import type { BuildProjectSummary } from "../dashboard/types.js";
@@ -16,7 +17,7 @@ export interface StatusSnapshot {
   buildProject: BuildProjectSummary | null;
   goal: Goal | null;
   queuedGoals: Goal[];
-  llm: { endpoint: string; model: string; state: "unknown" | "ok" | "failing"; reachable: boolean | null; lastSuccessAt: string | null; lastSuccessAgeSeconds: number | null; consecutiveFailures: number; lastFailure: { at: string; kind: string; error: string } | null; lastDecision: { at: string; latencyMs: number; tool: string; rationale: string | null } | null };
+  llm: { endpoint: string; model: string; state: "unknown" | "ok" | "failing"; reachable: boolean | null; lastSuccessAt: string | null; lastSuccessAgeSeconds: number | null; consecutiveFailures: number; lastFailure: { at: string; kind: string; error: string } | null; lastDecision: { at: string; latencyMs: number; tool: string; rationale: string | null } | null; usage: LlmUsageStats };
   autonomy: { paused: boolean; reasons: string[] };
   lastTaskResult: TaskOutcome | null;
   consecutiveTaskFailures: number;
@@ -39,7 +40,7 @@ export interface StatusInput {
   goal: Goal | null;
   queuedGoals?: readonly Goal[];
   decider: { lastCall: LlmCallRecord | null };
-  client: { endpoint: string; modelName: string; healthState: "unknown" | "ok" | "failing"; reachable: boolean | null; lastSuccessAt: number | null; consecutiveFailures: number; lastFailure: { at: number; kind: string; error: string } | null };
+  client: { endpoint: string; modelName: string; healthState: "unknown" | "ok" | "failing"; reachable: boolean | null; lastSuccessAt: number | null; consecutiveFailures: number; lastFailure: { at: number; kind: string; error: string } | null; usage?: LlmUsageStats };
   inDeathLoop: boolean;
   outcomes: { last: TaskOutcome | null; consecutiveFailures: number; recent(): readonly TaskOutcome[] };
   buildProjects?: BuildProjectManager;
@@ -72,7 +73,7 @@ export function buildStatusSnapshot(input: StatusInput): StatusSnapshot {
     buildProject: projectBuildProject(input.buildProjects?.currentProject() ?? null),
     goal: input.goal,
     queuedGoals: [...(input.queuedGoals ?? [])],
-    llm: { endpoint: input.client.endpoint, model: input.client.modelName, state: input.client.healthState, reachable: input.client.reachable, lastSuccessAt: lastSuccessAt === null ? null : new Date(lastSuccessAt).toISOString(), lastSuccessAgeSeconds: lastSuccessAt === null ? null : Math.max(0, (now - lastSuccessAt) / 1000), consecutiveFailures: input.client.consecutiveFailures, lastFailure: input.client.lastFailure === null ? null : { ...input.client.lastFailure, at: new Date(input.client.lastFailure.at).toISOString() }, lastDecision: lastDecision === null ? null : { ...lastDecision, at: new Date(lastDecision.at).toISOString() } },
+    llm: { endpoint: input.client.endpoint, model: input.client.modelName, state: input.client.healthState, reachable: input.client.reachable, lastSuccessAt: lastSuccessAt === null ? null : new Date(lastSuccessAt).toISOString(), lastSuccessAgeSeconds: lastSuccessAt === null ? null : Math.max(0, (now - lastSuccessAt) / 1000), consecutiveFailures: input.client.consecutiveFailures, lastFailure: input.client.lastFailure === null ? null : { ...input.client.lastFailure, at: new Date(input.client.lastFailure.at).toISOString() }, lastDecision: lastDecision === null ? null : { ...lastDecision, at: new Date(lastDecision.at).toISOString() }, usage: input.client.usage ?? { calls: 0, promptTokens: 0, completionTokens: 0, totalTokens: 0, costUsd: null, last: null } },
     autonomy: deriveAutonomy(input),
     lastTaskResult: input.outcomes.last,
     consecutiveTaskFailures: input.outcomes.consecutiveFailures,

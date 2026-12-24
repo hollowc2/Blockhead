@@ -15,6 +15,14 @@ const HUNGER_LOW_THRESHOLD = 8;
 
 /** Size of the recent-events ring buffer (spec 19: "last 5-8 significant events"). */
 const MAX_RECENT_EVENTS = 8;
+/** Recent chat lines kept for model context (owner instructions and replies). */
+const MAX_RECENT_CHAT = 6;
+const MAX_CHAT_CHARS = 280;
+
+export interface RecentChatEntry {
+  from: string;
+  message: string;
+}
 
 /** Current snapshot of the bot's self state. */
 export interface SelfState {
@@ -49,6 +57,7 @@ export class AgentState {
   private _home: HomeLocation | null = null;
   private _homeRegion: ProtectedRegion | null = null;
   private _recentEvents: string[] = [];
+  private _recentChat: RecentChatEntry[] = [];
   private _hungerLowActive = false;
 
   constructor(options: AgentStateOptions) {
@@ -138,6 +147,18 @@ export class AgentState {
 
   get recentEvents(): readonly string[] {
     return this._recentEvents;
+  }
+
+  get recentChat(): readonly RecentChatEntry[] {
+    return this._recentChat;
+  }
+
+  /** Keep a short chat trail so the model sees follow-ups without a re-explanation. */
+  recordChat(from: string, message: string): void {
+    const trimmed = message.replace(/\s+/g, " ").trim();
+    if (trimmed === "") return;
+    this._recentChat.push({ from, message: trimmed.slice(0, MAX_CHAT_CHARS) });
+    if (this._recentChat.length > MAX_RECENT_CHAT) this._recentChat.shift();
   }
 
   // --- observation ---

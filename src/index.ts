@@ -697,7 +697,7 @@ statusServer = new StatusServer({
     goal: goals.active(),
     queuedGoals: goals.queued(),
     decider,
-    client: { endpoint: client.endpoint, modelName: client.modelName, healthState: client.healthState, reachable: client.healthState === "unknown" ? null : client.healthState === "ok", lastSuccessAt: client.lastSuccessAt, consecutiveFailures: client.consecutiveFailures, lastFailure: client.lastFailure },
+    client: { endpoint: client.endpoint, modelName: client.modelName, healthState: client.healthState, reachable: client.healthState === "unknown" ? null : client.healthState === "ok", lastSuccessAt: client.lastSuccessAt, consecutiveFailures: client.consecutiveFailures, lastFailure: client.lastFailure, usage: client.usage },
     inDeathLoop: deathManager.inDeathLoop,
     outcomes: taskOutcomes,
     buildProjects: buildProjectManager,

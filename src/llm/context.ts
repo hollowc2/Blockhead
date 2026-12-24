@@ -78,6 +78,8 @@ export interface StateSnapshot {
     } | null;
   };
   recentEvents: string[];
+  /** Last few in-game chat lines, including the bot's own replies. */
+  recentChat: { from: string; message: string }[];
   /**
    * The last several settled high-level task outcomes (completed, failed,
    * cancelled, or currently blocked), newest first, deduplicated so a repeat
@@ -367,6 +369,7 @@ export function buildStateSnapshot(ctx: ToolContext, input: DecisionInput): Stat
     equipment: equipmentSummary(ctx.bot),
     home: homeSummary(ctx),
     recentEvents: [...ctx.state.recentEvents],
+    recentChat: (ctx.state.recentChat ?? []).map(({ from, message }) => ({ from, message })),
     recentTasks: recentTaskOutcomes(ctx),
     blockedActions: [...ctx.scheduler.blockedActions()],
     activeGoal: ctx.goals?.active() ? activeGoalSummary(ctx.goals.active()!) : null,

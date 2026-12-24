@@ -22,6 +22,7 @@ const SNAPSHOT: StateSnapshot = {
   self: { position: { x: 0, y: 64, z: 0 }, dimension: "overworld", health: 20, hunger: 50, creativeMode: false },
   task: { active: null, progress: null, lastError: null },
   nearby: { players: [] },
+  recentChat: [],
   inventory: {
     food: 7,
     torches: 19,

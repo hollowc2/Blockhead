@@ -58,14 +58,26 @@ export class LlmHttpError extends Error {
 const MODEL_ID_PENDING = "local-model";
 const ModelsSchema = z.object({ data: z.array(z.object({ id: z.string().min(1) })).min(1) });
 
-/** One completion's text plus the server's token counts, when it reports them. */
-interface Completion { content: string; usage: { prompt: number; completion: number } | null }
+/** Token and cost totals exposed on the status endpoint. */
+export interface LlmUsageStats {
+  calls: number;
+  promptTokens: number;
+  completionTokens: number;
+  totalTokens: number;
+  /** Null until a provider reports a `usage.cost`; OpenRouter does, llama.cpp does not. */
+  costUsd: number | null;
+  last: { promptTokens: number; completionTokens: number; totalTokens: number; costUsd: number | null } | null;
+}
 
-/** `usage.{prompt,completion}_tokens` from an OpenAI-compatible body; null when absent or malformed. */
+/** One completion's text plus the server's token counts and cost, when it reports them. */
+interface Completion { content: string; usage: { prompt: number; completion: number; cost: number | null } | null }
+
+/** `usage.{prompt,completion}_tokens` and optional `usage.cost` from an OpenAI-compatible body. */
 function usageOf(body: unknown): Completion["usage"] {
-  const usage = (body as { usage?: { prompt_tokens?: unknown; completion_tokens?: unknown } } | null)?.usage;
+  const usage = (body as { usage?: { prompt_tokens?: unknown; completion_tokens?: unknown; cost?: unknown } } | null)?.usage;
   const prompt = usage?.prompt_tokens, completion = usage?.completion_tokens;
-  return typeof prompt === "number" && typeof completion === "number" ? { prompt, completion } : null;
+  if (typeof prompt !== "number" || typeof completion !== "number") return null;
+  return { prompt, completion, cost: typeof usage?.cost === "number" && Number.isFinite(usage.cost) ? usage.cost : null };
 }
 
 
@@ -89,6 +101,7 @@ export class LlamaClient {
   private _lastSuccessAt: number | null = null;
   private _consecutiveFailures = 0;
   private _lastFailure: { at: number; kind: "timeout" | "http_error" | "network_error"; error: string } | null = null;
+  private _usage: LlmUsageStats = { calls: 0, promptTokens: 0, completionTokens: 0, totalTokens: 0, costUsd: null, last: null };
 
   constructor(options: LlmClientOptions) {
     this.baseUrl = options.baseUrl.replace(/\/+$/, "");
@@ -113,6 +126,7 @@ export class LlamaClient {
   get lastSuccessAt(): number | null { return this._lastSuccessAt; }
   get consecutiveFailures(): number { return this._consecutiveFailures; }
   get lastFailure(): typeof this._lastFailure { return this._lastFailure; }
+  get usage(): LlmUsageStats { return { ...this._usage, last: this._usage.last === null ? null : { ...this._usage.last } }; }
   get healthState(): "unknown" | "ok" | "failing" {
     if (this._lastSuccessAt === null && this._consecutiveFailures === 0) return "unknown";
     return this._consecutiveFailures === 0 ? "ok" : "failing";
@@ -173,12 +187,22 @@ export class LlamaClient {
     try {
       if (options.deadline !== undefined && options.deadline <= Date.now()) controller.abort(new DOMException("deadline exceeded", "TimeoutError"));
       // The queue carries text only; the job hands its token counts out here.
-      let usage: Completion["usage"] = null;
+      const captured: { usage: Completion["usage"] } = { usage: null };
       const content = await modelQueue.add(async () => {
         const completion = await this.completeSerialized(messages, signal);
-        usage = completion.usage;
+        captured.usage = completion.usage;
         return completion.content;
       }, signal, options.priority === "public");
+      const usage = captured.usage;
+      this._usage.calls += 1;
+      if (usage !== null) {
+        const total = usage.prompt + usage.completion;
+        this._usage.promptTokens += usage.prompt;
+        this._usage.completionTokens += usage.completion;
+        this._usage.totalTokens += total;
+        if (usage.cost !== null) this._usage.costUsd = (this._usage.costUsd ?? 0) + usage.cost;
+        this._usage.last = { promptTokens: usage.prompt, completionTokens: usage.completion, totalTokens: total, costUsd: usage.cost };
+      }
       return { content, usage };
     } finally { clearTimeout(timer); }
   }

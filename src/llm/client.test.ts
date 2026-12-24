@@ -50,6 +50,26 @@ test("maxTokens and extra body fields are sent while core fields win", async () 
   assert.equal(body.model, "deepseek/deepseek-v4.1-flash-1214");
 });
 
+test("usage totals accumulate tokens and provider cost", async () => {
+  let call = 0;
+  const client = new LlamaClient({
+    baseUrl: "https://openrouter.ai/api",
+    timeoutMs: 1000,
+    maxRetries: 0,
+    model: "deepseek/deepseek-v4.1-flash-1214",
+    fetchImpl: async () => {
+      call++;
+      return response({
+        choices: [{ message: { content: "{}" } }],
+        usage: { prompt_tokens: call === 1 ? 100 : 200, completion_tokens: 30, cost: call === 1 ? 0.001 : 0.002 },
+      });
+    },
+  });
+  await client.complete(messages);
+  await client.complete(messages);
+  assert.deepEqual(client.usage, { calls: 2, promptTokens: 300, completionTokens: 60, totalTokens: 360, costUsd: 0.003, last: { promptTokens: 200, completionTokens: 30, totalTokens: 230, costUsd: 0.002 } });
+});
+
 test("HTTP retries are bounded and recover independently", async () => {
   let calls = 0;
   const client = new LlamaClient({
