@@ -320,12 +320,22 @@ const llm = config.llm ?? {
   request_timeout_ms: 30000,
   http_retries: 1,
   schema_retries: 1,
+  chat_template_kwargs: true,
+  model: undefined as string | undefined,
+  api_key_env: undefined as string | undefined,
 };
 const debugLog = new DebugLog();
+const llmApiKey = llm.api_key_env !== undefined ? process.env[llm.api_key_env] : undefined;
+if (llm.api_key_env !== undefined && (llmApiKey === undefined || llmApiKey.length === 0)) {
+  logger.warn({ env: llm.api_key_env }, "llm.api_key_env is unset; sending LLM calls without a bearer token");
+}
 const client = new LlamaClient({
   baseUrl: llm.base_url,
   timeoutMs: llm.request_timeout_ms,
   maxRetries: llm.http_retries,
+  model: llm.model,
+  chatTemplateKwargs: llm.chat_template_kwargs,
+  headers: llmApiKey !== undefined && llmApiKey.length > 0 ? { Authorization: `Bearer ${llmApiKey}` } : undefined,
   onFailure: (failure) => debugLog.write({ event: `llm_${failure.kind}`, ...failure }),
 });
 const bootstrapStages = new BootstrapRepository(db);

@@ -7,6 +7,29 @@ function response(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 }
 
+test("a pinned model sends auth and omits llama.cpp-only args", async () => {
+  const calls: Array<{ url: string; headers: Record<string, string>; body: Record<string, unknown> }> = [];
+  const client = new LlamaClient({
+    baseUrl: "https://openrouter.ai/api",
+    timeoutMs: 1000,
+    maxRetries: 0,
+    model: "deepseek/deepseek-v4.1-flash-1214",
+    chatTemplateKwargs: false,
+    headers: { Authorization: "Bearer test-key" },
+    fetchImpl: async (url, options) => {
+      calls.push({ url: String(url), headers: options!.headers as Record<string, string>, body: JSON.parse(String(options!.body)) });
+      return response({ choices: [{ message: { content: '{"ok":true}' } }] });
+    },
+  });
+  assert.equal(await client.complete(messages), '{"ok":true}');
+  assert.equal(calls.length, 1, "pinned model skips /v1/models discovery");
+  assert.equal(calls[0]!.url, "https://openrouter.ai/api/v1/chat/completions");
+  assert.equal(calls[0]!.headers.Authorization, "Bearer test-key");
+  assert.equal(calls[0]!.body.model, "deepseek/deepseek-v4.1-flash-1214");
+  assert.equal("chat_template_kwargs" in calls[0]!.body, false);
+  assert.equal(client.modelName, "deepseek/deepseek-v4.1-flash-1214");
+});
+
 test("HTTP retries are bounded and recover independently", async () => {
   let calls = 0;
   const client = new LlamaClient({

@@ -73,6 +73,12 @@ export const MinecraftConfigSchema = z.object({
   llm: z
     .object({
       base_url: z.string().url().default("http://127.0.0.1:8080"),
+      /** Pinned model id; omit to use the first model from /v1/models (llama.cpp). */
+      model: z.string().min(1).optional(),
+      /** Env var holding the bearer token for a hosted endpoint. */
+      api_key_env: z.string().min(1).optional(),
+      /** llama.cpp's chat_template_kwargs is not accepted by every provider. */
+      chat_template_kwargs: z.boolean().default(true),
       request_timeout_ms: z.number().int().positive().default(30000),
       http_retries: z.number().int().min(0).default(1),
       schema_retries: z.number().int().min(0).default(1),

@@ -13,6 +13,10 @@ export interface LlmMessage {
 export interface LlmClientOptions {
   baseUrl: string;
   timeoutMs: number;
+  /** Pinned completion model. Skips /v1/models discovery when set (needed by OpenRouter and other hosted proxies). */
+  model?: string;
+  /** Send llama.cpp's chat_template_kwargs. Off for providers that reject unknown body fields. */
+  chatTemplateKwargs?: boolean;
   /** Retries for transient HTTP/network failures. */
   maxRetries: number;
   onFailure?: (failure: { kind: "timeout" | "http_error" | "network_error"; attempt: number; error: string }) => void;
@@ -64,6 +68,8 @@ function usageOf(body: unknown): Completion["usage"] {
 export class LlamaClient {
   private readonly baseUrl: string;
   private readonly timeoutMs: number;
+  private readonly pinnedModel: string | null;
+  private readonly chatTemplateKwargs: boolean;
   private readonly maxRetries: number;
   private readonly onFailure?: LlmClientOptions["onFailure"];
   private readonly fetchImpl: typeof fetch;
@@ -81,6 +87,8 @@ export class LlamaClient {
   constructor(options: LlmClientOptions) {
     this.baseUrl = options.baseUrl.replace(/\/+$/, "");
     this.timeoutMs = options.timeoutMs;
+    this.pinnedModel = options.model ?? null;
+    this.chatTemplateKwargs = options.chatTemplateKwargs ?? true;
     this.maxRetries = options.maxRetries;
     this.onFailure = options.onFailure;
     this.fetchImpl = options.fetchImpl ?? globalThis.fetch;
@@ -93,7 +101,7 @@ export class LlamaClient {
   }
 
   get endpoint(): string { return this.baseUrl; }
-  get modelName(): string { return this.modelId ?? MODEL_ID_PENDING; }
+  get modelName(): string { return this.pinnedModel ?? this.modelId ?? MODEL_ID_PENDING; }
   get lastSuccessAt(): number | null { return this._lastSuccessAt; }
   get consecutiveFailures(): number { return this._consecutiveFailures; }
   get lastFailure(): typeof this._lastFailure { return this._lastFailure; }
@@ -216,12 +224,14 @@ export class LlamaClient {
     const signal = AbortSignal.any([controller.signal, parent]);
     try {
       const model = await this.resolveModelId(signal);
+      const requestBody: Record<string, unknown> = { model, messages, temperature: 0.2, max_tokens: 512, stream: false };
+      if (this.chatTemplateKwargs) requestBody.chat_template_kwargs = { enable_thinking: false };
       const res = await this.fetchImpl(`${this.baseUrl}/v1/chat/completions`, {
         method: "POST",
         // Redirects are errors: a request never follows one off its configured endpoint.
         redirect: "error",
         headers: { ...this.headers, "content-type": "application/json" },
-        body: JSON.stringify({ model, messages, temperature: 0.2, max_tokens: 512, stream: false, chat_template_kwargs: { enable_thinking: false } }),
+        body: JSON.stringify(requestBody),
         signal,
       });
       if (!res.ok) throw await this.httpError(res, "llama.cpp returned");
@@ -239,6 +249,7 @@ export class LlamaClient {
   }
 
   private async resolveModelId(signal: AbortSignal): Promise<string> {
+    if (this.pinnedModel !== null) return this.pinnedModel;
     if (this.modelId !== null) return this.modelId;
     const res = await this.fetchImpl(`${this.baseUrl}/v1/models`, { method: "GET", redirect: "error", headers: this.headers, signal });
     if (!res.ok) throw await this.httpError(res, "llama.cpp /v1/models returned");

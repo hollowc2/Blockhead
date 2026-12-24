@@ -60,7 +60,11 @@ behavior:
   allow_pvp: false         # hard combat veto: human players never attacked (spec 25)
 
 llm:
-  base_url: http://127.0.0.1:8080
+  # Hosted endpoint: client appends /v1/chat/completions to base_url.
+  base_url: https://openrouter.ai/api
+  model: deepseek/deepseek-v4.1-flash-1214
+  api_key_env: OPENROUTER_API_KEY
+  chat_template_kwargs: false
   request_timeout_ms: 120000
   http_retries: 1
   schema_retries: 1
