@@ -321,6 +321,8 @@ const llm = config.llm ?? {
   http_retries: 1,
   schema_retries: 1,
   chat_template_kwargs: true,
+  max_tokens: 512,
+  extra_body: undefined as Record<string, unknown> | undefined,
   model: undefined as string | undefined,
   api_key_env: undefined as string | undefined,
 };
@@ -335,6 +337,8 @@ const client = new LlamaClient({
   maxRetries: llm.http_retries,
   model: llm.model,
   chatTemplateKwargs: llm.chat_template_kwargs,
+  maxTokens: llm.max_tokens,
+  extraBody: llm.extra_body,
   headers: llmApiKey !== undefined && llmApiKey.length > 0 ? { Authorization: `Bearer ${llmApiKey}` } : undefined,
   onFailure: (failure) => debugLog.write({ event: `llm_${failure.kind}`, ...failure }),
 });

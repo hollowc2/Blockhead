@@ -65,6 +65,10 @@ llm:
   model: deepseek/deepseek-v4.1-flash-1214
   api_key_env: OPENROUTER_API_KEY
   chat_template_kwargs: false
+  max_tokens: 1024
+  extra_body:
+    response_format:
+      type: json_object
   request_timeout_ms: 120000
   http_retries: 1
   schema_retries: 1

@@ -30,6 +30,26 @@ test("a pinned model sends auth and omits llama.cpp-only args", async () => {
   assert.equal(client.modelName, "deepseek/deepseek-v4.1-flash-1214");
 });
 
+test("maxTokens and extra body fields are sent while core fields win", async () => {
+  let body: Record<string, unknown> = {};
+  const client = new LlamaClient({
+    baseUrl: "https://openrouter.ai/api",
+    timeoutMs: 1000,
+    maxRetries: 0,
+    model: "deepseek/deepseek-v4.1-flash-1214",
+    maxTokens: 1024,
+    extraBody: { response_format: { type: "json_object" }, model: "must-not-override" },
+    fetchImpl: async (_url, options) => {
+      body = JSON.parse(String(options!.body));
+      return response({ choices: [{ message: { content: '{"ok":true}' } }] });
+    },
+  });
+  await client.complete(messages);
+  assert.equal(body.max_tokens, 1024);
+  assert.deepEqual(body.response_format, { type: "json_object" });
+  assert.equal(body.model, "deepseek/deepseek-v4.1-flash-1214");
+});
+
 test("HTTP retries are bounded and recover independently", async () => {
   let calls = 0;
   const client = new LlamaClient({

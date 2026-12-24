@@ -17,6 +17,10 @@ export interface LlmClientOptions {
   model?: string;
   /** Send llama.cpp's chat_template_kwargs. Off for providers that reject unknown body fields. */
   chatTemplateKwargs?: boolean;
+  /** Completion budget. Reasoning models spend part of it before the JSON content. */
+  maxTokens?: number;
+  /** Provider-specific fields merged first into the request body; core fields cannot be overridden. */
+  extraBody?: Record<string, unknown>;
   /** Retries for transient HTTP/network failures. */
   maxRetries: number;
   onFailure?: (failure: { kind: "timeout" | "http_error" | "network_error"; attempt: number; error: string }) => void;
@@ -70,6 +74,8 @@ export class LlamaClient {
   private readonly timeoutMs: number;
   private readonly pinnedModel: string | null;
   private readonly chatTemplateKwargs: boolean;
+  private readonly maxTokens: number;
+  private readonly extraBody: Record<string, unknown>;
   private readonly maxRetries: number;
   private readonly onFailure?: LlmClientOptions["onFailure"];
   private readonly fetchImpl: typeof fetch;
@@ -89,6 +95,8 @@ export class LlamaClient {
     this.timeoutMs = options.timeoutMs;
     this.pinnedModel = options.model ?? null;
     this.chatTemplateKwargs = options.chatTemplateKwargs ?? true;
+    this.maxTokens = options.maxTokens ?? 512;
+    this.extraBody = options.extraBody ?? {};
     this.maxRetries = options.maxRetries;
     this.onFailure = options.onFailure;
     this.fetchImpl = options.fetchImpl ?? globalThis.fetch;
@@ -224,7 +232,14 @@ export class LlamaClient {
     const signal = AbortSignal.any([controller.signal, parent]);
     try {
       const model = await this.resolveModelId(signal);
-      const requestBody: Record<string, unknown> = { model, messages, temperature: 0.2, max_tokens: 512, stream: false };
+      const requestBody: Record<string, unknown> = {
+        ...this.extraBody,
+        model,
+        messages,
+        temperature: 0.2,
+        max_tokens: this.maxTokens,
+        stream: false,
+      };
       if (this.chatTemplateKwargs) requestBody.chat_template_kwargs = { enable_thinking: false };
       const res = await this.fetchImpl(`${this.baseUrl}/v1/chat/completions`, {
         method: "POST",

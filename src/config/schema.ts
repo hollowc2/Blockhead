@@ -79,6 +79,10 @@ export const MinecraftConfigSchema = z.object({
       api_key_env: z.string().min(1).optional(),
       /** llama.cpp's chat_template_kwargs is not accepted by every provider. */
       chat_template_kwargs: z.boolean().default(true),
+      /** Completion token budget; reasoning models spend part before their JSON answer. */
+      max_tokens: z.number().int().positive().default(512),
+      /** Provider request fields merged first into the body (e.g. response_format, reasoning). */
+      extra_body: z.record(z.string(), z.unknown()).optional(),
       request_timeout_ms: z.number().int().positive().default(30000),
       http_retries: z.number().int().min(0).default(1),
       schema_retries: z.number().int().min(0).default(1),
