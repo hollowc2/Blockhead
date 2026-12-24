@@ -47,24 +47,42 @@ const AIR_SEARCH_LIMIT = 300;
  * the bot drowned in a two-high flooded pocket under stone, with air two
  * blocks to the side.
  */
-export function nearestAir(cell: CellName, head: { x: number; y: number; z: number }): { x: number; y: number; z: number } | null {
-  const seen = new Set<string>([`${head.x},${head.y},${head.z}`]);
+export function airPath(cell: CellName, head: { x: number; y: number; z: number }): { x: number; y: number; z: number }[] | null {
+  const keyOf = (at: { x: number; y: number; z: number }): string => `${at.x},${at.y},${at.z}`;
+  const parent = new Map<string, { x: number; y: number; z: number } | null>([[keyOf(head), null]]);
   const queue = [head];
-  for (let i = 0; i < queue.length && seen.size < AIR_SEARCH_LIMIT; i++) {
+  for (let i = 0; i < queue.length && parent.size < AIR_SEARCH_LIMIT; i++) {
     const at = queue[i]!;
     // Up first so open water overhead still means "swim up".
     for (const [dx, dy, dz] of [[0, 1, 0], [1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [0, -1, 0]] as const) {
       const next = { x: at.x + dx, y: at.y + dy, z: at.z + dz };
-      const key = `${next.x},${next.y},${next.z}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
+      const key = keyOf(next);
+      if (parent.has(key)) continue;
       const name = cell(next.x, next.y, next.z);
       if (name === null) continue;
-      if (BREATHABLE.test(name)) return next;
-      if (SWIMMABLE.test(name)) queue.push(next);
+      if (BREATHABLE.test(name)) {
+        // Walk the parents back to the head; the head itself is the start.
+        const path = [next];
+        let cur: { x: number; y: number; z: number } | null = at;
+        while (cur !== null) {
+          if (keyOf(cur) !== keyOf(head)) path.push(cur);
+          cur = parent.get(keyOf(cur)) ?? null;
+        }
+        return path.reverse();
+      }
+      if (SWIMMABLE.test(name)) {
+        parent.set(key, at);
+        queue.push(next);
+      }
     }
   }
   return null;
+}
+
+/** Nearest breathable cell reachable by swimming from the head cell, or null. */
+export function nearestAir(cell: CellName, head: { x: number; y: number; z: number }): { x: number; y: number; z: number } | null {
+  const path = airPath(cell, head);
+  return path === null ? null : path[path.length - 1]!;
 }
 
 /** Blocks above the head searched for a ceiling to dig through. */
@@ -91,6 +109,8 @@ export function ceilingToDig(cell: CellName, head: { x: number; y: number; z: nu
 
 /** A body 0.6 wide clears a one-cell column only within this of its centre. */
 const CENTRE_TOLERANCE = 0.2;
+/** How close to a swum cell's centre before turning toward the next. */
+const WAYPOINT_TOLERANCE = 0.25;
 
 /** True when `position` stands within the open column above `air`, body and all. */
 export function centredUnder(position: { x: number; z: number } | undefined | null, air: { x: number; z: number }): boolean {
@@ -110,6 +130,9 @@ export class BreathWatch {
   private escaping = false;
   /** The air cell an escape from under a ceiling is heading for. */
   private target: { x: number; y: number; z: number } | null = null;
+  /** Steps through water toward `target`, recomputed when an escape starts. */
+  private path: Array<{ x: number; y: number; z: number }> | null = null;
+  private pathIndex = 0;
   /** A dig up through the ceiling is in flight. */
   private digging = false;
 
@@ -183,15 +206,36 @@ export class BreathWatch {
       if (this.escaping) this.stopEscape();
       return;
     }
-    const air = nearestAir(cell, head);
-    if (air === null) {
-      this.digUp(cell, head);
-      return;
+    if (this.path === null || this.pathIndex >= this.path.length) {
+      const path = airPath(cell, head);
+      if (path === null || path.length === 0) {
+        this.digUp(cell, head);
+        return;
+      }
+      this.path = path;
+      this.pathIndex = 0;
+      this.target = path[path.length - 1]!;
+      if (!this.escaping) this.opts.logger.warn({ at: head, air: this.target }, "breath: ceiling overhead; swimming sideways to air");
+      this.escaping = true;
     }
-    if (!this.escaping) this.opts.logger.warn({ at: head, air }, "breath: ceiling overhead; swimming sideways to air");
-    this.target = air;
-    this.escaping = true;
-    this.steer(air);
+    // A corner between the bot and the air cell defeats a straight-line aim:
+    // 2026-12-24 it pressed into gravel at (508,342) for twelve hours,
+    // while the air pocket (507,6,341) was four swum cells away around it.
+    const position = bot.entity?.position;
+    while (this.pathIndex < this.path.length - 1 && this.atWaypoint(position, this.path[this.pathIndex]!)) {
+      this.pathIndex += 1;
+    }
+    this.steer(this.path[this.pathIndex]!);
+  }
+
+  /** True once the body's head cell is in `waypoint` and centred enough to turn. */
+  private atWaypoint(position: { x: number; y: number; z: number } | undefined | null, waypoint: { x: number; y: number; z: number }): boolean {
+    if (position === undefined || position === null) return false;
+    const headY = Math.floor(position.y + 1.62);
+    if (Math.floor(position.x) !== waypoint.x || Math.floor(position.z) !== waypoint.z) return false;
+    if (headY !== waypoint.y && Math.floor(position.y) !== waypoint.y) return false;
+    return Math.abs(position.x - (waypoint.x + 0.5)) <= WAYPOINT_TOLERANCE
+      && Math.abs(position.z - (waypoint.z + 0.5)) <= WAYPOINT_TOLERANCE;
   }
 
   /**
@@ -231,6 +275,8 @@ export class BreathWatch {
   private stopEscape(): void {
     this.escaping = false;
     this.target = null;
+    this.path = null;
+    this.pathIndex = 0;
     this.opts.bot.setControlState("forward", false);
   }
 }

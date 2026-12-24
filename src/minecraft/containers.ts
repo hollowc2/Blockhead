@@ -29,6 +29,21 @@ function assertContainerAllowed(state: AgentState, block: Block): void {
 
 /** Scan radius for an already-placed chest near home. */
 const CHEST_SCAN_RADIUS = 12;
+/** How far above or below home a home chest may stand (not a mine cache). */
+const HOME_CHEST_VERTICAL_RANGE = 8;
+
+/**
+ * True when a registered chest stands at home rather than in a mine or cave
+ * elsewhere. Newest-first ordering once made a chest 122 blocks below home
+ * the designated larder: on 2026-12-24 the bot walked into the cave to it
+ * and died.
+ */
+function atHomeAnchor(home: AgentState["home"], location: { dimension?: string; x: number; y: number; z: number }): boolean {
+  if (home === null) return true;
+  if (location.dimension !== undefined && location.dimension !== home.dimension) return false;
+  return Math.hypot(location.x - home.x, location.z - home.z) <= CHEST_SCAN_RADIUS
+    && Math.abs(location.y - home.y) <= HOME_CHEST_VERTICAL_RANGE;
+}
 
 /** True when a block is a chest the bot may read or deposit into. */
 export function isChestBlock(block: Block): boolean {
@@ -122,6 +137,7 @@ export function findHomeChest(bot: Bot, state: AgentState, storage: StorageRepos
   if (worldId !== null) {
     const byCategory = (category: string): Block | null => {
       for (const location of storage.listByCategory(worldId, category)) {
+        if (!atHomeAnchor(state.home, location)) continue;
         const block = bot.blockAt(new Vec3(location.x, location.y, location.z));
         if (usableChest(bot, block)) return block;
       }
@@ -130,6 +146,7 @@ export function findHomeChest(bot: Bot, state: AgentState, storage: StorageRepos
     const general = byCategory("general");
     if (general !== null) return general;
     for (const location of storage.list(worldId)) {
+      if (!atHomeAnchor(state.home, location)) continue;
       const block = bot.blockAt(new Vec3(location.x, location.y, location.z));
       if (usableChest(bot, block)) return block;
     }
@@ -493,6 +510,7 @@ function chestsHolding(bot: Bot, state: AgentState, storage: StorageRepository, 
   const chests: { block: Block; count: number }[] = [];
   if (worldId !== null) {
     for (const location of storage.list(worldId)) {
+      if (!atHomeAnchor(state.home, location)) continue;
       const reading = lastChestContents.get(`${worldId}:${location.x},${location.y},${location.z}`) ?? location.lastContents ?? {};
       const count = reading[bare] ?? 0;
       if (count <= 0) continue;

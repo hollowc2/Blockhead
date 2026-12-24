@@ -187,6 +187,22 @@ test("the home chest scan survives a matcher handed position-less blocks", () =>
   assert.equal(findHomeChest(bot, homeState, repo)?.name, "chest");
 });
 
+test("a mining chest far below home is never picked as the home chest", () => {
+  // 2026-12-24: the newest general chest stood at 508,-51,345. findHomeChest
+  // chose it over the real home chests at y=96, walked into the cave and died.
+  const homeState = { worldId: 1, home: { x: 65, y: 96, z: 51, dimension: "overworld" } } as unknown as AgentState;
+  const deep = { id: 4, x: 74, y: -26, z: 56, dimension: "overworld" };
+  const home = { id: 3, x: 65, y: 97, z: 52, dimension: "overworld" };
+  const repo = {
+    listByCategory: () => [deep, home],
+    list: () => [deep, home],
+  } as unknown as StorageRepository;
+  const bot = {
+    blockAt: (pos: Vec3) => ({ name: "chest", boundingBox: "block", position: pos }),
+  } as unknown as Bot;
+  assert.equal(findHomeChest(bot, homeState, repo)?.position.x, 65);
+});
+
 test("after a restart, an unreachable chest counts its persisted reading", async () => {
   const chest = { id: 7, x: 64, y: 96, z: 52, lastContents: { coal: 52, charcoal: 14 } };
   const storage = { list: () => [chest] } as unknown as StorageRepository;

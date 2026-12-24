@@ -1078,6 +1078,66 @@ function standable(bot: Bot, cell: Vec3): boolean {
   return bot.blockAt(cell.offset(0, -1, 0))?.boundingBox === "block" && open(cell) && open(cell.offset(0, 1, 0));
 }
 
+/** A cell the bot can swim through. */
+function swimmable(bot: Bot, cell: Vec3): boolean {
+  const block = bot.blockAt(cell);
+  return block !== null && block.boundingBox === "empty" && /^(?:water|bubble_column|seagrass|tall_seagrass|kelp|kelp_plant)$/.test(block.name);
+}
+
+/**
+ * A water route from the bot's cell to a reachable bank, ending on the
+ * standable cell. A straight line toward the nearest bank hits the corner
+ * between a pool and the bank: 2026-12-24 the bot pressed into gravel at
+ * (508,342) for twelve hours, four swum cells from the bank.
+ */
+export function reachableShorePath(bot: Bot, toward: { x: number; z: number }, scan = SHORE_SCAN): Vec3[] | null {
+  const self = bot.entity;
+  if (self === null || self === undefined) return null;
+  const start = self.position.floored();
+  if (!swimmable(bot, start)) return null;
+  const keyOf = (cell: Vec3): string => `${cell.x},${cell.y},${cell.z}`;
+  const prev = new Map<string, Vec3 | null>([[keyOf(start), null]]);
+  const depth = new Map<string, number>([[keyOf(start), 0]]);
+  const queue: Vec3[] = [start];
+  let best: { cell: Vec3; parent: Vec3; score: number } | null = null;
+  const startGoal = Math.hypot(toward.x - start.x, toward.z - start.z);
+  for (let i = 0; i < queue.length && i < 1000; i++) {
+    const at = queue[i]!;
+    const d = depth.get(keyOf(at))!;
+    // A bank is one block sideways and level with the water, or one above
+    // it when the bot jumps out.
+    for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+      for (const dy of [0, 1]) {
+        const next = at.offset(dx, dy, dz);
+        if (prev.has(keyOf(next))) continue;
+        if (Math.abs(next.x - start.x) > scan || Math.abs(next.z - start.z) > scan || next.y > start.y + 3 || next.y < start.y - 2) continue;
+        if (!standable(bot, next)) continue;
+        prev.set(keyOf(next), at);
+        const score = d + 1 + (Math.hypot(toward.x - next.x, toward.z - next.z) - startGoal) * 0.25;
+        if (best === null || score < best.score) best = { cell: next, parent: at, score };
+      }
+    }
+    for (const [dx, dy, dz] of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]] as const) {
+      const next = at.offset(dx, dy, dz);
+      const key = keyOf(next);
+      if (prev.has(key)) continue;
+      if (Math.abs(next.x - start.x) > scan || Math.abs(next.z - start.z) > scan || next.y > start.y + 3 || next.y < start.y - 2) continue;
+      if (!swimmable(bot, next)) continue;
+      prev.set(key, at);
+      depth.set(key, d + 1);
+      queue.push(next);
+    }
+  }
+  if (best === null) return null;
+  const path: Vec3[] = [best.cell];
+  let cur: Vec3 | null = best.parent;
+  while (cur !== null) {
+    path.push(cur);
+    cur = prev.get(keyOf(cur)) ?? null;
+  }
+  return path.reverse();
+}
+
 /** Nearest standable bank cell within SHORE_SCAN of a swimming bot, preferring the side toward `toward`. */
 export function nearestShore(bot: Bot, toward: { x: number; z: number }, scan = SHORE_SCAN): Vec3 | null {
   const self = bot.entity;
@@ -1111,8 +1171,9 @@ export async function swimToShore(bot: Bot, toward: { x: number; z: number }, si
   const self = bot.entity;
   if (self === null || self === undefined || typeof bot.blockAt !== "function") return false;
   if (!/water/.test(bot.blockAt(self.position.floored())?.name ?? "")) return false;
-  const shore = nearestShore(bot, toward, scan);
-  if (shore === null) {
+  const route = reachableShorePath(bot, toward, scan);
+  const shore = route?.at(-1) ?? null;
+  if (route === null || shore === null || route.length < 2) {
     logger.warn({ from: self.position.floored(), scan }, "swimming with no bank in sight");
     return false;
   }
@@ -1120,6 +1181,7 @@ export async function swimToShore(bot: Bot, toward: { x: number; z: number }, si
   bot.clearControlStates();
   bot.setControlState("jump", true);
   bot.setControlState("forward", true);
+  let index = 1;
   try {
     // About 2 blocks/s swimming: a far bank needs longer than a near one.
     const deadline = Date.now() + Math.max(SHORE_SWIM_MS, self.position.distanceTo(shore) * 700);
@@ -1128,7 +1190,18 @@ export async function swimToShore(bot: Bot, toward: { x: number; z: number }, si
       const now = bot.entity;
       if (now === null || now === undefined) break;
       if (now.onGround && !/water/.test(bot.blockAt(now.position.floored())?.name ?? "")) return true;
-      await raceAbort(bot.lookAt(shore.offset(0.5, 1.2, 0.5), true), signal, { timeoutMs: 1_000, label: "look" }).catch(() => undefined);
+      while (index < route.length - 1) {
+        const wp = route[index]!;
+        const feetY = Math.floor(now.position.y);
+        const headY = Math.floor(now.position.y + 1.62);
+        if (Math.floor(now.position.x) === wp.x && Math.floor(now.position.z) === wp.z
+          && (feetY === wp.y || headY === wp.y)
+          && Math.abs(now.position.x - (wp.x + 0.5)) <= 0.25
+          && Math.abs(now.position.z - (wp.z + 0.5)) <= 0.25) index += 1;
+        else break;
+      }
+      const wp = route[index]!;
+      await raceAbort(bot.lookAt(new Vec3(wp.x + 0.5, wp.y + 0.8, wp.z + 0.5), true), signal, { timeoutMs: 1_000, label: "look" }).catch(() => undefined);
       await new Promise<void>((resolve) => setTimeout(resolve, 150));
     }
   } finally {
@@ -2481,9 +2554,19 @@ async function travelHomeAndWaitImpl(bot: Bot, home: HomeLocation, options: Trav
         verticalDistance: Number(verticalDistance.toFixed(3)),
         arrivalRange,
       }, "home route made no progress");
-      return atHome(after.position, 0.01)
-        ? { status: "arrived" }
-        : { status: "failed", error: `home route made no progress at horizontal distance ${distance.toFixed(2)}`, reason: noProgressReason(bot) };
+      if (atHome(after.position, 0.01)) return { status: "arrived" };
+      // The pathfinder can settle "arrived" on an empty path, so the
+      // failed-leg branch (and its blind-walk fallback) never runs. From a
+      // flooded pocket deep underground that was 12 hours of no progress
+      // (2026-12-24). Try the staircase walk before giving up.
+      const fallback = await walkToward(bot, { x: home.x, y: homeSurfaceY, z: home.z }, {
+        range: arrivalRange + 2,
+        timeoutMs: Math.max(1, Math.min(TRAVEL_LEG_TIMEOUT_MS, deadline - Date.now())),
+        signal,
+        allowDig: options.allowDig,
+      });
+      if (fallback.arrived && atHome(bot.entity?.position)) return { status: "arrived" };
+      return { status: "failed", error: `home route made no progress at horizontal distance ${distance.toFixed(2)}`, reason: noProgressReason(bot) };
     }
   }
   return { status: "arrived" };
@@ -2914,9 +2997,22 @@ async function travelAndWaitImpl(bot: Bot, location: Location, options: TravelWa
         distance: Number(distance.toFixed(3)),
         range,
       }, "travel route made no progress");
-      return (options.arrivalCheck ? options.arrivalCheck() === null : distance <= range + 0.01 || withinGoalRange(after.position, location, range))
-        ? { status: "arrived" }
-        : { status: "failed", error: `travel route made no progress at distance ${distance.toFixed(2)}`, reason: noProgressReason(bot) };
+      if (options.arrivalCheck ? options.arrivalCheck() === null : distance <= range + 0.01 || withinGoalRange(after.position, location, range)) {
+        return { status: "arrived" };
+      }
+      // Empty-path "arrived" settles skip the failed-leg branch and its
+      // blind-walk fallback. Try the staircase walk before giving up.
+      const fallback = await walkToward(bot, location, {
+        range: range + 2,
+        timeoutMs: Math.max(1, Math.min(TRAVEL_LEG_TIMEOUT_MS, deadline - Date.now())),
+        signal,
+        allowDig: options.allowDig,
+      });
+      if (fallback.arrived) {
+        const blocker = options.arrivalCheck?.();
+        return blocker == null ? { status: "arrived" } : { status: "failed", error: `arrival precondition: ${blocker}`, reason: "path.arrival_precondition" };
+      }
+      return { status: "failed", error: `travel route made no progress at distance ${distance.toFixed(2)}`, reason: noProgressReason(bot) };
     }
   }
   return { status: "arrived" };

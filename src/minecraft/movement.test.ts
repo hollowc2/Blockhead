@@ -5,7 +5,7 @@ import minecraftData from "minecraft-data";
 import { Vec3 } from "vec3";
 import { WorldActionExecutor } from "../agent/world-actions.js";
 import { stopWorldPrimitives } from "../agent/world-actions.js";
-import { climbToward, creativeFlyToAndWait, digToolKind, thriftyPickaxe, hasRoof, nearestShore, stepOffPerch, swimToShore, followPlayer, dropAhead, raceTrip, stepOffPartialBlock, travelAndWait, unwedge, avoidStuckCell, stuckCellCost, travelHomeAndWait, walkToward, equipDigTool, setPickaxeFallback, SWIM_COST, routeEnds, plannedFixtureTouches, plannedHazardDigs, withinGoalRange, ownEscapeCells, boxedInByOwnBlocks, setOwnBlockOracle, doorBlocksPassage } from "./movement.js";
+import { climbToward, creativeFlyToAndWait, digToolKind, thriftyPickaxe, hasRoof, nearestShore, reachableShorePath, stepOffPerch, swimToShore, followPlayer, dropAhead, raceTrip, stepOffPartialBlock, travelAndWait, unwedge, avoidStuckCell, stuckCellCost, travelHomeAndWait, walkToward, equipDigTool, setPickaxeFallback, SWIM_COST, routeEnds, plannedFixtureTouches, plannedHazardDigs, withinGoalRange, ownEscapeCells, boxedInByOwnBlocks, setOwnBlockOracle, doorBlocksPassage } from "./movement.js";
 import { openReachableDoor, configureMovements, walledOffFromHome, withPathfinderDigging } from "./movement.js";
 import prismarineBlock from "prismarine-block";
 import pathfinderPkg from "mineflayer-pathfinder";
@@ -244,6 +244,7 @@ test("home arrival targets a verified interior floor beneath a low roof", async 
       const solid = house ? at.y <= 96 || at.y === 99 || at.y === 102 : at.y <= 97;
       return { position: at, name: solid ? "stone" : "air", boundingBox: solid ? "block" : "empty" };
     },
+    clearControlStates: () => {}, setControlState: () => {}, lookAt: async () => {},
     pathfinder: {
       setMovements: () => {}, stop: () => {}, setGoal: () => {},
       goto: async (goal: { x: number; y: number; z: number; goals?: Array<{ x: number; y: number; z: number }> }) => {
@@ -683,6 +684,21 @@ test("a bot treading water in a cave pool swims to the bank", async () => {
   assert.equal(await swimToShore(bot, { x: 50, z: 0 }), true);
 });
 
+test("a water route to the bank rounds the corner instead of swimming through stone", () => {
+  const water = new Set(["0,59,0", "0,59,1", "1,59,1"]);
+  const bot = {
+    entity: { position: new Vec3(0.5, 59.4, 0.5) },
+    blockAt: (at: Vec3) => {
+      const p = at.floored();
+      const key = `${p.x},${p.y},${p.z}`;
+      const name = water.has(key) ? "water" : (p.x === 2 && p.z === 1 && (p.y >= 59 && p.y <= 61)) ? (p.y === 59 ? "andesite" : "air") : "stone";
+      return { name, position: p, boundingBox: name === "water" || name === "air" ? "empty" : "block" };
+    },
+  } as unknown as Parameters<typeof reachableShorePath>[0];
+  const route = reachableShorePath(bot, { x: 50, z: 0 });
+  assert.deepEqual(route?.map(cell => `${cell.x},${cell.y},${cell.z}`), ["0,59,0", "0,59,1", "1,59,1", "2,60,1"]);
+});
+
 test("a bot on dry ground is not sent swimming", async () => {
   const bot = { entity: { position: new Vec3(4.5, 60, 0.5), onGround: true }, blockAt: poolWorld } as unknown as Parameters<typeof swimToShore>[0];
   assert.equal(await swimToShore(bot, { x: 50, z: 0 }), false);
@@ -1055,6 +1071,7 @@ test("home arrival keeps the interior floor under a tall built roof", async () =
       const name = at.y <= 96 ? "dirt" : house && at.y === 102 ? "oak_planks" : house && at.y === 103 && at.x === 65 && at.z === 51 ? "chest" : "air";
       return { position: at, name, boundingBox: name === "air" ? "empty" : "block" };
     },
+    clearControlStates: () => {}, setControlState: () => {}, lookAt: async () => {},
     pathfinder: {
       setMovements: () => {}, stop: () => {}, setGoal: () => {},
       goto: async (goal: { x: number; y: number; z: number; goals?: Array<{ x: number; y: number; z: number }> }) => {

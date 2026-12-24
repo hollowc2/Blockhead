@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { BreathWatch, centredUnder, CRITICAL_OXYGEN, LOW_OXYGEN, nearestAir, shouldSurface } from "./breath-watch.js";
+import { Vec3 } from "vec3";
+import { BreathWatch, airPath, centredUnder, CRITICAL_OXYGEN, LOW_OXYGEN, nearestAir, shouldSurface } from "./breath-watch.js";
 
 const base = { alive: true, oxygen: 20, headUnderwater: true, pathfinderMoving: false, surfacing: false };
 
@@ -32,6 +33,48 @@ test("under a stone ceiling the nearest air is found to the side", () => {
   assert.deepEqual(nearestAir(cell, { x: 45, y: 57, z: -96 }), { x: 45, y: 59, z: -96 }, "open water overhead still goes up");
   world.set("47,57,-96", "stone"); world.set("45,59,-96", "stone");
   assert.equal(nearestAir(cell, { x: 45, y: 57, z: -96 }), null);
+});
+
+test("the air route rounds a corner instead of pointing at the air through a wall", () => {
+  // 2026-12-24: water at (508,5,343), air at (507,6,341), gravel at
+  // (508,5,342). A straight aim pressed into the gravel for twelve hours.
+  const water = new Set(["0,5,0", "-1,5,0", "-1,5,-1", "-1,5,-2"]);
+  const cell = (x: number, y: number, z: number): string => {
+    const key = `${x},${y},${z}`;
+    if (water.has(key)) return "water";
+    if (key === "-1,6,-2") return "air";
+    return "stone";
+  };
+  const head = { x: 0, y: 5, z: 0 };
+  assert.deepEqual(airPath(cell, head), [
+    { x: -1, y: 5, z: 0 },
+    { x: -1, y: 5, z: -1 },
+    { x: -1, y: 5, z: -2 },
+    { x: -1, y: 6, z: -2 },
+  ]);
+
+  const position = new Vec3(0.5, 4, 0.5);
+  const looks: Vec3[] = [];
+  const bot = {
+    entity: { position },
+    health: 20,
+    oxygenLevel: 4,
+    blockAt: (v: Vec3) => ({ name: cell(Math.floor(v.x), Math.floor(v.y), Math.floor(v.z)) }),
+    lookAt: async (target: Vec3) => { looks.push(target); },
+    setControlState: () => undefined,
+    pathfinder: { isMoving: () => false },
+  } as any;
+  const watch = new BreathWatch({ bot, logger: { warn: () => undefined } as any });
+  watch.check();
+  assert.equal(looks.length, 1);
+  assert.equal(looks[0]!.x, -0.5, "first waypoint is west, around the corner");
+  assert.equal(looks[0]!.y, 5.5);
+  assert.equal(looks[0]!.z, 0.5);
+
+  position.set(-0.5, 4, 0.5); // centred in the west cell
+  watch.check();
+  assert.equal(looks[1]!.x, -0.5);
+  assert.equal(looks[1]!.z, -0.5, "then north along the water route");
 });
 
 test("a control reset mid-surfacing is undone on the next check", () => {
