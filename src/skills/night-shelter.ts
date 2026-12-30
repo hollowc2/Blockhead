@@ -135,6 +135,18 @@ const LEAVE_AFTER_TICK = 1_500;
 const LEAVE_ANYWAY_TICK = 4_000;
 /** Hostiles this close to the pocket keep the bot sealed in. */
 const EXIT_THREAT_RADIUS = 16;
+/** Vertical limit for exit threat checks: mobs farther above/below are in another cave layer. */
+export const EXIT_THREAT_VERTICAL = 8;
+
+/** True when a mob is close enough both horizontally/3D and vertically to threaten a shelter exit. */
+export function mobThreatensExit(
+  self: { x: number; y: number; z: number },
+  mob: { x: number; y: number; z: number },
+  radius: number,
+  maxDy = EXIT_THREAT_VERTICAL,
+): boolean {
+  return Math.abs(mob.y - self.y) <= maxDy && Math.hypot(mob.x - self.x, mob.y - self.y, mob.z - self.z) <= radius;
+}
 
 /**
  * Mobs the sun does not burn: "leave anyway by mid-morning" assumed undead.
@@ -437,9 +449,15 @@ export class NightShelterRunner {
     data.sheltered = true;
 
     // Wait out the night, sealed in.
+    let lastHoldReason: string | null = null;
     while (bot.health < healUntilHealth || isThundering(bot) || !shelterCanLeave(bot.time.timeOfDay, this.hostileNearby(), this.daylightHold())) {
       this.checkInterrupt();
       if (this.stopRequested) return this.interrupted(data);
+      const reason = this.holdReason(healUntilHealth);
+      if (reason !== null && reason !== lastHoldReason) {
+        lastHoldReason = reason;
+        this.opts.logger.info({ reason, timeOfDay: bot.time.timeOfDay, health: bot.health }, "night shelter: holding");
+      }
       if (bot.health >= healUntilHealth && this.opts.ownerWorkPending?.() === true) {
         this.opts.logger.info("night shelter: owner work is waiting; leaving the shelter early");
         break;
@@ -789,19 +807,30 @@ export class NightShelterRunner {
     return now - this.daylightHoldSince < this.daylightHoldMs;
   }
 
+  /** Short label explaining why the shelter is staying shut, or null when clear to leave. */
+  private holdReason(healUntilHealth: number): string | null {
+    const bot = this.opts.bot;
+    if (bot.health < healUntilHealth) return "healing";
+    if (isThundering(bot)) return "thunder";
+    if (isShelterNight(bot.time.timeOfDay) || bot.time.timeOfDay < LEAVE_AFTER_TICK) return "night";
+    if (this.daylightHold()) return "daylight_proof";
+    if (this.hostileNearby() && bot.time.timeOfDay < LEAVE_ANYWAY_TICK) return "hostiles";
+    return null;
+  }
+
   /** A hostile the sun will not burn (see `DAYLIGHT_PROOF_MOBS`) near the pocket. */
   private daylightProofNearby(): boolean {
     const self = this.opts.bot.entity?.position;
     if (self === undefined || self === null) return false;
     return Object.values(this.opts.bot.entities).some((entity) => isMobEntity(entity) && DAYLIGHT_PROOF_MOBS.has(entity.name ?? "")
-      && entity.position !== undefined && entity.position.distanceTo(self) <= DAYLIGHT_PROOF_RADIUS);
+      && entity.position !== undefined && mobThreatensExit(self, entity.position, DAYLIGHT_PROOF_RADIUS));
   }
 
   private hostileNearby(): boolean {
     const self = this.opts.bot.entity?.position;
     if (self === undefined || self === null) return false;
     return Object.values(this.opts.bot.entities).some((entity) => isMobEntity(entity) && HOSTILE_MOB_NAMES.has(entity.name ?? "")
-      && entity.position !== undefined && entity.position.distanceTo(self) <= EXIT_THREAT_RADIUS);
+      && entity.position !== undefined && mobThreatensExit(self, entity.position, EXIT_THREAT_RADIUS));
   }
 
   private checkInterrupt(): void {

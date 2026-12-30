@@ -506,3 +506,29 @@ test("digIn falls back to a surface hut when the chosen dig spot is unreachable"
   assert.equal(result, null, "fallback hut success should return null");
   assert.deepEqual(hutSite, { x: 0, y: 64, z: 0 });
 });
+
+test("mobThreatensExit ignores mobs in other vertical cave layers", async () => {
+  const { mobThreatensExit, EXIT_THREAT_VERTICAL, DAYLIGHT_PROOF_RADIUS } = await import("./night-shelter.js");
+  const self = { x: 499, y: 37, z: 334 };
+  assert.equal(mobThreatensExit(self, { x: 505, y: 37 + EXIT_THREAT_VERTICAL, z: 334 }, DAYLIGHT_PROOF_RADIUS), true);
+  assert.equal(mobThreatensExit(self, { x: 500, y: 37 + EXIT_THREAT_VERTICAL + 4, z: 334 }, DAYLIGHT_PROOF_RADIUS), false, "12 blocks above is another layer");
+  assert.equal(mobThreatensExit(self, { x: 500, y: 37 - EXIT_THREAT_VERTICAL - 4, z: 334 }, DAYLIGHT_PROOF_RADIUS), false, "12 blocks below is another layer");
+  assert.equal(mobThreatensExit(self, { x: 530, y: 37, z: 334 }, DAYLIGHT_PROOF_RADIUS), false, "outside radius");
+});
+
+test("a creeper or pillager 12 blocks above the pocket does not hold the shelter shut by day", async () => {
+  const bot = {
+    entity: { position: new Vec3(0, 37, 0) }, health: 20, food: 20, time: { timeOfDay: 6_000 },
+    entities: {
+      1: { type: "hostile", name: "creeper", position: new Vec3(2, 49, 0), isValid: true },
+      2: { type: "hostile", name: "pillager", position: new Vec3(0, 25, 2), isValid: true },
+    },
+    blockAt: (at: Vec3) => ({ name: at.x === 0 && at.z === 0 && (at.y === 37 || at.y === 38) ? "air" : "stone" }),
+  } as unknown as Bot;
+  const runner = new NightShelterRunner({ bot, logger: pino({ level: "silent" }) });
+  let left = false;
+  (runner as unknown as { breakOut(): Promise<null> }).breakOut = async () => { left = true; return null; };
+  const result = await runner.run();
+  assert.equal(left, true);
+  assert.equal(result.ok, true);
+});
