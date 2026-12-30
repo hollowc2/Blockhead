@@ -17,26 +17,26 @@
       </svg>
       <div>
         <h1>CobbleBob</h1>
-        <p class="subtitle">Blockhead autonomous agent · live</p>
+        <p class="subtitle">Autonomous Minecraft survival</p>
       </div>
     </div>
     <div class="topbar-end">
       <div id="viewSwitch" class="view-switch" role="group" aria-label="Screen layout">
         <button type="button" data-view="watch" aria-pressed="true" title="The world fills the screen">Watch</button>
-        <button type="button" data-view="manage" aria-pressed="false" title="A small preview; the panel gets the screen">Manage</button>
+        <button type="button" data-view="manage" aria-pressed="false" title="Show a smaller preview and bring the side panel into view">Manage</button>
       </div>
       <div class="viewer-choices" data-public hidden role="group" aria-label="Viewing mode">
         <button id="mode3d" type="button" aria-pressed="true">3D view</button>
         <button id="modeLight" type="button" aria-pressed="false">Lightweight</button>
         <button id="pause3d" type="button">Pause 3D</button>
-        <button id="viewerHelp" type="button" aria-expanded="true" aria-controls="firstHelp">Help</button>
+        <button id="viewerHelp" type="button" aria-expanded="false" aria-controls="firstHelp">Help</button>
       </div>
       <div id="connection" class="pill pill-wait" role="status"><i class="dot"></i><span id="connectionText">Connecting…</span></div>
     </div>
   </header>
 
   <main class="layout">
-    <section class="stage" id="stage">
+    <section class="stage" id="stage" aria-label="Live Minecraft camera">
       <iframe title="CobbleBob Minecraft viewer"></iframe>
 
       <div class="hud hud-top" data-live="bot">
@@ -47,14 +47,17 @@
         <div id="statusChip" class="chip status-chip" data-public data-activity="offline" hidden><i class="status-dot" aria-hidden="true"></i><span id="statusChipLabel">Offline</span></div>
       </div>
       <div class="stage-tools">
-        <button id="findBob" class="icon-btn" type="button" aria-label="Find CobbleBob" title="Find CobbleBob (R)">
+        <button id="findBob" class="icon-btn" type="button" aria-label="Orbit around CobbleBob" title="Orbit around CobbleBob (R)">
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
+          <span class="camera-label" aria-hidden="true">Orbit</span>
         </button>
         <button id="povToggle" class="icon-btn" type="button" aria-label="See through CobbleBob's eyes" aria-pressed="false" title="CobbleBob's eyes (V)">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+          <span class="camera-label" aria-hidden="true">POV</span>
         </button>
         <button id="followToggle" class="icon-btn" type="button" aria-label="Follow behind CobbleBob" aria-pressed="false" title="Follow CobbleBob (T)">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h12v10H3z"/><path d="m15 10 6-3v10l-6-3"/></svg>
+          <span class="camera-label" aria-hidden="true">Follow</span>
         </button>
         <button id="fullscreen" class="icon-btn" type="button" aria-label="Toggle fullscreen" title="Fullscreen (F)">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
@@ -186,9 +189,9 @@
       </article>
 
       <article id="firstHelp" class="card" data-tab="live" data-public hidden>
-        <h2>Meet CobbleBob <button id="dismissHelp" class="link-btn" type="button">Dismiss</button></h2>
-        <p class="sub">Bob is an autonomous Minecraft companion, gathering, building and surviving. Ask about his health, time or general activity. Gestures open only when he is idle and safe; he may be busy or refuse.</p>
-        <p class="sub">Drag with one finger to orbit; pinch to zoom and use two fingers to pan. Find Bob recenters the camera. Lightweight uses no 3D seat. Hidden tabs release their seat after a minute; visible watchers can keep watching without clicking.</p>
+        <h2>Camera help <button id="dismissHelp" class="link-btn" type="button">Close</button></h2>
+        <p class="sub">Follow tracks Bob as he moves. POV shows what he sees. In Orbit, drag to look around, scroll or pinch to zoom, and right-drag or use two fingers to pan.</p>
+        <p class="sub">Lightweight shows updates without loading the 3D world. Hidden tabs release their 3D seat after a minute.</p>
       </article>
       <article id="statusCard" class="card spectate" data-tab="live" data-public hidden data-live="bot" data-activity="offline">
         <h2>Right now</h2>
@@ -202,9 +205,8 @@
         <p id="statusDetail" class="sub">CobbleBob isn't connected to the world right now.</p>
       </article>
 
-      <article class="card" data-tab="live" data-public hidden>
+      <article class="card public-conversation" data-tab="live" data-public hidden>
         <h2>Ask CobbleBob</h2>
-        <p class="sub">Answers about Bob's public status. Gestures are available only when Bob is idle and safe. Shared cooldowns apply.</p>
         <ol id="publicHistory" class="public-history" aria-label="This tab’s questions and answers"></ol>
         <button id="clearPublicHistory" type="button" class="link-btn">Clear history</button>
         <div id="publicSuggestions" class="chat-quick"><button type="button">How is your health?</button><button type="button">What time is it?</button><button type="button">What are you doing?</button></div>
@@ -213,6 +215,7 @@
           <button id="publicAsk" aria-describedby="questionNote" type="submit" disabled>Ask</button>
         </form>
         <p id="questionNote" class="avail-note" hidden></p>
+        <h3>Send a gesture</h3>
         <div id="publicActions" class="chat-quick" aria-describedby="actionNote" role="group" aria-label="Public gestures">
           <button type="button" aria-describedby="actionNote" data-action="hello" disabled>Say hello</button>
           <button type="button" aria-describedby="actionNote" data-action="wave" disabled>Wave</button>
@@ -220,7 +223,7 @@
           <button type="button" aria-describedby="actionNote" data-action="look_right" disabled>Look right</button>
         </div>
         <p id="actionNote" class="avail-note" hidden></p>
-        <p id="publicReply" class="sub" role="status" aria-live="polite">Public interactions are unavailable.</p>
+        <p id="publicReply" class="sub" role="status" aria-live="polite"></p>
       </article>
 
       <article class="card world" data-tab="live" data-public hidden data-live="bot">
@@ -231,7 +234,6 @@
           <div><dt>Dimension</dt><dd id="dimensionPublic">—</dd></div>
           <div><dt>Time</dt><dd id="timePublic">—</dd></div>
         </dl>
-        <p class="sub">A read-only window into an autonomous Minecraft agent. CobbleBob is gathering, building and surviving on its own.</p>
       </article>
 
       <article class="card" data-tab="jobs" data-private data-live="server">

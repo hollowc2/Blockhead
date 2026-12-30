@@ -294,6 +294,8 @@ import { ViewerSession, retryUntil, frameToken } from "./viewer-session.mjs";
     selectTab(allowed.includes(wanted) ? wanted : "live");
     if (!isPublic) { checkVisit(); viewerSession.setMode("3d"); }
     else {
+      document.querySelector('#viewSwitch [data-view="manage"]').textContent = "Details";
+      setView("follow");
       $("firstHelp").hidden = helpDismissed;
       $("viewerHelp").setAttribute("aria-expanded", String(!helpDismissed));
     }
@@ -533,7 +535,7 @@ import { ViewerSession, retryUntil, frameToken } from "./viewer-session.mjs";
   // after clicking the 3D view; forward R (and the button) into the frame.
   let viewerFrame = document.querySelector(".stage iframe");
   let rememberedMode = "3d", helpDismissed = false;
-  try { rememberedMode = localStorage.getItem("cobblebob.mode") === "lightweight" ? "lightweight" : "3d"; helpDismissed = localStorage.getItem("cobblebob.help") === "dismissed"; } catch {}
+  try { rememberedMode = localStorage.getItem("cobblebob.mode") === "lightweight" ? "lightweight" : "3d"; helpDismissed = localStorage.getItem("cobblebob.help") !== "open"; } catch { helpDismissed = true; }
   const VIEWER_COPY = {
     loading: ["Loading viewer", "Checking Bob's status…"], connecting: ["Connecting to 3D", "Reserving a viewing seat…"],
     "loading-world": ["Loading the world", "Connected to 3D. Waiting for the first rendered scene…"],
@@ -578,7 +580,11 @@ import { ViewerSession, retryUntil, frameToken } from "./viewer-session.mjs";
   $("retry3d").addEventListener("click", () => viewerSession.retry());
   const setHelp = dismissed => { helpDismissed = dismissed; $("firstHelp").hidden = dismissed; $("viewerHelp").setAttribute("aria-expanded", String(!dismissed)); try { localStorage.setItem("cobblebob.help", dismissed ? "dismissed" : "open"); } catch {} };
   $("dismissHelp").addEventListener("click", () => setHelp(true));
-  $("viewerHelp").addEventListener("click", () => setHelp(!helpDismissed));
+  $("viewerHelp").addEventListener("click", () => {
+    if (helpDismissed) selectTab("live");
+    setHelp(!helpDismissed);
+    if (!helpDismissed) $("firstHelp").scrollIntoView({ block: "nearest" });
+  });
   window.addEventListener("message", event => viewerSession.message(event.source, event.origin, event.data));
   window.addEventListener("pagehide", () => viewerSession.stop(), { once: true });
   document.addEventListener("visibilitychange", async () => {
@@ -597,6 +603,7 @@ import { ViewerSession, retryUntil, frameToken } from "./viewer-session.mjs";
   }
   function setView(mode) {
     view = mode;
+    $("findBob").setAttribute("aria-pressed", String(mode === "orbit"));
     for (const [name, button] of Object.entries(viewButtons)) button.setAttribute("aria-pressed", String(name === mode));
     sendView();
   }

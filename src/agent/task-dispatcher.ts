@@ -323,7 +323,11 @@ export class TaskDispatcher {
       this.settleResult(task, result);
     } catch (err) {
       const message = `execution threw: ${String(err)}`;
-      this.opts.logger.error({ err: String(err), taskId: task.id }, "task execution threw");
+      if (scheduler.interruptPending && signal.aborted && isAbortError(err)) {
+        this.opts.logger.info({ taskId: task.id }, "task execution interrupted");
+      } else {
+        this.opts.logger.error({ err: String(err), taskId: task.id }, "task execution threw");
+      }
       if (scheduler.isActiveRun(task, signal)) {
         await stopWorldPrimitives(this.opts.bot);
         if (!scheduler.isActiveRun(task, signal)) return;
