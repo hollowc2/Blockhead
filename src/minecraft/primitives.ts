@@ -65,10 +65,51 @@ function windowBlockName(window: object): string | undefined {
   return (window as BoundWindow).__worldMutationBlockName;
 }
 
+/** Generous for a held-item swap: one click round-trip plus a resync. */
+const EQUIP_TIMEOUT_MS = 5_000;
+/** Brief yield so a dig or block placement does not cancel an in-flight meal. */
+const AUTO_EAT_YIELD_MS = 2_500;
+const AUTO_EAT_POLL_MS = 50;
+
+/** Wait briefly for an in-flight auto-eat meal to finish before swapping hands. */
+async function waitForAutoEat(bot: Bot, signal: AbortSignal): Promise<void> {
+  const autoEat = bot.autoEat as unknown as {
+    isEating?: boolean;
+    on?: (event: string, fn: () => void) => void;
+    off?: (event: string, fn: () => void) => void;
+  } | undefined;
+  if (autoEat?.isEating !== true || signal.aborted) return;
+  await new Promise<void>((resolve) => {
+    let done = false;
+    const finish = (): void => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      clearInterval(poll);
+      autoEat.off?.("eatFinish", finish);
+      autoEat.off?.("eatFail", finish);
+      signal.removeEventListener("abort", finish);
+      resolve();
+    };
+    const timer = setTimeout(finish, AUTO_EAT_YIELD_MS);
+    const poll = setInterval(() => {
+      if (autoEat.isEating !== true || signal.aborted) finish();
+    }, AUTO_EAT_POLL_MS);
+    autoEat.on?.("eatFinish", finish);
+    autoEat.on?.("eatFail", finish);
+    signal.addEventListener("abort", finish, { once: true });
+    if (autoEat.isEating !== true || signal.aborted) finish();
+  });
+}
+
 /** Small, lease-bound adapters for Mineflayer mutations with no higher-level orchestration. */
 export async function equipItem(bot: Bot, item: Item, signal?: AbortSignal): Promise<void> {
   const lease = requireWorldActionLease(signal); signal ??= lease.signal;
   beforeMutation(lease, "equipment");
+  if (!/_sword$/.test(item.name) && (bot as { pvp?: { target?: unknown } }).pvp?.target == null) {
+    await waitForAutoEat(bot, signal);
+    throwIfAborted(signal);
+  }
   // `bot.equip` waits for the server's inventory confirmation and never times
   // out; on 1.21 that update can be lost, and an unbounded equip wedged the
   // bootstrap hunt for 23 minutes next to a pig.
@@ -85,12 +126,11 @@ export async function equipItem(bot: Bot, item: Item, signal?: AbortSignal): Pro
   throwIfAborted(signal);
 }
 
-/** Generous for a held-item swap: one click round-trip plus a resync. */
-const EQUIP_TIMEOUT_MS = 5_000;
-
 export async function equipToolForBlock(bot: Bot, block: Parameters<NonNullable<Bot["tool"]>["equipForBlock"]>[0], signal?: AbortSignal): Promise<void> {
   const lease = requireWorldActionLease(signal); signal ??= lease.signal;
   beforeMutation(lease, "equipment", blockPoint(block), block.name);
+  await waitForAutoEat(bot, signal);
+  throwIfAborted(signal);
   await raceAbort(bot.tool.equipForBlock(block), signal, { timeoutMs: EQUIP_TIMEOUT_MS, label: "equip" });
   throwIfAborted(signal);
 }

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { WorldActionExecutor } from "../agent/world-actions.js";
 import { EventEmitter } from "node:events";
-import { craftRecipe, deposit, openContainer, placeBlock } from "./primitives.js";
+import { craftRecipe, deposit, equipItem, equipToolForBlock, openContainer, placeBlock } from "./primitives.js";
 import { placeItemAt, type PlacementSpot } from "./world.js";
 
 test("a hanging container mutation retains the lease until the plugin settles", async () => {
@@ -175,4 +175,61 @@ test("a placement waits for the server to take the block out of the hand", async
   assert.equal(inventory.slots[36], null);
   assert.ok(Date.now() - started >= 25);
   assert.equal(inventory.listenerCount("updateSlot"), 0);
+});
+
+test("equipToolForBlock waits for an in-flight auto-eat meal to finish", async () => {
+  const executor = new WorldActionExecutor();
+  const autoEat = Object.assign(new EventEmitter(), { isEating: true });
+  const events: string[] = [];
+  const bot = {
+    autoEat,
+    tool: { equipForBlock: async () => { events.push("equip"); } },
+  } as any;
+  const run = executor.run("tool-waits-eat", new AbortController().signal, () =>
+    equipToolForBlock(bot, { name: "stone", position: { x: 1, y: 64, z: 1 } } as any));
+  await new Promise<void>((resolve) => setTimeout(resolve, 25));
+  assert.deepEqual(events, [], "tool equip waits while autoEat.isEating is true");
+  autoEat.isEating = false;
+  autoEat.emit("eatFinish");
+  await run;
+  assert.deepEqual(events, ["equip"]);
+  assert.equal(autoEat.listenerCount("eatFinish"), 0);
+  assert.equal(autoEat.listenerCount("eatFail"), 0);
+});
+
+test("equipItem yields for non-sword items during auto-eat, skips yield for swords, and respects abort", async () => {
+  const executor = new WorldActionExecutor();
+  const autoEat = Object.assign(new EventEmitter(), { isEating: true });
+  const equipped: string[] = [];
+  const cobble = { name: "cobblestone", slot: 36 } as any;
+  const sword = { name: "iron_sword", slot: 37 } as any;
+  const bot = {
+    autoEat,
+    inventory: { items: () => [cobble, sword] },
+    equip: async (item: { name: string }) => { equipped.push(item.name); },
+  } as any;
+
+  // Sword skips yield immediately.
+  await executor.run("sword-skips-eat", new AbortController().signal, () => equipItem(bot, sword));
+  assert.deepEqual(equipped, ["iron_sword"]);
+
+  // Non-sword waits for eatFinish.
+  const cobbleRun = executor.run("cobble-waits-eat", new AbortController().signal, () => equipItem(bot, cobble));
+  await new Promise<void>((resolve) => setTimeout(resolve, 25));
+  assert.deepEqual(equipped, ["iron_sword"]);
+  autoEat.isEating = false;
+  autoEat.emit("eatFinish");
+  await cobbleRun;
+  assert.deepEqual(equipped, ["iron_sword", "cobblestone"]);
+
+  // Abort during yield throws without calling bot.equip.
+  autoEat.isEating = true;
+  const controller = new AbortController();
+  const abortRun = executor.run("cobble-abort-eat", controller.signal, () => equipItem(bot, cobble, controller.signal));
+  await new Promise<void>((resolve) => setTimeout(resolve, 15));
+  controller.abort(new Error("cancelled while eating"));
+  await assert.rejects(abortRun, /cancelled while eating|aborted/i);
+  assert.deepEqual(equipped, ["iron_sword", "cobblestone"]);
+  assert.equal(autoEat.listenerCount("eatFinish"), 0);
+  assert.equal(autoEat.listenerCount("eatFail"), 0);
 });
