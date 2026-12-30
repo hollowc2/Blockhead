@@ -988,6 +988,8 @@ export function hasRoof(bot: Bot, position: Vec3): boolean {
 const MAX_GOAL_CHANGES = 3;
 /** Perch rescues one trip may make before it reports no progress. */
 const MAX_PERCH_RESCUES = 2;
+/** Replans after `raceTrip` marks a stalled move avoided before falling back to blind walking. */
+const MAX_STALL_RETRIES = 3;
 /** Hard cap for a perch rescue; fall damage still has to leave the bot above RESCUE_MIN_HEALTH. */
 const RESCUE_MAX_DROP = 13;
 /** Health a perch rescue must retain after its predicted fall damage. */
@@ -2413,6 +2415,7 @@ async function travelHomeAndWaitImpl(bot: Bot, home: HomeLocation, options: Trav
   let legNumber = 0;
   let noProgressLegs = 0;
   let perchRescues = 0;
+  let stallRetries = 0;
   let doorsOpened = 0;
   let goalChanges = 0;
   while (!atHome(bot.entity?.position)) {
@@ -2537,6 +2540,14 @@ async function travelHomeAndWaitImpl(bot: Bot, home: HomeLocation, options: Trav
         perchRescues += 1;
         noProgressLegs = 0;
         distance = Math.hypot((bot.entity?.position.x ?? home.x) - home.x, (bot.entity?.position.z ?? home.z) - home.z);
+        continue;
+      }
+      // raceTrip installed an avoidance cost for the stalled move; replan with
+      // the pathfinder before falling back to blind walkToward.
+      if (result.status === "failed" && result.reason === "path.stalled" && stallRetries < MAX_STALL_RETRIES && Date.now() < deadline) {
+        stallRetries += 1;
+        distance = Math.hypot((bot.entity?.position.x ?? home.x) - home.x, (bot.entity?.position.z ?? home.z) - home.z);
+        logger.info({ leg: legNumber, attempt: stallRetries, position: bot.entity?.position, goal }, "home route leg stalled; replanning around avoided cell");
         continue;
       }
       // Pathfinder failed this leg. Try a dumb-walk toward home before
@@ -2893,6 +2904,7 @@ async function travelAndWaitImpl(bot: Bot, location: Location, options: TravelWa
   // Short trips fit in one leg and skip the decomposition overhead.
   if (initialDistance <= TRAVEL_LEG_LENGTH) {
     const deadline = Date.now() + (options.timeoutMs ?? DEFAULT_TRAVEL_TIMEOUT_MS);
+    let stallRetries = 0;
     for (let attempt = 0; ; attempt++) {
       if (signal.aborted || options.shouldAbort?.() === true) return { status: "aborted" };
       const remaining = deadline - Date.now();
@@ -2917,6 +2929,11 @@ async function travelAndWaitImpl(bot: Bot, location: Location, options: TravelWa
         const left = now === undefined ? Infinity : Math.hypot(now.x - location.x, now.y - location.y, now.z - location.z);
         if (left > range + 1) return { status: "failed", error: `pathfinder reported arrival ${left.toFixed(1)} blocks from the goal`, reason: "path.false_arrival" };
       }
+      if (result.status === "failed" && result.reason === "path.stalled" && stallRetries < MAX_STALL_RETRIES && Date.now() < deadline) {
+        stallRetries += 1;
+        logger.info({ attempt: stallRetries, position: bot.entity?.position, location }, "travel route stalled; replanning around avoided cell");
+        continue;
+      }
       if (attempt >= 2 || !isNoPath(result) || !await openReachableDoor(bot, signal)) return result;
     }
   }
@@ -2930,6 +2947,7 @@ async function travelAndWaitImpl(bot: Bot, location: Location, options: TravelWa
   let legNumber = 0;
   let noProgressLegs = 0;
   let perchRescues = 0;
+  let stallRetries = 0;
   let doorsOpened = 0;
   while (distance > range) {
     if (signal.aborted || options.shouldAbort?.() === true) return { status: "aborted" };
@@ -2991,6 +3009,15 @@ async function travelAndWaitImpl(bot: Bot, location: Location, options: TravelWa
         noProgressLegs = 0;
         const now = bot.entity?.position ?? current.position;
         distance = Math.hypot(now.x - location.x, now.y - location.y, now.z - location.z);
+        continue;
+      }
+      // raceTrip installed an avoidance cost for the stalled move; replan with
+      // the pathfinder before falling back to blind walkToward.
+      if (result.status === "failed" && result.reason === "path.stalled" && stallRetries < MAX_STALL_RETRIES && Date.now() < deadline) {
+        stallRetries += 1;
+        const now = bot.entity?.position ?? current.position;
+        distance = Math.hypot(now.x - location.x, now.y - location.y, now.z - location.z);
+        logger.info({ leg: legNumber, attempt: stallRetries, position: bot.entity?.position, goal }, "travel route leg stalled; replanning around avoided cell");
         continue;
       }
       // Pathfinder failed. Fall back to dumb-walk toward the destination.

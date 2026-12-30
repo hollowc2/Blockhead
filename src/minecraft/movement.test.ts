@@ -1774,3 +1774,78 @@ test("raceTrip logs each built-block touch only once per trip across repeated pa
   assert.deepEqual(warns[0]!.touched?.map((t) => `${t.action}:${t.at}`), ["place:2,64,0"]);
   assert.deepEqual(warns[1]!.touched?.map((t) => `${t.action}:${t.at}`), ["place:3,64,0"]);
 });
+
+test("travelHomeAndWait and travelAndWait replan around avoided cells after path.stalled", async () => {
+  const mcData = minecraftData("1.21.4");
+  // 1. travelHomeAndWait replans after 4 stuck resets
+  {
+    const emitter = new EventEmitter();
+    const pos = new Vec3(512.3, 70, 335.5);
+    let trips = 0;
+    const bot = Object.assign(emitter, {
+      entity: { position: pos, onGround: true, velocity: new Vec3(0, 0, 0) },
+      game: { dimension: "overworld", gameMode: "survival" },
+      registry: mcData,
+      inventory: { items: () => [] },
+      blockAt: (at: Vec3) => ({ name: Math.floor(at.y) <= 69 ? "grass_block" : "air", boundingBox: Math.floor(at.y) <= 69 ? "block" : "empty" }),
+      pathfinder: {
+        setMovements: () => {}, stop: () => {}, setGoal: () => {}, isMoving: () => true,
+        goto: () => {
+          trips += 1;
+          if (trips === 1) {
+            return new Promise<void>(() => {
+              setImmediate(() => {
+                emitter.emit("path_update", { status: "partial", path: [{ x: 511, y: 71, z: 335, toBreak: [], toPlace: [] }] });
+                for (let i = 0; i < 4; i++) emitter.emit("path_reset", "stuck");
+              });
+            });
+          }
+          pos.set(499.5, 71, 340.5);
+          return Promise.resolve();
+        },
+      },
+    }) as never;
+    const signal = new AbortController().signal;
+    const res = await new WorldActionExecutor().run("test-home-stall-replan", signal, (lease) =>
+      travelHomeAndWait(bot, { x: 499, y: 71, z: 340, dimension: "overworld" }, { signal: lease.signal, timeoutMs: 5_000 }),
+    );
+    assert.equal(res.status, "arrived");
+    assert.equal(trips, 2, "should replan once after path.stalled instead of falling back");
+  }
+
+  // 2. travelAndWait (short trip) replans after 4 stuck resets
+  {
+    const emitter = new EventEmitter();
+    const pos = new Vec3(10.5, 64, 10.5);
+    let trips = 0;
+    const bot = Object.assign(emitter, {
+      entity: { position: pos, onGround: true, velocity: new Vec3(0, 0, 0) },
+      game: { dimension: "overworld", gameMode: "survival" },
+      registry: mcData,
+      inventory: { items: () => [] },
+      blockAt: (at: Vec3) => ({ name: Math.floor(at.y) <= 63 ? "grass_block" : "air", boundingBox: Math.floor(at.y) <= 63 ? "block" : "empty" }),
+      pathfinder: {
+        setMovements: () => {}, stop: () => {}, setGoal: () => {}, isMoving: () => true,
+        goto: () => {
+          trips += 1;
+          if (trips === 1) {
+            return new Promise<void>(() => {
+              setImmediate(() => {
+                emitter.emit("path_update", { status: "partial", path: [{ x: 11, y: 65, z: 10, toBreak: [], toPlace: [] }] });
+                for (let i = 0; i < 4; i++) emitter.emit("path_reset", "stuck");
+              });
+            });
+          }
+          pos.set(18.5, 64, 10.5);
+          return Promise.resolve();
+        },
+      },
+    }) as never;
+    const signal = new AbortController().signal;
+    const res = await new WorldActionExecutor().run("test-short-stall-replan", signal, (lease) =>
+      travelAndWait(bot, { x: 18, y: 64, z: 10 }, { range: 1, signal: lease.signal, timeoutMs: 5_000 }),
+    );
+    assert.equal(res.status, "arrived");
+    assert.equal(trips, 2, "short trip should replan once after path.stalled");
+  }
+});
