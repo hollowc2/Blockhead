@@ -1849,3 +1849,36 @@ test("travelHomeAndWait and travelAndWait replan around avoided cells after path
     assert.equal(trips, 2, "short trip should replan once after path.stalled");
   }
 });
+
+test("transitFallbackY and unloaded home transit legs aim at the higher altitude", async () => {
+  const { transitFallbackY } = await import("./movement.js");
+  assert.equal(transitFallbackY(-28, 71), 71);
+  assert.equal(transitFallbackY(71, -28), 71);
+  assert.equal(transitFallbackY(64.8, 63.2), 64);
+
+  const mcData = minecraftData("1.21.4");
+  const goalsSeen: Array<{ x: number; y: number; z: number }> = [];
+  const pos = new Vec3(592.5, -28, 335.5);
+  const bot = {
+    entity: { position: pos, onGround: true, velocity: new Vec3(0, 0, 0) },
+    game: { dimension: "overworld", gameMode: "survival" },
+    registry: mcData,
+    inventory: { items: () => [] },
+    blockAt: () => null, // unloaded transit and home columns
+    pathfinder: {
+      setMovements: () => {}, stop: () => {}, setGoal: () => {}, isMoving: () => true,
+      goto: async (goal: { x: number; y: number; z: number }) => {
+        goalsSeen.push({ x: goal.x, y: goal.y, z: goal.z });
+        pos.set(499.5, 71, 340.5);
+      },
+    },
+    on: () => {}, removeListener: () => {}, off: () => {},
+  } as never;
+  const signal = new AbortController().signal;
+  const res = await new WorldActionExecutor().run("test-unloaded-transit-y", signal, (lease) =>
+    travelHomeAndWait(bot, { x: 499, y: 71, z: 340, dimension: "overworld" }, { signal: lease.signal, timeoutMs: 5_000 }),
+  );
+  assert.equal(res.status, "arrived");
+  assert.ok(goalsSeen.length >= 1);
+  assert.equal(goalsSeen[0]!.y, 71, "unloaded transit leg from y=-28 toward home y=71 must aim at y=71, not -28");
+});

@@ -2124,6 +2124,11 @@ export function homeApproachCells(bot: Bot, home: HomeLocation, standingY: numbe
  * surface (the bot can swim there; a lake bed was y=44 under the land).
  * Falls back to the bot-relative scan when the column is not loaded.
  */
+/** Fallback altitude for an unloaded transit column: never tunnel deep when either end is higher. */
+export function transitFallbackY(currentY: number, targetY: number): number {
+  return Math.max(Math.floor(currentY), Math.floor(targetY));
+}
+
 export function legSurfaceY(bot: Bot, x: number, z: number, fallback: number): number {
   if (typeof bot.blockAt !== "function") return fallback;
   const bx = Math.floor(x);
@@ -2431,8 +2436,10 @@ async function travelHomeAndWaitImpl(bot: Bot, home: HomeLocation, options: Trav
     const goalX = current.position.x + (home.x - current.position.x) * fraction;
     const goalZ = current.position.z + (home.z - current.position.z) * fraction;
     // The leg ends at the goal column's surface, not the bot's own altitude:
-    // 48 blocks away the ground can be 20+ blocks higher or lower.
-    const transitY = legSurfaceY(bot, goalX, goalZ, Math.floor(current.position.y));
+    // 48 blocks away the ground can be 20+ blocks higher or lower. When the
+    // transit column is unloaded, aim at the higher end so a deep bot climbs
+    // instead of tunnelling through solid deepslate.
+    const transitY = legSurfaceY(bot, goalX, goalZ, transitFallbackY(current.position.y, homeSurfaceY));
     if (skyHomeY === null) {
       skyHomeY = skySurfaceY(bot, home.x, home.z);
       if (skyHomeY !== null) homeSurfaceY = homeStandingY(bot, home, skyHomeY);
@@ -2967,7 +2974,7 @@ async function travelAndWaitImpl(bot: Bot, location: Location, options: TravelWa
     // The goal column's own surface: at the bot's altitude a leg across a
     // valley ended in mid-air, the pathfinder bridged out on dirt, and the
     // walk fallback stepped off the bridge (25-block fall, death 3).
-    const transitY = legSurfaceY(bot, goalX, goalZ, Math.floor(current.position.y));
+    const transitY = legSurfaceY(bot, goalX, goalZ, transitFallbackY(current.position.y, location.y));
     const goal: Location = {
       x: goalX,
       y: finalLeg ? location.y : transitY,
