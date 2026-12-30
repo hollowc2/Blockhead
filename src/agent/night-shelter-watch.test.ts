@@ -41,3 +41,29 @@ test("walled in, a pending dusk return is cancelled so the trip home does not di
     assert.equal(scheduler.queued.some((task) => task.id === again.id), true, "in the open the trip home stands");
   } finally { watch.detach(); db.close(); }
 });
+
+test("NightShelterWatch does not enqueue a duplicate shelter when heal-in-shelter is already queued or active", () => {
+  const db = new AppDatabase(":memory:");
+  db.runMigrations(MIGRATIONS);
+  const bus = new EventBus();
+  const scheduler = new Scheduler({ bus, tasks: new TasksRepository(db) });
+  const bot = {
+    entity: { position: { x: 499.5, y: 37, z: 334.5 } },
+    health: 20,
+    time: { timeOfDay: 13_500 },
+    game: { dimension: "overworld" },
+    isSleeping: false,
+    blockAt: () => ({ name: "air", boundingBox: "empty" }),
+  } as never;
+  const state = { home: { x: 499, y: 71, z: 340, dimension: "overworld" } } as never;
+  const watch = new NightShelterWatch({ bot, bus, scheduler, state, config: {} as never, logger: pino({ level: "silent" }), now: () => 0 });
+  try {
+    scheduler.enqueue({ type: "night_shelter", priority: TaskPriority.INTERRUPT, source: "maintenance", objective: "heal", parameters: {}, workKey: "heal-in-shelter" });
+    watch.check();
+    assert.equal(scheduler.queued.filter((t) => t.type === "night_shelter").length, 1, "queued heal-in-shelter suppresses duplicate night_shelter");
+    scheduler.claim();
+    watch.check();
+    assert.equal(scheduler.active?.workKey, "heal-in-shelter");
+    assert.equal(scheduler.queued.filter((t) => t.type === "night_shelter").length, 0, "active heal-in-shelter suppresses duplicate night_shelter");
+  } finally { watch.detach(); db.close(); }
+});

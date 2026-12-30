@@ -4,7 +4,7 @@ import type { MinecraftConfig } from "../config/schema.js";
 import type { EventBus } from "../events/bus.js";
 import { bareName, isRawLogItemName, itemsSummary } from "../minecraft/inventory.js";
 import { countStoredItems } from "../minecraft/containers.js";
-import { dominantNearbyLog, nearbyLogCensus } from "../minecraft/world.js";
+import { nearbyLogCensus } from "../minecraft/world.js";
 import type { StorageRepository } from "../memory/storage.js";
 import type { Scheduler } from "./scheduler.js";
 import type { TaskSignals } from "./scheduler.js";
@@ -28,6 +28,13 @@ import { CRISIS_HUNGER } from "../policy/safety.js";
  * the existing skills (`collect_resource` for wood/fuel, `gather_food` for
  * food, `ensure_torches` for torches). The LLM is never consulted.
  */
+
+/** Log species ranked by count descending from `trees` (when non-empty) else `loose`. */
+export function rankedLogSpecies(census: { trees: Record<string, number>; loose: Record<string, number> }): string[] {
+  const source = Object.keys(census.trees).length > 0 ? census.trees : census.loose;
+  const ranked = Object.entries(source).sort((a, b) => b[1] - a[1]).map(([name]) => name);
+  return ranked.length > 0 ? ranked : ["oak_log"];
+}
 
 /** Stockpile kinds the background loop maintains. */
 export type StockpileKind = "wood" | "food" | "fuel" | "torches";
@@ -326,6 +333,23 @@ export class StockpileManager {
    * Public so the TaskDispatcher can run a maintenance task with the task's
    * cooperative signals; the skills deliver into the home chest.
    */
+  private async restoreWood(
+    quantity: number,
+    census: { trees: Record<string, number>; loose: Record<string, number> },
+    options: { signals?: TaskSignals },
+    signals?: TaskSignals,
+  ): Promise<SkillResult> {
+    const candidates = rankedLogSpecies(census).slice(0, 3);
+    let last!: SkillResult;
+    for (let i = 0; i < candidates.length; i++) {
+      const species = candidates[i]!;
+      if (i > 0) this.opts.logger.info({ species, previous: candidates[i - 1] }, "wood restore: trying fallback log species");
+      last = await this.opts.collect.run(species, quantity, options);
+      if (last.ok || last.errorCode !== "RESOURCE_NOT_FOUND" || signals?.signal.aborted === true) return last;
+    }
+    return last;
+  }
+
   /** Charcoal producer, wired after construction (ensure_item is built later). */
   private lastLoggedLevels: string | null = null;
 
@@ -356,7 +380,7 @@ export class StockpileManager {
         if (Object.keys(census.loose).length === 0) {
           return Promise.resolve({ ok: false, status: "failed", errorCode: "NOT_READY", retryable: true, message: "no logs in view yet; the world around is still loading" } as SkillResult);
         }
-        return this.opts.collect.run(dominantNearbyLog(this.opts.bot), deficit.deficit, options);
+        return this.restoreWood(deficit.deficit, census, options, signals);
       case "food":
         // Crisis runs may search past the night cap: the food floor is
         // breached, so the bot's survival depends on finding an animal.

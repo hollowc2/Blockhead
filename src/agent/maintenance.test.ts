@@ -169,3 +169,56 @@ test("a wood restore with no log in view waits for the world instead of defaulti
   assert.equal(result.ok, false);
   assert.equal(result.retryable, true);
 });
+
+test("rankedLogSpecies orders trees over loose logs and wood restore falls back on RESOURCE_NOT_FOUND", async () => {
+  const { rankedLogSpecies } = await import("./maintenance.js");
+  assert.deepEqual(rankedLogSpecies({ trees: { birch_log: 2, oak_log: 5, spruce_log: 1 }, loose: { jungle_log: 99 } }), ["oak_log", "birch_log", "spruce_log"]);
+  assert.deepEqual(rankedLogSpecies({ trees: {}, loose: { spruce_log: 3, birch_log: 7 } }), ["birch_log", "spruce_log"]);
+  assert.deepEqual(rankedLogSpecies({ trees: {}, loose: {} }), ["oak_log"]);
+
+  // Build a minimal bot with 3 oak_log and 1 birch_log standing trees (trunk + leaves overhead).
+  const { Vec3 } = await import("vec3");
+  const blocks = new Map<string, string>();
+  const key = (x: number, y: number, z: number) => `${x},${y},${z}`;
+  for (const [x, name] of [[2, "oak_log"], [5, "oak_log"], [8, "oak_log"], [12, "birch_log"]] as const) {
+    blocks.set(key(x, 63, 0), "grass_block");
+    blocks.set(key(x, 64, 0), name);
+    blocks.set(key(x, 65, 0), name);
+    blocks.set(key(x, 66, 0), name.replace("_log", "_leaves"));
+  }
+  const treePositions = [new Vec3(2, 64, 0), new Vec3(5, 64, 0), new Vec3(8, 64, 0), new Vec3(12, 64, 0)];
+  const bot = {
+    inventory: { items: () => [], slots: [] },
+    entity: { position: new Vec3(0, 64, 0) },
+    findBlocks: ({ matching }: { matching: (b: { name: string }) => boolean }) =>
+      treePositions.filter((p) => matching({ name: blocks.get(key(p.x, p.y, p.z)) ?? "air" })),
+    blockAt: (at: InstanceType<typeof Vec3>) => {
+      const p = at.floored();
+      return { name: blocks.get(key(p.x, p.y, p.z)) ?? "air", position: p };
+    },
+  } as unknown as Bot;
+  const tried: string[] = [];
+  const collect = {
+    run: async (resource: string): Promise<SkillResult> => {
+      tried.push(resource);
+      if (resource === "oak_log") return { ok: false, status: "failed", errorCode: "RESOURCE_NOT_FOUND", message: "only 0/10 oak logs found nearby" } as SkillResult;
+      return { ok: true, status: "completed", message: `gathered ${resource}` } as SkillResult;
+    },
+  } as unknown as CollectResourceRunner;
+  const manager = new StockpileManager({
+    bot,
+    state: { worldId: null, home: null },
+    config: {} as MinecraftConfig,
+    bus: new EventBus(),
+    storage: {},
+    scheduler: {},
+    collect,
+    food: {},
+    torches: {},
+    logger: quietLogger,
+  } as unknown as StockpileManagerOptions);
+  const result = await manager.restore({ kind: "wood", target: 64, current: 10, deficit: 10, attempts: 1 });
+  assert.deepEqual(tried, ["oak_log", "birch_log"]);
+  assert.equal(result.ok, true);
+  assert.equal(result.message, "gathered birch_log");
+});

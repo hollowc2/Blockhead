@@ -12,6 +12,8 @@ import { sealedIn } from "./self-defense.js";
 import type { AgentState } from "./state.js";
 import { TaskPriority, TaskStatus, type Task } from "./task.js";
 
+const isShelterOrDusk = (task: Task): boolean => task.type === "night_shelter" || task.workKey === DUSK_WORK_KEY;
+
 const CHECK_INTERVAL_MS = 5_000;
 /** A failed shelter run stands down this long before the next attempt. */
 const FAILURE_COOLDOWN_MS = 60_000;
@@ -179,7 +181,7 @@ export class NightShelterWatch {
       ownerWorkPending: ownerWorkPending(scheduler),
       // A trip home already under way covers the night; a shelter queued
       // behind it would dig in at home after the bot arrived.
-      shelterLive: [WORK_KEY, DUSK_WORK_KEY].some((key) => scheduler.active?.workKey === key || scheduler.queued.some((task) => task.workKey === key && task.status !== TaskStatus.BLOCKED)),
+      shelterLive: (scheduler.active !== null && isShelterOrDusk(scheduler.active)) || scheduler.queued.some((task) => isShelterOrDusk(task) && task.status !== TaskStatus.BLOCKED),
       cooldownActive: this.failedAt !== null && this.now() - this.failedAt < FAILURE_COOLDOWN_MS,
     });
     if (!decision.shelter) return;
@@ -207,7 +209,6 @@ export class NightShelterWatch {
     const home = this.opts.state.home;
     const self = bot.entity?.position;
     if (home === null || self === undefined || self === null) return false;
-    const live = (key: string): boolean => scheduler.active?.workKey === key || scheduler.queued.some((task) => task.workKey === key && task.status !== TaskStatus.BLOCKED);
     const decision = duskReturnDecision({
       timeOfDay: bot.time?.timeOfDay ?? 0,
       thundering: isThundering(bot as { thunderState?: number; isRaining?: boolean }),
@@ -218,7 +219,7 @@ export class NightShelterWatch {
       // A return the anti-loop watchdog holds still counts: re-enqueued every
       // 5 s it was held every time, 30 times in one dusk (2026-12-09 20:16).
       // The shelter, which skips held tasks, still covers the night.
-      returnLive: live(DUSK_WORK_KEY) || live(WORK_KEY) || scheduler.queued.some((task) => task.workKey === DUSK_WORK_KEY),
+      returnLive: (scheduler.active !== null && isShelterOrDusk(scheduler.active)) || scheduler.queued.some((task) => (isShelterOrDusk(task) && task.status !== TaskStatus.BLOCKED) || task.workKey === DUSK_WORK_KEY),
       cooldownActive: this.duskFailedAt !== null && this.now() - this.duskFailedAt < FAILURE_COOLDOWN_MS,
     });
     if (!decision.go) return false;
