@@ -181,6 +181,18 @@ function solidGround(name: string | null): boolean {
   return diggableShelterBlock(name, true) || name === "cobblestone" || name === "cobbled_deepslate" || name === "bedrock";
 }
 
+/** Pause auto-eat around sealing placements so bread is never swapped into the hand. */
+async function withAutoEatPaused<T>(bot: Bot, fn: () => Promise<T>): Promise<T> {
+  const autoEat = (bot as unknown as { autoEat?: { disableAuto?: () => void; enableAuto?: () => void; cancelEat?: () => Promise<void> | void } }).autoEat;
+  autoEat?.disableAuto?.();
+  try {
+    await Promise.resolve(autoEat?.cancelEat?.()).catch(() => undefined);
+    return await fn();
+  } finally {
+    autoEat?.enableAuto?.();
+  }
+}
+
 /** The cells the shelter digs out for a spot. */
 export function shelterDigCells(spot: ShelterSpot): { shaft: Cell[]; pocket: Cell[] } {
   const { shaft: s, dir } = spot;
@@ -495,7 +507,16 @@ export class NightShelterRunner {
     // the pathfinder's 3-block drop) could never get down to dig in.
     const start = await travelAndWait(bot, spot.shaft, { range: 0, timeoutMs: STEP_TIMEOUT_MS, allowDig: true, shouldAbort: this.travelAbort, signal });
     if (this.stopRequested) return this.interrupted(data);
-    if (start.status !== "arrived" && start.status !== "already_there") return withTravel(this.fail(data, "PATH_UNREACHABLE", `could not reach the shelter spot: ${start.status}`), start);
+    if (start.status !== "arrived" && start.status !== "already_there") {
+      if (start.status !== "aborted") {
+        const hut = findHutSite(this.lookup(), this.feet(), this.fillCount());
+        if (hut !== null) {
+          this.opts.logger.warn({ spot: spot.shaft, status: start.status, hut: hut.feet }, "night shelter: could not reach dig spot; falling back to surface hut");
+          return this.buildHut(data, hut.feet);
+        }
+      }
+      return withTravel(this.fail(data, "PATH_UNREACHABLE", `could not reach the shelter spot: ${start.status}`), start);
+    }
 
     // Dig straight down, dropping one block at a time.
     const { shaft, pocket } = shelterDigCells(spot);
@@ -517,24 +538,28 @@ export class NightShelterRunner {
     // Refill the shaft bottom-up; the first two blocks seal the pocket.
     const bottomUp = [...shaft].reverse();
     let placed = 0;
-    for (const c of bottomUp) {
-      this.checkInterrupt();
-      if (this.stopRequested) return this.interrupted(data);
-      const item = this.fillItem();
-      if (item === null) break;
-      const reference = bot.blockAt(new Vec3(c.x, c.y - 1, c.z));
-      if (reference === null) break;
-      try {
-        throwIfAborted(signal);
-        await equipItem(bot, item, signal);
-        await placeBlock(bot, reference, new Vec3(0, 1, 0), signal, c, bareName(item.name));
-        placed += 1;
-      } catch (err) {
-        if (signal?.aborted === true) return this.interrupted(data);
-        this.opts.logger.warn({ at: c, err: String(err) }, "night shelter: could not refill the shaft");
-        break;
+    const interruptedResult = await withAutoEatPaused(bot, async (): Promise<SkillResult<NightShelterData> | null> => {
+      for (const c of bottomUp) {
+        this.checkInterrupt();
+        if (this.stopRequested) return this.interrupted(data);
+        const item = this.fillItem();
+        if (item === null) break;
+        const reference = bot.blockAt(new Vec3(c.x, c.y - 1, c.z));
+        if (reference === null) break;
+        try {
+          throwIfAborted(signal);
+          await equipItem(bot, item, signal);
+          await placeBlock(bot, reference, new Vec3(0, 1, 0), signal, c, bareName(item.name));
+          placed += 1;
+        } catch (err) {
+          if (signal?.aborted === true) return this.interrupted(data);
+          this.opts.logger.warn({ at: c, err: String(err) }, "night shelter: could not refill the shaft");
+          break;
+        }
       }
-    }
+      return null;
+    });
+    if (interruptedResult !== null) return interruptedResult;
     if (placed < 2 && !isSealedPocket(this.lookup(), this.feet())) {
       return this.fail(data, "INSUFFICIENT_MATERIALS", "could not seal the night shelter");
     }
@@ -555,25 +580,29 @@ export class NightShelterRunner {
     const placements = hutPlacements(this.lookup(), feet);
     if (placements === null) return { ...this.fail(data, "RESOURCE_NOT_FOUND", "no safe ground to dig a night shelter in nearby"), reason: "world.no_safe_ground" };
     await this.centerOn(feet);
-    for (const { cell: c, reference: r } of placements) {
-      this.checkInterrupt();
-      if (this.stopRequested) return this.interrupted(data);
-      const target = bot.blockAt(new Vec3(c.x, c.y, c.z));
-      if (target !== null && !passable(bareName(target.name))) continue;
-      const item = this.fillItem();
-      const reference = bot.blockAt(new Vec3(r.x, r.y, r.z));
-      if (item === null || reference === null) break;
-      try {
-        throwIfAborted(signal);
-        await equipItem(bot, item, signal);
-        await placeBlock(bot, reference, new Vec3(c.x - r.x, c.y - r.y, c.z - r.z), signal, c, bareName(item.name));
-        (data.hutCells ??= []).push(c);
-      } catch (err) {
-        if (signal?.aborted === true) return this.interrupted(data);
-        this.opts.logger.warn({ at: c, err: String(err) }, "night shelter: could not place a hut block");
-        break;
+    const interruptedResult = await withAutoEatPaused(bot, async (): Promise<SkillResult<NightShelterData> | null> => {
+      for (const { cell: c, reference: r } of placements) {
+        this.checkInterrupt();
+        if (this.stopRequested) return this.interrupted(data);
+        const target = bot.blockAt(new Vec3(c.x, c.y, c.z));
+        if (target !== null && !passable(bareName(target.name))) continue;
+        const item = this.fillItem();
+        const reference = bot.blockAt(new Vec3(r.x, r.y, r.z));
+        if (item === null || reference === null) break;
+        try {
+          throwIfAborted(signal);
+          await equipItem(bot, item, signal);
+          await placeBlock(bot, reference, new Vec3(c.x - r.x, c.y - r.y, c.z - r.z), signal, c, bareName(item.name));
+          (data.hutCells ??= []).push(c);
+        } catch (err) {
+          if (signal?.aborted === true) return this.interrupted(data);
+          this.opts.logger.warn({ at: c, err: String(err) }, "night shelter: could not place a hut block");
+          break;
+        }
       }
-    }
+      return null;
+    });
+    if (interruptedResult !== null) return interruptedResult;
     if (!isSealedPocket(this.lookup(), this.feet())) return this.fail(data, "INSUFFICIENT_MATERIALS", "could not seal the night shelter");
     this.opts.logger.info({ at: this.feet(), placed: placements.length }, "night shelter: walled in");
     return null;
@@ -638,8 +667,33 @@ export class NightShelterRunner {
     data.hutCells = [];
     const cell = this.lookup();
     const feet = this.feet();
-    const outside = DIRS.map((d) => ({ x: feet.x + 2 * d.dx, y: feet.y, z: feet.z + 2 * d.dz }));
-    const target = outside.find((c) => passable(cell(c.x, c.y, c.z)) && passable(cell(c.x, c.y + 1, c.z)) && !passable(cell(c.x, c.y - 1, c.z)) && !fluid(cell(c.x, c.y - 1, c.z))) ?? outside[0]!;
+    const isClearOutside = (c: Cell): boolean => passable(cell(c.x, c.y, c.z)) && passable(cell(c.x, c.y + 1, c.z)) && !passable(cell(c.x, c.y - 1, c.z)) && !fluid(cell(c.x, c.y - 1, c.z));
+    const orderedDirs = [...DIRS].sort((a, b) => {
+      const aClear = isClearOutside({ x: feet.x + 2 * a.dx, y: feet.y, z: feet.z + 2 * a.dz });
+      const bClear = isClearOutside({ x: feet.x + 2 * b.dx, y: feet.y, z: feet.z + 2 * b.dz });
+      return Number(bClear) - Number(aClear);
+    });
+    const outside = orderedDirs.map((d) => ({ x: feet.x + 2 * d.dx, y: feet.y, z: feet.z + 2 * d.dz }));
+    let target = outside.find(isClearOutside) ?? outside[0]!;
+    // Resumed/reconnected inside a surface hut (or walled in by defense),
+    // hutCells is empty: explicitly dig a 2-high doorway out before walking.
+    if (isSealedPocket(this.lookup(), feet)) {
+      for (const d of orderedDirs) {
+        const wallFeet = { x: feet.x + d.dx, y: feet.y, z: feet.z + d.dz };
+        const wallHead = { x: feet.x + d.dx, y: feet.y + 1, z: feet.z + d.dz };
+        const feetName = cell(wallFeet.x, wallFeet.y, wallFeet.z);
+        const headName = cell(wallHead.x, wallHead.y, wallHead.z);
+        if (feetName === null || headName === null || fluid(feetName) || fluid(headName) || feetName === "bedrock" || headName === "bedrock") continue;
+        const feetDig = await this.dig(data, wallFeet);
+        if (feetDig?.status === "interrupted") return feetDig;
+        const headDig = await this.dig(data, wallHead);
+        if (headDig?.status === "interrupted") return headDig;
+        if (passable(this.lookup()(wallFeet.x, wallFeet.y, wallFeet.z)) && passable(this.lookup()(wallHead.x, wallHead.y, wallHead.z))) {
+          target = { x: feet.x + 2 * d.dx, y: feet.y, z: feet.z + 2 * d.dz };
+          break;
+        }
+      }
+    }
     const out = await travelAndWait(this.opts.bot, target, { range: 1, timeoutMs: BREAKOUT_TIMEOUT_MS, allowDig: true, shouldAbort: this.travelAbort, signal: this.signals?.signal });
     if (this.stopRequested) return this.interrupted(data);
     if (out.status !== "arrived" && out.status !== "already_there") {

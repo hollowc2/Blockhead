@@ -52,6 +52,26 @@ export function homeHasPortal(bot: Bot, home: { x: number; y: number; z: number 
   return findBlocksNearPoint(bot, new Vec3(home.x, home.y, home.z), (b) => b.name === "nether_portal", PORTAL_HOME_RADIUS, 1).length > 0;
 }
 
+/**
+ * True when starting a portal pass can make progress right now: either the
+ * obsidian or pickaxe stage still needs work, or castable lava with safe
+ * footing is visible near the bot.
+ */
+export function portalCanAdvance(bot: Bot): boolean {
+  if (bot.entity === null || bot.entity === undefined) return false;
+  if (countItem(bot, "obsidian") >= PORTAL_OBSIDIAN) return true;
+  if (findItem(bot, "diamond_pickaxe") === null && findItem(bot, "netherite_pickaxe") === null) return true;
+  const view = botCastView(bot);
+  return findBlocksNearPointRefined(
+    bot,
+    bot.entity.position,
+    (b) => b.name === "lava",
+    (p) => isExposedLavaSource(view, p) && castStand(view, p) !== null,
+    SEARCH_RADIUS,
+    1,
+  ).length > 0;
+}
+
 export class NetherPortalRunner {
   constructor(private readonly opts: NetherPortalOptions) {}
 

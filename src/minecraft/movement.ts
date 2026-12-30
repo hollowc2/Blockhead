@@ -2187,15 +2187,31 @@ export async function raceTrip(
   // plans the same leg in 81 ms (probe on maia), needs the pathfinder's own
   // view. Log the first few plan results and every reset, per trip.
   let updates = 0;
-  let nextNode: { x: number; y: number; z: number } | null = null;
-  const onPathUpdate = (result: { status: string; path: Array<{ x: number; y: number; z: number; toBreak?: Array<{ x: number; y: number; z: number }>; toPlace?: Array<{ x: number; y: number; z: number }> }>; visitedNodes?: number; time?: number }): void => {
+  const loggedTouches = new Set<string>();
+  type Placement = Location & { dx?: number; dy?: number; dz?: number };
+  type PathNode = Location & { toBreak?: Location[]; toPlace?: Placement[] };
+  let path: PathNode[] = [];
+  let plannedPlacements = new Map<PathNode, Placement[]>();
+  const onPathUpdate = (result: { status: string; path: PathNode[]; visitedNodes?: number; time?: number }): void => {
     updates += 1;
-    nextNode = result.path[0] ?? null;
+    // The plugin advances this array in place and shifts a placement off the
+    // current node before attempting it. Keep the original placement order.
+    path = result.path;
+    plannedPlacements = new Map();
+    for (const node of path) {
+      if (node.toPlace?.length) plannedPlacements.set(node, [...node.toPlace]);
+    }
     // A route out of home broke the bed four times on 2026-12-12, each ~300 ms
     // after a fresh plan, though beds are not breakable for the pathfinder.
-    // Name every built block a plan would break or place against, always.
+    // Name every built block a plan would break or place against, once per trip.
     const touched = plannedFixtureTouches(bot, result.path);
-    if (touched.length > 0) logger.warn({ touched, pathLength: result.path.length, policy: breakPolicy(bot, touched) }, "trip: plan touches a built block");
+    const freshTouches = touched.filter((t) => {
+      const key = `${t.action}:${t.at}`;
+      if (loggedTouches.has(key)) return false;
+      loggedTouches.add(key);
+      return true;
+    });
+    if (freshTouches.length > 0) logger.warn({ touched: freshTouches, pathLength: result.path.length, policy: breakPolicy(bot, freshTouches) }, "trip: plan touches a built block");
     // collectblock turns dontCreateFlow and dontMineUnderFallingBlock off on
     // the shared Movements for good. Before deciding whether to turn them
     // back on, count the plans that rely on it (2026-12-13).
@@ -2210,10 +2226,35 @@ export async function raceTrip(
   // y+0.42 with zero velocity; the server agreed). Nudge it free.
   let stuckAt: Vec3 | null = null;
   let stuckResets = 0;
+  let placementFailure: { cell: Location; at: Vec3; count: number } | null = null;
   const onPathReset = (reason: string): void => {
     logger.info({ reason }, "trip: path reset");
-    if (reason !== "stuck" || bot.entity === null || bot.entity === undefined) return;
-    const here = bot.entity.position;
+    const here = bot.entity?.position;
+    if (here === undefined) return;
+    if (reason === "place_error") {
+      const node = path[0];
+      const planned = node === undefined ? undefined : plannedPlacements.get(node);
+      const placement = planned?.[planned.length - (node?.toPlace?.length ?? 0) - 1];
+      const cell = placement === undefined ? (node ?? here.floored()) : {
+        x: placement.x + (placement.dx ?? 0),
+        y: placement.y + (placement.dy ?? 0),
+        z: placement.z + (placement.dz ?? 0),
+      };
+      const last = placementFailure;
+      if (last !== null && last.cell.x === cell.x && last.cell.y === cell.y && last.cell.z === cell.z
+        && Math.hypot(here.x - last.at.x, here.z - last.at.z) < 0.3 && Math.abs(here.y - last.at.y) < 1) {
+        last.count += 1;
+        if (last.count === 3) {
+          avoidStuckCell(node ?? cell);
+          logger.warn({ at: here, placement: placement === undefined ? undefined : cell, step: node }, "pathfinder repeatedly failed to place scaffolding");
+          resolveNap({ status: "failed", error: "pathfinder repeatedly failed to place scaffolding", reason: "path.stalled" });
+        }
+      } else {
+        placementFailure = { cell, at: here.clone(), count: 1 };
+      }
+      return;
+    }
+    if (reason !== "stuck") return;
     // A failed jump oscillates vertically by ~0.42 blocks. That is not
     // travel progress; resetting the counter on each jump prevented the
     // avoidance cost from ever being installed for a low-ceiling step.
@@ -2224,7 +2265,7 @@ export async function raceTrip(
     if (stuckResets >= 4) {
       // The nudge did not help: the move itself is impossible here. Route
       // around the step it keeps failing.
-      const cell = nextNode ?? { x: here.x, y: here.y, z: here.z };
+      const cell = path[0] ?? { x: here.x, y: here.y, z: here.z };
       avoidStuckCell(cell);
       logger.warn({ at: { x: Math.floor(here.x), y: Math.floor(here.y), z: Math.floor(here.z) }, avoiding: { x: Math.floor(cell.x), y: Math.floor(cell.y), z: Math.floor(cell.z) } }, "pathfinder keeps failing the same move; routing around it");
       stuckResets = 0;
@@ -2791,7 +2832,8 @@ async function travelHomeAndWaitTraced(bot: Bot, home: HomeLocation, options: Tr
   const allowDig = options.allowDig ?? true;
   const result = interruptedTrip(await withPathfinderDigging(bot, allowDig, () => travelHomeAndWaitImpl(bot, home, options)), options);
   if (result.status === "failed" || result.status === "timed_out") {
-    if (homingRecovery !== null && !options.signal?.aborted && options.shouldAbort?.() !== true
+    if (homingRecovery !== null && !isCreativeMode(bot) && !bot.inventory?.items().some(item => item.name.endsWith("_pickaxe"))
+      && !options.signal?.aborted && options.shouldAbort?.() !== true
       && Date.now() - (lastHomingRecovery.get(bot) ?? 0) >= 5 * 60_000) {
       lastHomingRecovery.set(bot, Date.now());
       const lease = requireWorldActionLease(options.signal);

@@ -1,4 +1,4 @@
-import { homeHasPortal } from "../skills/nether-portal-runner.js";
+import { homeHasPortal, portalCanAdvance } from "../skills/nether-portal-runner.js";
 import { sealedIn } from "./self-defense.js";
 import { randomUUID } from "node:crypto";
 import { developmentExclusions, type DevelopmentDiagnostics } from "../skills/develop-land.js";
@@ -706,7 +706,7 @@ export class BackgroundManager {
     // portal can be seen; by day, like the other errands.
     if (this.opts.netherPortal !== undefined && !this.kindBlocked("portal") && !this.nightFalling() && !isThundering(bot)
       && missingIronKitFor(bot).length === 0 && nearHome(bot, this.opts.state.home, PORTAL_CHECK_HOME_RADIUS)
-      && !(await this.worldProbe(async () => homeHasPortal(bot, this.opts.state.home)))) {
+      && await this.worldProbe(async () => !homeHasPortal(bot, this.opts.state.home) && portalCanAdvance(bot))) {
       logger.info("no nether portal at home; working toward one");
       scheduler.enqueue({
         type: "build_nether_portal",

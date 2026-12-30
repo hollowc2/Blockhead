@@ -428,3 +428,83 @@ test("a tree farm plot that lost its ground is replaced by a fresh one", async (
   const onlyDead = nextDevelopment(HOME, world(land), new Set(), { buildBusy: true, buildings: 0, treeFarm: { plots: [dead], wanted: true, canPlant: true } });
   assert.equal(onlyDead?.kind, "tree_farm", "a fresh plot is set aside");
 });
+
+test("without wheat seeds, flat cleared fields are skipped while plots needing clearing or levelling stay eligible", async () => {
+  const { nextDevelopment } = await import("./develop-land.js");
+  const plots = developmentPlots();
+  const flatCleared = plots[0]!;
+  const needsClearing = plots[1]!;
+  const uneven = plots[2]!;
+  const land: Record<string, FarmBlock> = {};
+  // Everything is flat cleared grass by default; add cover on plot 1 and a bump on plot 2.
+  land[`${HOME.x + needsClearing.dx},64,${HOME.z + needsClearing.dz}`] = { name: "short_grass" };
+  land[`${HOME.x + uneven.dx},64,${HOME.z + uneven.dz}`] = { name: "dirt" };
+
+  const diagnostics: { plots: Record<string, { reasons: string[] }>; rejected: Array<{ plot: string; kind: "tidy" | "level_field" | "tree_farm" | "plant_trees" | "field" | "building" }> } = { plots: {}, rejected: [] };
+  const next = nextDevelopment(HOME, world(land), new Set(), { buildBusy: true, buildings: 0, canSowSeeds: false, diagnostics });
+  assert.equal(next?.kind, "field");
+  assert.deepEqual(next?.survey.offset, needsClearing);
+  assert.ok(diagnostics.plots[`${flatCleared.dx},${flatCleared.dz}`]?.reasons.includes("no_seeds"));
+
+  // Remove cover from plot 1; now plot 2 (uneven) is still eligible.
+  delete land[`${HOME.x + needsClearing.dx},64,${HOME.z + needsClearing.dz}`];
+  const nextUneven = nextDevelopment(HOME, world(land), new Set(), { buildBusy: true, buildings: 0, canSowSeeds: false });
+  assert.equal(nextUneven?.kind, "field");
+  assert.deepEqual(nextUneven?.survey.offset, uneven);
+});
+
+test("DevelopLandRunner persists a seeds cooldown after a zero-progress field run with 0 seeds", async () => {
+  const { DevelopLandRunner } = await import("./develop-land.js");
+  const { default: pino } = await import("pino");
+  const { Vec3 } = await import("vec3");
+  const records = new Map<string, { action: string; failedAt: number; retryAt: number; reason: string }>();
+  const failures = {
+    loadAll: () => [...records.values()],
+    upsert: (row: { action: string; failedAt: number; retryAt: number; reason: string }) => { records.set(row.action, row); },
+    remove: (action: string) => { records.delete(action); },
+  };
+  let now = 1_000;
+  let items: Array<{ name: string; count: number }> = [];
+  const land = developed(0);
+  const bot = {
+    entity: { position: new Vec3(HOME.x, HOME.y, HOME.z), onGround: true },
+    health: 20,
+    food: 20,
+    inventory: { items: () => items, emptySlotCount: () => 36 },
+    findBlocks: () => [],
+    blockAt: (at: { x: number; y: number; z: number }) => world(land)(Math.floor(at.x), Math.floor(at.y), Math.floor(at.z)),
+  } as unknown as import("mineflayer").Bot;
+  const runner = new DevelopLandRunner({
+    bot,
+    state: { home: HOME, worldId: "test-world" } as never,
+    logger: pino({ level: "silent" }),
+    failures: failures as never,
+    now: () => now,
+    actions: {
+      home: async () => ({ status: "already_there" as const }),
+    },
+  });
+  assert.equal(runner.nextWork()?.kind, "field");
+  const result = await runner.run({ signals: { signal: new AbortController().signal, cancelled: false, checkpoint: () => true } });
+  assert.equal(result.ok, false);
+  assert.ok(records.has("development:test-world:seeds"), "seeds cooldown should be persisted");
+  // Other flat cleared fields are skipped while cooldown is active.
+  assert.equal(runner.nextWork(), null);
+  // Acquiring seeds immediately lifts the cooldown.
+  items = [{ name: "wheat_seeds", count: 4 }];
+  assert.equal(runner.nextWork()?.kind, "field");
+  assert.equal(records.has("development:test-world:seeds"), false);
+  // Also verify persisted cooldown expires cleanly after 20 minutes.
+  items = [];
+  records.set("development:test-world:seeds", { action: "development:test-world:seeds", failedAt: now, retryAt: now + 20 * 60_000, reason: "no wheat seeds" });
+  const reloaded = new DevelopLandRunner({
+    bot,
+    state: { home: HOME, worldId: "test-world" } as never,
+    logger: pino({ level: "silent" }),
+    failures: failures as never,
+    now: () => now,
+  });
+  assert.equal(reloaded.nextWork(), null);
+  now += 20 * 60_000;
+  assert.equal(reloaded.nextWork()?.kind, "field");
+});

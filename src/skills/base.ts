@@ -678,12 +678,37 @@ export function doorwayApproaches(bot: Bot, lower: Vec3, placed: ReadonlySet<str
  */
 export function simpleBuildApproaches(bot: Pick<Bot, "blockAt">, cell: { x: number; y: number; z: number }): Location[] {
   const out: Location[] = [{ x: cell.x, y: cell.y - 1, z: cell.z }];
+  const seen = new Set<string>([`${cell.x},${cell.y - 1},${cell.z}`]);
   const solid = (x: number, y: number, z: number): boolean => bot.blockAt(new Vec3(x, y, z))?.boundingBox === "block";
+  const add = (x: number, y: number, z: number): void => {
+    const key = `${x},${y},${z}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    out.push({ x, y, z });
+  };
   for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
     const x = cell.x + dx, z = cell.z + dz;
-    if (solid(x, cell.y, z) && !solid(x, cell.y + 1, z) && !solid(x, cell.y + 2, z)) out.push({ x, y: cell.y + 1, z });
+    if (solid(x, cell.y, z) && !solid(x, cell.y + 1, z) && !solid(x, cell.y + 2, z)) add(x, cell.y + 1, z);
   }
-  return out;
+  const extra: Array<{ x: number; y: number; z: number; dist: number }> = [];
+  for (let dx = -2; dx <= 2; dx++) {
+    for (let dz = -2; dz <= 2; dz++) {
+      for (let dy = -2; dy <= 1; dy++) {
+        const x = cell.x + dx, y = cell.y + dy, z = cell.z + dz;
+        const key = `${x},${y},${z}`;
+        if (seen.has(key)) continue;
+        if (solid(x, y - 1, z) && !solid(x, y, z) && !solid(x, y + 1, z)) {
+          extra.push({ x, y, z, dist: Math.hypot(dx, dy, dz) });
+        }
+      }
+    }
+  }
+  extra.sort((a, b) => a.dist - b.dist);
+  for (const spot of extra) {
+    if (out.length >= 6) break;
+    add(spot.x, spot.y, spot.z);
+  }
+  return out.slice(0, 6);
 }
 
 function creativePlacementApproaches(cell: Vec3): Vec3[] {
@@ -1643,6 +1668,11 @@ export class BaseBuilderRunner {
     return count;
   }
 
+  private withinSimplePlaceReach(cell: Vec3, placed: ReadonlySet<string>): boolean {
+    const support = findReferenceFor(this.opts.bot, cell, placed);
+    return support !== null && isPlacementWithinReach(this.opts.bot, support.reference, support.face);
+  }
+
   private async placeSimpleTarget(
     cell: Vec3,
     item: Item,
@@ -1653,10 +1683,19 @@ export class BaseBuilderRunner {
     for (let attempt = 0; attempt < 5; attempt++) {
       const before = this.opts.bot.blockAt(cell);
       if (expected(before)) return true;
-      const travel = await this.moveWithinSimpleBuildReach(cell, attempt);
-      if (!travel.ok) {
-        this.opts.logger.warn({ target: { x: cell.x, y: cell.y, z: cell.z }, targetBefore: blockName(before), approachIndex: attempt, destination: travel.destination, travelStatus: travel.status, finalReason: "travel failed" }, "simple build placement failed");
-        continue;
+      let travel: { ok: boolean; status: string; destination: Vec3 | null };
+      if (attempt === 0 && !isCreativeMode(this.opts.bot) && this.withinSimplePlaceReach(cell, placed)) {
+        travel = { ok: true, status: "already_there", destination: this.opts.bot.entity?.position?.clone() ?? null };
+      } else {
+        travel = await this.moveWithinSimpleBuildReach(cell, attempt);
+        if (!travel.ok) {
+          if (!isCreativeMode(this.opts.bot) && !this.stopRequested && this.withinSimplePlaceReach(cell, placed)) {
+            this.opts.logger.info({ target: { x: cell.x, y: cell.y, z: cell.z }, approachIndex: attempt, travelStatus: travel.status }, "simple build travel failed but target is within reach; placing anyway");
+          } else {
+            this.opts.logger.warn({ target: { x: cell.x, y: cell.y, z: cell.z }, targetBefore: blockName(before), approachIndex: attempt, destination: travel.destination, travelStatus: travel.status, finalReason: "travel failed" }, "simple build placement failed");
+            continue;
+          }
+        }
       }
       if (this.stopRequested) return false;
       if (!isCreativeMode(this.opts.bot)) await this.stepOutOfCell(cell, placed);

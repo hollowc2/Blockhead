@@ -341,3 +341,168 @@ test("pillagers that never leave hold the shelter only so long", async () => {
   assert.equal(left, true, "but not forever");
   assert.equal(result.ok, true);
 });
+
+test("resumed inside a surface hut with empty hutCells, breakout digs a 2-high doorway out", async () => {
+  const blocks = new Map<string, string>();
+  const key = (x: number, y: number, z: number) => `${x},${y},${z}`;
+  for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+    blocks.set(key(dx, 64, dz), "cobblestone");
+    blocks.set(key(dx, 65, dz), "cobblestone");
+  }
+  blocks.set(key(0, 66, 0), "cobblestone");
+  const blockAt = (at: Vec3) => {
+    const x = Math.floor(at.x), y = Math.floor(at.y), z = Math.floor(at.z);
+    if (y <= 63) return { name: "grass_block", position: new Vec3(x, y, z) };
+    const name = blocks.get(key(x, y, z)) ?? "air";
+    return { name, position: new Vec3(x, y, z) };
+  };
+  const dug: string[] = [];
+  const bot = {
+    entity: { position: new Vec3(0.5, 64, 0.5), onGround: true },
+    health: 20, food: 20, time: { timeOfDay: 6_000 }, entities: {},
+    inventory: { items: () => [] },
+    tool: { equipForBlock: async () => undefined },
+    blockAt,
+    canDigBlock: () => true,
+    dig: async (block: { position: Vec3 }) => {
+      const k = key(block.position.x, block.position.y, block.position.z);
+      dug.push(k);
+      blocks.set(k, "air");
+    },
+    pathfinder: {
+      setMovements: () => undefined,
+      setGoal: () => undefined,
+      stop: () => undefined,
+      isMoving: () => false,
+    },
+    on: () => undefined,
+    removeListener: () => undefined,
+    off: () => undefined,
+  } as unknown as Bot;
+  const runner = new NightShelterRunner({ bot, logger: pino({ level: "silent" }) });
+  const executor = new WorldActionExecutor();
+  const lookup: CellLookup = (x, y, z) => blockAt(new Vec3(x, y, z)).name;
+  assert.equal(isSealedPocket(lookup, { x: 0, y: 64, z: 0 }), true);
+  assert.equal(inSurfaceHut(lookup, { x: 0, y: 64, z: 0 }), true);
+  await executor.run("test-hut-breakout", new AbortController().signal, async (lease) => {
+    const internal = runner as unknown as {
+      signals: unknown;
+      stopRequested: boolean;
+      breakOut(data: { sheltered: boolean; spot: null; interruptions: number; hutCells: [] }): Promise<unknown>;
+    };
+    internal.signals = { signal: lease.signal, cancelled: false, checkpoint: () => true };
+    internal.stopRequested = false;
+    return internal.breakOut({ sheltered: true, spot: null, interruptions: 0, hutCells: [] });
+  });
+  assert.equal(isSealedPocket(lookup, { x: 0, y: 64, z: 0 }), false, "a doorway must be dug out");
+  assert.equal(dug.length, 2, "both feet and head wall blocks must be dug");
+});
+
+test("buildHut pauses auto-eat around sealing placements and resumes it afterwards", async () => {
+  const mcData = (await import("minecraft-data")).default("1.21.4");
+  const events: string[] = [];
+  const blocks = new Map<string, string>();
+  const key = (x: number, y: number, z: number) => `${x},${y},${z}`;
+  const blockAt = (at: Vec3) => {
+    const x = Math.floor(at.x), y = Math.floor(at.y), z = Math.floor(at.z);
+    if (y <= 63) return { name: "sand", position: new Vec3(x, y, z) };
+    return { name: blocks.get(key(x, y, z)) ?? "air", position: new Vec3(x, y, z) };
+  };
+  const bot = {
+    entity: { position: new Vec3(0, 64, 0), onGround: true },
+    health: 6, food: 15, time: { timeOfDay: 12_600 }, entities: {},
+    game: { gameMode: "survival" },
+    registry: mcData,
+    inventory: {
+      items: () => [{ name: "cobblestone", count: 16, slot: 36 }, { name: "bread", count: 4, slot: 37 }],
+      slots: [],
+      hotbarStart: 36,
+    },
+    quickBarSlot: 0,
+    heldItem: { name: "cobblestone", count: 16 },
+    autoEat: {
+      disableAuto: () => { events.push("disable"); },
+      cancelEat: async () => { events.push("cancel"); },
+      enableAuto: () => { events.push("enable"); },
+    },
+    pathfinder: { setMovements: () => undefined, setGoal: () => undefined, stop: () => undefined, isMoving: () => false },
+    equip: async () => { events.push("equip"); },
+    placeBlock: async (_ref: unknown, _face: unknown) => {
+      events.push("place");
+      throw new Error("stop after first placement");
+    },
+    setControlState: () => undefined,
+    lookAt: async () => undefined,
+    blockAt,
+  } as unknown as Bot;
+  const runner = new NightShelterRunner({ bot, logger: pino({ level: "silent" }) });
+  const executor = new WorldActionExecutor();
+  const result = await executor.run("test-hut-autoeat", new AbortController().signal, async (lease) => {
+    const internal = runner as unknown as {
+      signals: unknown;
+      stopRequested: boolean;
+      buildHut(data: { sheltered: boolean; spot: null; interruptions: number }, site: { x: number; y: number; z: number }): Promise<{ ok: boolean; errorCode?: string }>;
+    };
+    internal.signals = { signal: lease.signal, cancelled: false, checkpoint: () => true };
+    internal.stopRequested = false;
+    return internal.buildHut({ sheltered: false, spot: null, interruptions: 0 }, { x: 0, y: 64, z: 0 });
+  });
+  assert.equal(result.ok, false);
+  assert.equal(events[0], "disable");
+  assert.equal(events[1], "cancel");
+  assert.ok(events.includes("place"));
+  assert.equal(events.at(-1), "enable");
+});
+
+test("digIn falls back to a surface hut when the chosen dig spot is unreachable", async () => {
+  const mcData = (await import("minecraft-data")).default("1.21.4");
+  const bot = {
+    entity: { position: new Vec3(0, 64, 0), onGround: true },
+    health: 20, food: 20, time: { timeOfDay: 12_600 }, entities: {},
+    game: { gameMode: "survival", dimension: "overworld" },
+    registry: mcData,
+    inventory: {
+      items: () => [{ name: "dirt", count: 20, slot: 36 }],
+      slots: [],
+      hotbarStart: 36,
+    },
+    pathfinder: {
+      setMovements: () => undefined,
+      setGoal: () => undefined,
+      stop: () => undefined,
+      isMoving: () => false,
+      goto: async () => { throw new Error("noPath"); },
+    },
+    on: () => undefined,
+    removeListener: () => undefined,
+    off: () => undefined,
+    blockAt: (at: Vec3) => {
+      const x = Math.floor(at.x), y = Math.floor(at.y), z = Math.floor(at.z);
+      // Surface right under the bot is sand (not diggable), while (2,64,0) is grass/dirt (diggable spot chosen by digIn).
+      if (y <= 63) {
+        if (Math.hypot(x - 2, z) <= 1) return { name: y === 63 ? "grass_block" : "dirt", position: new Vec3(x, y, z) };
+        return { name: "sand", position: new Vec3(x, y, z) };
+      }
+      return { name: "air", position: new Vec3(x, y, z) };
+    },
+  } as unknown as Bot;
+  const runner = new NightShelterRunner({ bot, logger: pino({ level: "silent" }) });
+  let hutSite: { x: number; y: number; z: number } | null = null;
+  (runner as unknown as { buildHut: (_data: unknown, site: { x: number; y: number; z: number }) => Promise<null> }).buildHut = async (_data, site) => {
+    hutSite = site;
+    return null;
+  };
+  const result = await new WorldActionExecutor().run("test-digin-hut-fallback", new AbortController().signal, async (lease) => {
+    const internal = runner as unknown as {
+      signals: unknown;
+      stopRequested: boolean;
+      digIn(data: { sheltered: boolean; spot: null; interruptions: number }, cell: CellLookup): Promise<unknown>;
+      lookup(): CellLookup;
+    };
+    internal.signals = { signal: lease.signal, cancelled: false, checkpoint: () => true };
+    internal.stopRequested = false;
+    return internal.digIn({ sheltered: false, spot: null, interruptions: 0 }, internal.lookup());
+  });
+  assert.equal(result, null, "fallback hut success should return null");
+  assert.deepEqual(hutSite, { x: 0, y: 64, z: 0 });
+});

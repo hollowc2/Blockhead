@@ -908,3 +908,55 @@ test("a door turned across its doorway is found, and doors are placed from in li
   assert.ok(spots.length > 0);
   assert.ok(spots.every((s) => Math.floor(s.x) === 499), `in line with the doorway: ${spots.map(String).join(" ")}`);
 });
+
+test("simpleBuildApproaches adds nearby standable cells capped at 6 while keeping below first", async () => {
+  const { simpleBuildApproaches } = await import("./base.js");
+  // Floor at y=71 across a small area around target (523, 74, 323), open air directly below.
+  const solid = new Set(["521,71,323", "522,71,323", "524,71,323", "523,71,321", "523,71,325", "525,71,325", "522,71,322", "524,71,324"]);
+  const bot = { blockAt: (p: { x: number; y: number; z: number }) => ({ boundingBox: solid.has(`${p.x},${p.y},${p.z}`) ? "block" : "empty" }) } as never;
+  const approaches = simpleBuildApproaches(bot, { x: 523, y: 74, z: 323 });
+  assert.deepEqual(approaches[0], { x: 523, y: 73, z: 323 });
+  assert.ok(approaches.length > 1 && approaches.length <= 6, `expected 2..6 approaches, got ${approaches.length}`);
+  assert.ok(approaches.some((a) => a.y === 72), "should include nearby standable cells at y-2");
+});
+
+test("placeSimpleTarget places when already within survival reach even without travel", async () => {
+  const { BaseBuilderRunner } = await import("./base.js");
+  const { WorldActionExecutor } = await import("../agent/world-actions.js");
+  const { Vec3: V } = await import("vec3");
+  const blocks = new Map<string, string>([["10,63,10", "oak_planks"]]);
+  const blockAt = (at: InstanceType<typeof V>) => {
+    const p = at.floored();
+    const name = blocks.get(`${p.x},${p.y},${p.z}`) ?? "air";
+    return { position: p, name, boundingBox: name === "air" ? "empty" : "block" } as unknown as Block;
+  };
+  const bot = {
+    entity: { position: new V(10.5, 64, 12.5), onGround: true },
+    game: { gameMode: "survival", dimension: "overworld" },
+    inventory: { items: () => [{ name: "oak_planks", count: 8, slot: 36 }], slots: [], hotbarStart: 36 },
+    quickBarSlot: 0,
+    heldItem: { name: "oak_planks", count: 8 },
+    equip: async () => undefined,
+    lookAt: async () => undefined,
+    placeBlock: async () => { blocks.set("10,64,10", "oak_planks"); },
+    blockAt,
+  } as unknown as Bot;
+  const runner = new BaseBuilderRunner({ bot, config: {}, logger: pino({ level: "silent" }) } as unknown as ConstructorParameters<typeof BaseBuilderRunner>[0]);
+  let travelCalls = 0;
+  (runner as unknown as { moveWithinSimpleBuildReach: () => Promise<{ ok: boolean; status: string; destination: null }> }).moveWithinSimpleBuildReach = async () => {
+    travelCalls += 1;
+    return { ok: false, status: "failed", destination: null };
+  };
+  const placed = await new WorldActionExecutor().run("test-place-in-reach", new AbortController().signal, async (lease) => {
+    const internal = runner as unknown as {
+      signals: unknown;
+      stopRequested: boolean;
+      placeSimpleTarget(cell: InstanceType<typeof V>, item: import("prismarine-item").Item, door: boolean, placed: ReadonlySet<string>): Promise<boolean>;
+    };
+    internal.signals = { signal: lease.signal, cancelled: false, checkpoint: () => true };
+    internal.stopRequested = false;
+    return internal.placeSimpleTarget(new V(10, 64, 10), { name: "oak_planks", count: 8, slot: 36 } as import("prismarine-item").Item, false, new Set(["10,63,10"]));
+  });
+  assert.equal(placed, true);
+  assert.equal(travelCalls, 0, "should skip travel on attempt 0 when already within placement reach");
+});

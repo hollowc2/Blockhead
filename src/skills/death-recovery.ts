@@ -10,7 +10,7 @@ import type { SkillsRepository } from "../memory/skills.js";
 import type { StorageRepository } from "../memory/storage.js";
 import { craftItem, craftPlanks, craftSticks } from "../minecraft/crafting.js";
 import { withdrawFirstOfEach, withdrawFromHomeChest } from "../minecraft/containers.js";
-import { armorUp } from "./armor.js";
+import { armorUp, equipCarriedArmor } from "./armor.js";
 import { bareName, countItem, countPlanks, countSticks, itemsSummary } from "../minecraft/inventory.js";
 import { travelAndWait, travelHomeAndWait } from "../minecraft/movement.js";
 import { normalizeDimension } from "../minecraft/protection.js";
@@ -294,6 +294,7 @@ export class DeathRecoveryRunner {
     const resolved = new Set<number>();
     const deadline = Date.now() + RECOVERY_TOTAL_TIMEOUT_MS;
     let failure: RecoveryFailure | null = null;
+    let triedEquipArmor = false;
     for (const drop of drops) {
       if (Date.now() > deadline) {
         failure = "timeout";
@@ -311,8 +312,18 @@ export class DeathRecoveryRunner {
         break;
       }
       if (bot.inventory.emptySlotCount() === 0) {
-        failure = "inventory_full";
-        break;
+        if (!triedEquipArmor) {
+          triedEquipArmor = true;
+          await equipCarriedArmor(bot, logger, signals.signal);
+        }
+        if (bot.inventory.emptySlotCount() === 0) {
+          const dropName = drop.getDroppedItem()?.name;
+          const canStack = dropName !== undefined && bot.inventory.items().some((item) => bareName(item.name) === bareName(dropName) && item.count < item.stackSize);
+          if (!canStack) {
+            failure = "inventory_full";
+            break;
+          }
+        }
       }
       const gained = await this.tryPickup(bot, drop, signals);
       if (gained !== null) {
@@ -386,7 +397,9 @@ export class DeathRecoveryRunner {
     const total = Object.values(data.pickedUp).reduce((sum, count) => sum + count, 0);
     const summary = data.recovered
       ? `Recovered ${total} items from the death site.`
-      : `No items recovered: ${failure ?? "interrupted"}.`;
+      : total > 0
+        ? `Partially recovered ${total} items (${failure ?? "interrupted"}).`
+        : `No items recovered: ${failure ?? "interrupted"}.`;
     logger.info({ ...data, deathId: params.deathId }, "death recovery finished");
     this.opts.state.addEvent(`death recovery ${data.recovered ? "succeeded" : `failed (${failure ?? "interrupted"})`}`);
     this.opts.bus.emit("death.recovery.completed", {
@@ -433,7 +446,9 @@ export class DeathRecoveryRunner {
         ? "death recovery interrupted"
         : data.recovered
           ? `Recovered ${total} items from the death site`
-          : `No items recovered: ${failure ?? "unknown"}`,
+          : total > 0
+            ? `Partially recovered ${total} items (${failure ?? "unknown"})`
+            : `No items recovered: ${failure ?? "unknown"}`,
       retryable:
         !interrupted && !data.recovered && (failure === "timeout" || failure === "path_unreachable"),
     };

@@ -177,6 +177,36 @@ test("repeated jumps with no horizontal progress release the trip for escape rec
   assert.equal((await result).status, "failed");
 });
 
+test("repeated scaffold failures release a trip and penalize the failed step", async () => {
+  const events = new EventEmitter();
+  const target = { x: 11001, y: 76, z: 11000 };
+  const bot = Object.assign(events, {
+    entity: { position: new Vec3(11000.5, 75, 11000.5) },
+    pathfinder: { goal: null, stop: () => {} },
+  });
+  const trip = Promise.withResolvers<{ status: "arrived" }>();
+  const signal = new AbortController().signal;
+  const result = new WorldActionExecutor().run("scaffold-recovery", signal, () =>
+    raceTrip(bot as never, trip.promise, { signal, timeoutMs: 3000 }));
+  await new Promise(resolve => setImmediate(resolve));
+  const failPlacement = (x: number): void => {
+    const node = { ...target, toPlace: [{ x, y: 75, z: 11000, dx: 1, dy: 0, dz: 0 }] };
+    events.emit("path_update", { status: "success", path: [node] });
+    node.toPlace.shift();
+    events.emit("path_reset", "place_error");
+  };
+  failPlacement(11002);
+  failPlacement(11000);
+  failPlacement(11000);
+  assert.equal(stuckCellCost(target), 0, "a different placement does not count toward the retry limit");
+  failPlacement(11000);
+  assert.ok(stuckCellCost(target) > 0);
+  trip.resolve({ status: "arrived" });
+  assert.deepEqual(await result, {
+    status: "failed", error: "pathfinder repeatedly failed to place scaffolding", reason: "path.stalled",
+  });
+});
+
 test("a replaced follow goal cannot be stopped by the stale goal signal", async () => {
   const registry = minecraftData("1.21.11");
   const calls: string[] = [];
@@ -1189,6 +1219,21 @@ test("a failed homing attempt runs bounded local recovery once, preserving its f
   } finally { setHomingRecovery(null); }
 });
 
+test("a failed homing attempt does not restock when a pickaxe is carried", async () => {
+  const { setHomingRecovery } = await import("./movement.js");
+  const h = closedDoorBot();
+  const bot = Object.assign(h.bot, { inventory: { items: () => [{ name: "stone_pickaxe" }] } });
+  const signal = new AbortController().signal;
+  let recoveries = 0;
+  setHomingRecovery(async () => { recoveries++; });
+  try {
+    const result = await new WorldActionExecutor().run("equipped-home-recovery", signal, () =>
+      travelHomeAndWait(bot as never, { x: 50, y: 64, z: 0, dimension: "overworld" }, { signal, timeoutMs: 0 }));
+    assert.equal(result.status, "timed_out");
+    assert.equal(recoveries, 0);
+  } finally { setHomingRecovery(null); }
+});
+
 test("a log approach waits for landing before judging its digging stance", async () => {
   const h = closedDoorBot();
   (h.bot.entity as any).onGround = true;
@@ -1687,4 +1732,45 @@ test("a door blocks its doorway by where its panel lies, not by whether it is op
   assert.equal(doorBlocksPassage(bot, door(true, [0, 0, 0, 1, 1, 0.1875])), true, "open, panel across the north-south way");
   assert.equal(doorBlocksPassage(bot, door(false, [0, 0, 0, 0.1875, 1, 1])), false, "shut, panel along the west edge: the way is clear");
   assert.equal(doorBlocksPassage(bot, door(false, [0, 0, 0.8125, 1, 1, 1])), true, "an ordinary shut door");
+});
+
+test("raceTrip logs each built-block touch only once per trip across repeated path updates", async () => {
+  const { logger } = await import("../logger.js");
+  const emitter = new EventEmitter();
+  const bot = Object.assign(emitter, {
+    entity: { position: new Vec3(0.5, 64, 0.5), onGround: true, velocity: new Vec3(0, 0, 0) },
+    pathfinder: { stop: () => undefined, isMoving: () => true },
+    blockAt: (at: Vec3) => {
+      const p = at.floored();
+      if (p.x === 2 && p.y === 64 && p.z === 0) return { name: "oak_planks", boundingBox: "block" };
+      if (p.x === 3 && p.y === 64 && p.z === 0) return { name: "cobblestone", boundingBox: "block" };
+      return { name: "air", boundingBox: "empty" };
+    },
+  }) as unknown as Parameters<typeof raceTrip>[0];
+  const warns: Array<{ touched?: Array<{ at: string; action: string }>; msg?: string }> = [];
+  const origWarn = logger.warn.bind(logger);
+  (logger as unknown as { warn: (...args: unknown[]) => void }).warn = (obj: unknown, msg?: unknown) => {
+    if (msg === "trip: plan touches a built block") warns.push({ ...(obj as object), msg: String(msg) });
+  };
+  try {
+    const signal = new AbortController().signal;
+    await new WorldActionExecutor().run("test-dedup-touches", signal, async (lease) => {
+      let finish!: (v: { status: "arrived" }) => void;
+      const trip = new Promise<{ status: "arrived" }>((resolve) => { finish = resolve; });
+      const running = raceTrip(bot, trip, { timeoutMs: 2_000, signal: lease.signal });
+      // First update sees oak_planks@2,64,0
+      emitter.emit("path_update", { status: "partial", path: [{ x: 2, y: 64, z: 0, toPlace: [{ x: 2, y: 64, z: 0 }] }] });
+      // Second update repeats oak_planks@2,64,0 — should not warn again
+      emitter.emit("path_update", { status: "partial", path: [{ x: 2, y: 64, z: 0, toPlace: [{ x: 2, y: 64, z: 0 }] }] });
+      // Third update repeats oak_planks@2,64,0 and adds cobblestone@3,64,0 — should warn only for cobblestone
+      emitter.emit("path_update", { status: "partial", path: [{ x: 2, y: 64, z: 0, toPlace: [{ x: 2, y: 64, z: 0 }, { x: 3, y: 64, z: 0 }] }] });
+      finish({ status: "arrived" });
+      await running;
+    });
+  } finally {
+    (logger as unknown as { warn: typeof origWarn }).warn = origWarn;
+  }
+  assert.equal(warns.length, 2, `expected 2 deduped warnings, got ${warns.length}`);
+  assert.deepEqual(warns[0]!.touched?.map((t) => `${t.action}:${t.at}`), ["place:2,64,0"]);
+  assert.deepEqual(warns[1]!.touched?.map((t) => `${t.action}:${t.at}`), ["place:3,64,0"]);
 });

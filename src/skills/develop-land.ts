@@ -7,7 +7,7 @@ import type { AgentState } from "../agent/state.js";
 import type { TaskSignals } from "../agent/scheduler.js";
 import { travelAndWait, travelHomeAndWait, withoutPathfinderScaffolding } from "../minecraft/movement.js";
 import { collectBlocks, isReachableFromGround, nearbyLogCensus, placeItemAt, touchesCraftedBlock } from "../minecraft/world.js";
-import { countLogs, countPlanks, countSticks, findItem } from "../minecraft/inventory.js";
+import { countItem, countLogs, countPlanks, countSticks, findItem } from "../minecraft/inventory.js";
 import { digBlock, shedJunk } from "../minecraft/primitives.js";
 import { isDroppedItemEntity } from "../policy/combat.js";
 import { botLookup, developmentPlots, hoeWoodShort, holdsHoe, tendFarm, type FarmLookup, type PlotOffset } from "./farm.js";
@@ -214,6 +214,8 @@ export interface DevelopmentState {
   deferredPlots?: ReadonlySet<string>;
   /** Bound repeated maintenance failures without suppressing useful expansion. */
   deferMaintenance?: boolean;
+  /** Seeds to hand, or a hunt for some is due: flat, cleared fields are worth a run. */
+  canSowSeeds?: boolean;
   /** Scheduler/restore blockers are eligibility, not merely an enqueue-time veto. */
   accepts?: (work: DevelopmentWork) => boolean;
 }
@@ -374,7 +376,13 @@ export function nextDevelopment(
     if (state.levelSkip?.has(`${offset.dx},${offset.dz}`)) evidence.reasons.push("level_skip");
     if (field.groundColumns < MIN_GROUND_COLUMNS) evidence.reasons.push("field_ground");
     if (field.groundColumns > 0 && field.maxGround - field.minGround > FIELD_MAX_STEP) evidence.reasons.push("field_steep");
-    if (!state.levelSkip?.has(`${offset.dx},${offset.dz}`) && field.groundColumns >= MIN_GROUND_COLUMNS && field.maxGround - field.minGround <= FIELD_MAX_STEP) openFields.push(field);
+    const fieldReady = !state.levelSkip?.has(`${offset.dx},${offset.dz}`) && field.groundColumns >= MIN_GROUND_COLUMNS && field.maxGround - field.minGround <= FIELD_MAX_STEP;
+    const needsOnlySeeds = field.clear.length === 0 && field.maxGround === field.minGround;
+    if (fieldReady && state.canSowSeeds === false && needsOnlySeeds) {
+      evidence.reasons.push("no_seeds");
+    } else if (fieldReady) {
+      openFields.push(field);
+    }
     if (index < 3) { evidence.reasons.push("home_field_only"); return; }
     if (touchesReserved(cx, cz, SITE_HALF, blocked)) { evidence.reasons.push("site_reserved"); return; }
     const site = surveyPlot(home, offset, lookup, SITE_HALF, SITE_LOG_CHECK);
@@ -572,6 +580,8 @@ const SAPLING_LEAVES_PER_RUN = 40;
 const SAPLING_SEARCH_RADIUS = 24;
 /** After a hunt that found no sapling, wait this long before another. */
 const SAPLING_HUNT_COOLDOWN_MS = 20 * 60_000;
+/** After a field pass ended with zero progress and no wheat seeds, wait before trying flat cleared plots again. */
+const SEED_HUNT_COOLDOWN_MS = 20 * 60_000;
 
 function countSaplings(bot: Bot): number {
   return bot.inventory.items().filter((item) => /_sapling$/.test(item.name)).reduce((sum, item) => sum + item.count, 0);
@@ -603,6 +613,7 @@ export class DevelopLandRunner {
       if (!row.action.startsWith(this.prefix)) continue;
       const key = row.action.slice(this.prefix.length);
       if (key === "saplings") this.saplingHuntAfter = row.retryAt;
+      else if (key === "seeds") this.seedHuntAfter = row.retryAt;
       else if (key === "maintenance-budget") {
         try { this.maintenanceBudget = JSON.parse(row.reason); } catch { /* Legacy records are not budgets. */ }
       } else {
@@ -796,11 +807,18 @@ export class DevelopLandRunner {
   private next(home: { x: number; y: number; z: number }, accepts?: (work: DevelopmentWork) => boolean): Development | null {
     const builds = this.opts.builds;
     this.diagnostics = { plots: {}, rejected: [] };
-    return nextDevelopment(home, cachedLookup(botLookup(this.opts.bot)), this.opts.reservedCells?.() ?? new Set(), { diagnostics: this.diagnostics, buildBusy: builds === undefined || builds.busy(), buildings: builds?.count() ?? 0, levelSkip: this.levelSkip, treeFarm: this.treeFarmState(), deferredPlots: this.deferredPlots(), deferMaintenance: this.maintenanceBudget.retryAt > this.now(), canTidyLog: log => isReachableFromGround(this.opts.bot, new Vec3(log.x, log.y, log.z)), accepts });
+    const seeds = this.opts.bot.inventory?.items === undefined ? 0 : countItem(this.opts.bot, "wheat_seeds");
+    if (seeds > 0 && this.seedHuntAfter > 0) {
+      this.seedHuntAfter = 0;
+      this.opts.failures?.remove(this.prefix + "seeds");
+    }
+    return nextDevelopment(home, cachedLookup(botLookup(this.opts.bot)), this.opts.reservedCells?.() ?? new Set(), { diagnostics: this.diagnostics, buildBusy: builds === undefined || builds.busy(), buildings: builds?.count() ?? 0, levelSkip: this.levelSkip, treeFarm: this.treeFarmState(), deferredPlots: this.deferredPlots(), deferMaintenance: this.maintenanceBudget.retryAt > this.now(), canSowSeeds: seeds > 0 || this.now() >= this.seedHuntAfter, canTidyLog: log => isReachableFromGround(this.opts.bot, new Vec3(log.x, log.y, log.z)), accepts });
   }
 
   /** When a sapling hunt may run again (it found none last time). */
   private saplingHuntAfter = 0;
+  /** When flat, already-cleared fields may be tried again after finding no wheat seeds. */
+  private seedHuntAfter = 0;
 
   private treeFarmState(): TreeFarmState | undefined {
     const store = this.opts.treeFarm;
@@ -922,7 +940,7 @@ export class DevelopLandRunner {
     // clearing and crafting have room.
     // Fill blocks are work supplies here, even though generic gathering sheds them.
     await shedJunk(bot, ["dirt", "cobblestone"], signal).catch(() => 0);
-    if (next === null) return { ok: true, status: "completed", message: this.deferred.size > 0 || this.now() < this.saplingHuntAfter ? "No runnable development; prerequisites are cooling down." : "The land around home is developed.", data };
+    if (next === null) return { ok: true, status: "completed", message: this.deferred.size > 0 || this.now() < this.saplingHuntAfter || this.now() < this.seedHuntAfter ? "No runnable development; prerequisites are cooling down." : "The land around home is developed.", data };
     const survey = next.survey;
     data.plot = survey.offset;
     if (next.kind === "tidy") {
@@ -1043,6 +1061,11 @@ export class DevelopLandRunner {
     // No progress at all would re-run on the same plot every few seconds
     // (14:41): fail so the restore cooldown spaces the retries.
     if (!complete || (data.cleared === 0 && level.cut === 0 && level.filled === 0 && farm.planted === 0 && farm.tilled === 0)) {
+      if (complete && countItem(bot, "wheat_seeds") === 0) {
+        const now = this.now();
+        this.seedHuntAfter = now + SEED_HUNT_COOLDOWN_MS;
+        this.opts.failures?.upsert({ action: this.prefix + "seeds", failedAt: now, retryAt: this.seedHuntAfter, reason: "no wheat seeds in inventory or nearby grass" });
+      }
       this.defer(survey.offset, "no verified clearing, levelling, or planting progress: check seeds, hoe and materials", true);
       return { ok: false, status: "failed", errorCode: "NOT_READY", message: `could not clear or plant the field at ${survey.offset.dx},${survey.offset.dz}`, retryable: true, data };
     }

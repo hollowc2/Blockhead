@@ -53,3 +53,29 @@ test("tier-gated blocks dig at the pickaxe's speed, not mineflayer's slow figure
   assert.equal(bot.digTime(block("deepslate_iron_ore")), 1_150);
   assert.equal(bot.digTime(block("stone")), 400, "ordinary pickaxe blocks unchanged");
 });
+
+test("portalCanAdvance skips portal runs when pickaxe is ready, obsidian is short, and no castable lava is nearby", async () => {
+  const { portalCanAdvance } = await import("./nether-portal-runner.js");
+  const makeBot = (items: Array<{ name: string; count: number }>, hasLava: boolean) => ({
+    entity: { position: new Vec3(0, 64, 0) },
+    inventory: { items: () => items },
+    findBlocks: ({ matching, useExtraInfo }: { matching: (b: { name: string }) => boolean; useExtraInfo?: (b: { name: string; position: Vec3 }) => boolean }) => {
+      if (!hasLava || !matching({ name: "lava" })) return [];
+      const pos = new Vec3(4, 64, 0);
+      if (useExtraInfo && !useExtraInfo({ name: "lava", position: pos })) return [];
+      return [pos];
+    },
+    blockAt: (at: Vec3) => {
+      if (!hasLava) return { name: "air", boundingBox: "empty", metadata: 0 };
+      const x = Math.floor(at.x), y = Math.floor(at.y), z = Math.floor(at.z);
+      if (x === 4 && y === 64 && z === 0) return { name: "lava", boundingBox: "empty", metadata: 0 };
+      if (y <= 63) return { name: "stone", boundingBox: "block", metadata: 0 };
+      return { name: "air", boundingBox: "empty", metadata: 0 };
+    },
+  }) as any;
+
+  assert.equal(portalCanAdvance(makeBot([{ name: "diamond_pickaxe", count: 1 }], false)), false);
+  assert.equal(portalCanAdvance(makeBot([{ name: "iron_pickaxe", count: 1 }], false)), true, "needs diamond pickaxe");
+  assert.equal(portalCanAdvance(makeBot([{ name: "diamond_pickaxe", count: 1 }, { name: "obsidian", count: 10 }], false)), true, "has enough obsidian");
+  assert.equal(portalCanAdvance(makeBot([{ name: "diamond_pickaxe", count: 1 }], true)), true, "has castable lava nearby");
+});
