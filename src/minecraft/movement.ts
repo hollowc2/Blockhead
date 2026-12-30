@@ -2168,6 +2168,9 @@ export function unwedge(bot: Bot): void {
   logger.warn({ from, to: { x: p.x, y: p.y, z: p.z }, onGround: entity.onGround }, "pathfinder stuck in place; nudging the bot free");
 }
 
+/** Airborne place_error bursts within one jump coalesce into a single attempt. */
+const AIRBORNE_PLACE_ERROR_DEBOUNCE_MS = 400;
+
 /**
  * Race a pathfinder trip against the wall-clock timeout and the cooperative
  * abort probe. Used by both travel helpers so their interrupt behavior is
@@ -2176,8 +2179,9 @@ export function unwedge(bot: Bot): void {
 export async function raceTrip(
   bot: Bot,
   trip: Promise<TravelWaitResult>,
-  options: TravelWaitOptions,
+  options: TravelWaitOptions & { now?: () => number },
 ): Promise<TravelWaitResult> {
+  const now = options.now ?? Date.now;
   const lease = requireWorldActionLease(options.signal);
   const signal = options.signal ?? lease.signal;
   const { promise: nap, resolve: resolveNap } = Promise.withResolvers<TravelWaitResult>();
@@ -2233,7 +2237,7 @@ export async function raceTrip(
   // y+0.42 with zero velocity; the server agreed). Nudge it free.
   let stuckAt: Vec3 | null = null;
   let stuckResets = 0;
-  let placementFailure: { cell: Location; at: Vec3; count: number } | null = null;
+  let placementFailure: { cell: Location; at: Vec3; count: number; lastAt: number } | null = null;
   const onPathReset = (reason: string): void => {
     logger.info({ reason }, "trip: path reset");
     const here = bot.entity?.position;
@@ -2247,17 +2251,21 @@ export async function raceTrip(
         y: placement.y + (placement.dy ?? 0),
         z: placement.z + (placement.dz ?? 0),
       };
+      const ts = now();
+      const airborne = (bot.entity as { onGround?: boolean } | undefined)?.onGround === false;
       const last = placementFailure;
       if (last !== null && last.cell.x === cell.x && last.cell.y === cell.y && last.cell.z === cell.z
         && Math.hypot(here.x - last.at.x, here.z - last.at.z) < 0.3 && Math.abs(here.y - last.at.y) < 1) {
+        if (airborne && ts - last.lastAt < AIRBORNE_PLACE_ERROR_DEBOUNCE_MS) return;
         last.count += 1;
+        last.lastAt = ts;
         if (last.count === 3) {
           avoidStuckCell(node ?? cell);
           logger.warn({ at: here, placement: placement === undefined ? undefined : cell, step: node }, "pathfinder repeatedly failed to place scaffolding");
           resolveNap({ status: "failed", error: "pathfinder repeatedly failed to place scaffolding", reason: "path.stalled" });
         }
       } else {
-        placementFailure = { cell, at: here.clone(), count: 1 };
+        placementFailure = { cell, at: here.clone(), count: 1, lastAt: ts };
       }
       return;
     }

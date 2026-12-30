@@ -207,6 +207,38 @@ test("repeated scaffold failures release a trip and penalize the failed step", a
   });
 });
 
+test("airborne place_error bursts coalesce within one jump but repeated spaced failures still abort", async () => {
+  const events = new EventEmitter();
+  const target = { x: 11101, y: 76, z: 11100 };
+  let clock = 0;
+  const bot = Object.assign(events, {
+    entity: { position: new Vec3(11100.5, 75.2, 11100.5), onGround: false },
+    pathfinder: { goal: null, stop: () => {} },
+  });
+  const trip = Promise.withResolvers<{ status: "arrived" }>();
+  const signal = new AbortController().signal;
+  const result = new WorldActionExecutor().run("airborne-scaffold-debounce", signal, () =>
+    raceTrip(bot as never, trip.promise, { signal, timeoutMs: 3000, now: () => clock }));
+  await new Promise(resolve => setImmediate(resolve));
+  const failPlacement = (atMs: number): void => {
+    clock = atMs;
+    const node = { ...target, toPlace: [{ x: 11100, y: 75, z: 11100, dx: 1, dy: 0, dz: 0 }] };
+    events.emit("path_update", { status: "success", path: [node] });
+    node.toPlace.shift();
+    events.emit("path_reset", "place_error");
+  };
+  for (const t of [0, 40, 90, 150]) failPlacement(t);
+  assert.equal(stuckCellCost(target), 0, "rapid airborne place_error burst within 400ms coalesces into 1 attempt");
+  failPlacement(450);
+  assert.equal(stuckCellCost(target), 0, "second spaced failure does not yet abort");
+  failPlacement(900);
+  assert.ok(stuckCellCost(target) > 0, "third spaced failure penalizes the cell");
+  trip.resolve({ status: "arrived" });
+  assert.deepEqual(await result, {
+    status: "failed", error: "pathfinder repeatedly failed to place scaffolding", reason: "path.stalled",
+  });
+});
+
 test("a replaced follow goal cannot be stopped by the stale goal signal", async () => {
   const registry = minecraftData("1.21.11");
   const calls: string[] = [];
