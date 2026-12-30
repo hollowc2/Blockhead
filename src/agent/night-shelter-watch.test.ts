@@ -67,3 +67,41 @@ test("NightShelterWatch does not enqueue a duplicate shelter when heal-in-shelte
     assert.equal(scheduler.queued.filter((t) => t.type === "night_shelter").length, 0, "active heal-in-shelter suppresses duplicate night_shelter");
   } finally { watch.detach(); db.close(); }
 });
+
+test("NightShelterWatch waits for loaded feet block and detects water from blocks even when isInWater is false", () => {
+  const db = new AppDatabase(":memory:");
+  db.runMigrations(MIGRATIONS);
+  const bus = new EventBus();
+  const scheduler = new Scheduler({ bus, tasks: new TasksRepository(db) });
+  let feetBlock: { name: string; boundingBox: string } | null = null;
+  const bot = {
+    entity: { position: { x: 517.5, y: 18.8, z: 339.5 }, isInWater: false },
+    health: 20,
+    time: { timeOfDay: 21_283 },
+    game: { dimension: "overworld" },
+    isSleeping: false,
+    blockAt: () => feetBlock,
+  } as never;
+  const state = { home: null } as never;
+  const watch = new NightShelterWatch({ bot, bus, scheduler, state, config: {} as never, logger: pino({ level: "silent" }), now: () => 0 });
+  try {
+    watch.check();
+    assert.equal(scheduler.active, null, "unloaded feet chunk does not activate night_shelter");
+    assert.equal(scheduler.queued.length, 0, "unloaded feet chunk defers night_shelter");
+
+    feetBlock = { name: "water", boundingBox: "empty" };
+    watch.check();
+    assert.equal(scheduler.active, null, "water at feet does not activate night_shelter");
+    assert.equal(scheduler.queued.length, 0, "water at feet suppresses night_shelter even when entity.isInWater is false");
+
+    feetBlock = { name: "bubble_column", boundingBox: "empty" };
+    watch.check();
+    assert.equal(scheduler.active, null, "bubble_column at feet does not activate night_shelter");
+    assert.equal(scheduler.queued.length, 0, "bubble_column at feet suppresses night_shelter");
+
+    feetBlock = { name: "air", boundingBox: "empty" };
+    watch.check();
+    const live = [scheduler.active, ...scheduler.queued].filter((t) => t?.type === "night_shelter");
+    assert.equal(live.length, 1, "dry loaded ground triggers night_shelter");
+  } finally { watch.detach(); db.close(); }
+});

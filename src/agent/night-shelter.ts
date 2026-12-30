@@ -161,6 +161,15 @@ export class NightShelterWatch {
   check(): void {
     const bot = this.opts.bot;
     if (bot.entity === null || bot.entity === undefined || bot.health <= 0) return;
+    const pos = bot.entity.position;
+    const feetBlock = pos !== undefined && pos !== null && typeof bot.blockAt === "function"
+      ? bot.blockAt(new Vec3(Math.floor(pos.x), Math.floor(pos.y), Math.floor(pos.z)))
+      : undefined;
+    // Wait until the chunk at the bot's own feet is loaded so login time.night
+    // events do not trigger a shelter before spawn finishes.
+    if (feetBlock === null) return;
+    const inWater = (bot.entity as { isInWater?: boolean }).isInWater === true
+      || (feetBlock !== undefined && /water|bubble_column/.test(feetBlock.name));
     const scheduler = this.opts.scheduler;
     // Walled in, a trip home digs out into whatever the wall keeps off: a
     // dusk return resumed after every wall-in through a whole night, dug out,
@@ -176,7 +185,7 @@ export class NightShelterWatch {
       thundering: isThundering(bot as { thunderState?: number; isRaining?: boolean }),
       dimension: String(bot.game?.dimension ?? "overworld"),
       isSleeping: bot.isSleeping === true,
-      inWater: (bot.entity as { isInWater?: boolean }).isInWater === true,
+      inWater,
       bedAvailable: this.bedAvailable(),
       ownerWorkPending: ownerWorkPending(scheduler),
       // A trip home already under way covers the night; a shelter queued
