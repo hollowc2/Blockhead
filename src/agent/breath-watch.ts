@@ -127,6 +127,7 @@ export interface BreathWatchOptions {
 export class BreathWatch {
   private timer: ReturnType<typeof setInterval> | null = null;
   private surfacing = false;
+  private treading = false;
   private escaping = false;
   /** The air cell an escape from under a ceiling is heading for. */
   private target: { x: number; y: number; z: number } | null = null;
@@ -163,11 +164,15 @@ export class BreathWatch {
     const entity = bot.entity;
     const eyes = entity?.position?.offset(0, 1.62, 0);
     const head = eyes === undefined ? null : bot.blockAt?.(eyes.floored()) ?? null;
+    const alive = entity !== null && entity !== undefined && bot.health > 0;
+    const headUnderwater = head !== null && /water|bubble_column/.test(head.name);
+    const feetBlock = typeof entity?.position?.floored === "function" ? bot.blockAt?.(entity.position.floored()) ?? null : null;
+    const feetInWater = Boolean((entity as { isInWater?: boolean } | null)?.isInWater) || (feetBlock !== null && /water|bubble_column/.test(feetBlock.name));
     const pathfinderMoving = (bot as { pathfinder?: { isMoving?: () => boolean } }).pathfinder?.isMoving?.() === true;
     const want = shouldSurface({
-      alive: entity !== null && entity !== undefined && bot.health > 0,
+      alive,
       oxygen: bot.oxygenLevel ?? 20,
-      headUnderwater: head !== null && /water|bubble_column/.test(head.name),
+      headUnderwater,
       pathfinderMoving,
       surfacing: this.surfacing,
     });
@@ -181,10 +186,23 @@ export class BreathWatch {
     // go_home tries reset it in the water at -39,61,-9, the watch thought it
     // was still swimming up, and the bot sank 6 blocks and drowned with the
     // iron it had just mined (death 535, 2026-12-10).
-    if (want) bot.setControlState("jump", true);
+    // Once surfaced with feet still in water and idle, keep treading water so
+    // the bot does not sink and repeat the low-air warning every ~8s.
+    if (want) {
+      this.treading = true;
+      bot.setControlState("jump", true);
+    } else {
+      const keepTreading = alive && !pathfinderMoving && !headUnderwater && feetInWater && (this.surfacing || this.treading);
+      if (keepTreading) {
+        this.treading = true;
+        bot.setControlState("jump", true);
+      } else if (this.treading || this.surfacing) {
+        this.treading = false;
+        bot.setControlState("jump", false);
+      }
+    }
     if (want === this.surfacing) return;
     this.surfacing = want;
-    bot.setControlState("jump", want);
     if (want) this.opts.logger.warn({ oxygen: bot.oxygenLevel, at: entity?.position.floored() }, "breath: head underwater and low on air; swimming up");
   }
 

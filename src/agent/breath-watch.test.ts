@@ -194,3 +194,64 @@ test("trapped under stone with no air in reach, the watch digs up a pocket of ai
   await new Promise((resolve) => setImmediate(resolve));
   assert.deepEqual(dug, ["0,59,0"]);
 });
+
+test("after surfacing with feet still in water, an idle bot keeps treading instead of sinking and repeating", () => {
+  const controls: Record<string, boolean> = {};
+  const warnings: string[] = [];
+  let headBlock = "water";
+  let feetBlock = "water";
+  let isInWater = true;
+  let moving = false;
+  const position = new Vec3(517.5, 16, 339.5);
+  const bot = {
+    entity: {
+      position,
+      get isInWater() { return isInWater; },
+    },
+    health: 20,
+    oxygenLevel: 14,
+    blockAt: (v: Vec3) => ({ name: Math.floor(v.y) >= 17 ? headBlock : feetBlock }),
+    setControlState: (name: string, on: boolean) => { controls[name] = on; },
+    pathfinder: { isMoving: () => moving },
+  } as any;
+  const watch = new BreathWatch({ bot, logger: { warn: (_obj: unknown, msg: string) => warnings.push(msg) } as any });
+
+  // Head underwater and low on air: swim up and warn once.
+  watch.check();
+  assert.equal(controls.jump, true);
+  assert.equal(warnings.length, 1);
+
+  // Head reaches air while feet remain in water and idle: keep holding jump
+  // without re-warning or holding controls away from routes.
+  headBlock = "air";
+  bot.oxygenLevel = 20;
+  watch.check();
+  assert.equal(controls.jump, true, "treads water while idle with feet still in water");
+  assert.equal(watch.holdingControls, false, "routes remain free to start");
+  assert.equal(warnings.length, 1);
+
+  // A control reset while treading is restored on the next check.
+  controls.jump = false;
+  watch.check();
+  assert.equal(controls.jump, true, "re-presses jump after reset while treading");
+
+  // Once a route starts moving, release jump so pathfinder owns controls.
+  moving = true;
+  watch.check();
+  assert.equal(controls.jump, false, "releases jump when pathfinder starts moving");
+
+  // Start surfacing again, clear head onto surface, then step onto dry land.
+  moving = false;
+  headBlock = "water";
+  bot.oxygenLevel = 14;
+  watch.check();
+  assert.equal(controls.jump, true);
+  headBlock = "air";
+  bot.oxygenLevel = 20;
+  watch.check();
+  assert.equal(controls.jump, true);
+  feetBlock = "stone";
+  isInWater = false;
+  watch.check();
+  assert.equal(controls.jump, false, "releases jump on dry land");
+});
