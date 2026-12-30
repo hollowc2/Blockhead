@@ -742,3 +742,74 @@ test("diamond gear at a trap site is worth the trip back", async () => {
   assert.equal(carriesPreciousGear({ iron_pickaxe: 1, cobblestone: 64 }), false);
   assert.equal(carriesPreciousGear({ diamond: 2 }), true, "loose diamonds are the pickaxe to come");
 });
+
+test("retreatResult returns interrupted when aborted during wallIn without retreating", async () => {
+  const { DefenseRunner } = await import("./defense.js");
+  const { default: pino } = await import("pino");
+  const { Vec3 } = await import("vec3");
+  const controller = new AbortController();
+  let retreatCalled = false;
+  const bot = {
+    entity: { position: new Vec3(0, 40, 0) },
+    health: 8,
+    entities: {},
+    blockAt: (at: InstanceType<typeof Vec3>) => ({ name: at.y > 40 ? "stone" : "air", boundingBox: at.y > 40 ? "block" : "empty" }),
+  } as any;
+  const runner = new DefenseRunner({
+    bot,
+    bus: { emit: () => undefined } as any,
+    state: { home: null, addEvent: () => undefined } as any,
+    skills: { record: () => undefined } as any,
+    config: {} as any,
+    logger: pino({ level: "silent" }),
+    actions: {
+      wallIn: async () => {
+        controller.abort(new Error("task paused"));
+        return "aborted";
+      },
+      stop: async () => undefined,
+    } as any,
+  });
+  const internal = runner as any;
+  internal.signals = { signal: controller.signal, cancelled: false, checkpoint: () => !controller.signal.aborted };
+  internal.retreat = async () => { retreatCalled = true; return false; };
+  internal.perchFight = async () => null;
+  internal.underground = () => true;
+  const res = await internal.retreatResult({ kind: "self", kills: 0, blocked: 0, retreated: false, interruptions: 0 }, "health low");
+  assert.equal(res.status, "interrupted");
+  assert.equal(retreatCalled, false);
+});
+
+test("retreatResult stops immediately when health is already 0 without walling in or retreating", async () => {
+  const { DefenseRunner } = await import("./defense.js");
+  const { default: pino } = await import("pino");
+  const { Vec3 } = await import("vec3");
+  let wallInCalled = false;
+  let retreatCalled = false;
+  const bot = {
+    entity: { position: new Vec3(0, 40, 0) },
+    health: 0,
+    entities: {},
+    blockAt: () => ({ name: "stone", boundingBox: "block" }),
+  } as any;
+  const runner = new DefenseRunner({
+    bot,
+    bus: { emit: () => undefined } as any,
+    state: { home: null, addEvent: () => undefined } as any,
+    skills: { record: () => undefined } as any,
+    config: {} as any,
+    logger: pino({ level: "silent" }),
+    actions: {
+      wallIn: async () => { wallInCalled = true; return true; },
+      stop: async () => undefined,
+    } as any,
+  });
+  const internal = runner as any;
+  internal.signals = { signal: new AbortController().signal, cancelled: false, checkpoint: () => true };
+  internal.retreat = async () => { retreatCalled = true; return false; };
+  const res = await internal.retreatResult({ kind: "self", kills: 0, blocked: 0, retreated: false, interruptions: 0 }, "zombie hit");
+  assert.equal(res.ok, false);
+  assert.equal(res.errorCode, "DANGER_TOO_HIGH");
+  assert.equal(wallInCalled, false);
+  assert.equal(retreatCalled, false);
+});

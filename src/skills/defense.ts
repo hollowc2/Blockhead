@@ -602,7 +602,7 @@ export class DefenseRunner {
         break;
       }
       if (!kill.ok) {
-        if (this.stopRequested) return this.interrupted(data);
+        if (this.isStopped()) return this.interrupted(data);
         lastFailure = kill.reason ?? `could not kill the ${hostile.name ?? "hostile"}`;
         if (kill.retarget === true && retargets < MAX_RETARGETS) {
           retargets += 1;
@@ -920,6 +920,8 @@ export class DefenseRunner {
   }
 
   private async retreatResult(data: DefenseData, reason: string): Promise<SkillResult<DefenseData>> {
+    if (this.isStopped()) return this.interrupted(data);
+    if (this.opts.bot.health <= 0) return this.fail(data, "DANGER_TOO_HIGH", `died before retreating: ${reason}`, false);
     const here = this.opts.bot.entity?.position;
     if (data.kind === "self" && /outnumbered/.test(reason) && here !== undefined && here !== null) dangerZones.add(here, reason, CROWD_ZONE_MS, CROWD_ZONE_RADIUS);
     let triedWallIn = false;
@@ -929,6 +931,8 @@ export class DefenseRunner {
     };
     if (data.kind === "self") {
       const perched = await this.perchFight(data, reason);
+      if (this.isStopped()) return this.interrupted(data);
+      if (this.opts.bot.health <= 0) return this.fail(data, "DANGER_TOO_HIGH", `died while retreating: ${reason}`, false);
       if (perched !== null) return perched;
       // Archers on open ground: a run is a walk through crossbow bolts and
       // arrows. Pillager patrols of three or more killed the bot six times
@@ -938,7 +942,8 @@ export class DefenseRunner {
       if (!this.underground() && this.actions.wallIn !== undefined
         && this.archerWithin(ARCHER_RADIUS, -1) && this.creeperWithin(CREEPER_DANGER_RADIUS) === null) {
         const sealed = await wallIn();
-        if (this.stopRequested) return this.interrupted(data);
+        if (this.isStopped()) return this.interrupted(data);
+        if (this.opts.bot.health <= 0) return this.fail(data, "DANGER_TOO_HIGH", `died while retreating: ${reason}`, false);
         if (sealed === true) {
           this.opts.logger.warn({ reason, health: this.opts.bot.health }, "defense: archers in the open; walled in");
           data.retreated = true;
@@ -950,7 +955,8 @@ export class DefenseRunner {
       // Underground there is nowhere to run: seal in and let the shelter heal.
       if (this.underground() && this.actions.wallIn !== undefined) {
         const sealed = await wallIn();
-        if (this.stopRequested) return this.interrupted(data);
+        if (this.isStopped()) return this.interrupted(data);
+        if (this.opts.bot.health <= 0) return this.fail(data, "DANGER_TOO_HIGH", `died while retreating: ${reason}`, false);
         if (sealed === true) {
           this.opts.logger.warn({ reason, health: this.opts.bot.health }, "defense: underground with nowhere to run; walled in");
           data.retreated = true;
@@ -960,14 +966,16 @@ export class DefenseRunner {
       }
     }
     const escaped = await this.retreat(reason);
-    if (this.stopRequested) return this.interrupted(data);
+    if (this.isStopped()) return this.interrupted(data);
+    if (this.opts.bot.health <= 0) return this.fail(data, "DANGER_TOO_HIGH", `died while retreating: ${reason}`, false);
     // A failed retreat on open ground was the end of the bot: three zombies
     // and an enderman in a forest at midday, the run failed at 6.7 health and
     // it died with a new iron helmet, chestplate and shield (death 549,
     // 2026-12-11). A sealed cell stops zombies and endermen alike.
     if (!escaped && data.kind === "self" && !triedWallIn && this.actions.wallIn !== undefined) {
       const sealed = await wallIn();
-      if (this.stopRequested) return this.interrupted(data);
+      if (this.isStopped()) return this.interrupted(data);
+      if (this.opts.bot.health <= 0) return this.fail(data, "DANGER_TOO_HIGH", `died while retreating: ${reason}`, false);
       if (sealed === true) {
         this.opts.logger.warn({ reason, health: this.opts.bot.health }, "defense: could not run; walled in where it stood");
         data.retreated = true;
@@ -1063,6 +1071,7 @@ export class DefenseRunner {
       }, this.signals?.signal);
     } catch (err) {
       await this.actions.stop(bot, this.signals?.signal);
+      if (this.isStopped()) return { ok: false, reason: "interrupted" };
       if (broke !== null) return breakResult(broke);
       if (Date.now() > deadline) return { ok: false, reason: "defense budget exceeded" };
       return { ok: false, reason: `could not kill the ${name}: ${String(err)}` };
@@ -1077,6 +1086,11 @@ export class DefenseRunner {
   }
 
   // --- plumbing ---
+
+  private isStopped(): boolean {
+    this.checkInterrupt();
+    return this.stopRequested || this.signals?.signal.aborted === true;
+  }
 
   private checkInterrupt(): void {
     if (this.stopRequested || this.signals === null) return;

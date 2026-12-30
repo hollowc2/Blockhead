@@ -328,3 +328,46 @@ test("teardown force-clears a collectblock task that can never finish cancelling
   assert.equal(cleared, true);
   assert.deepEqual(emitted, ["collectBlock_finished"]);
 });
+
+test("recovery only logs unsettled plugin error when actionPromise has not settled", async (t) => {
+  const { logger } = await import("../logger.js");
+  const errors: string[] = [];
+  const origError = logger.error.bind(logger);
+  (logger as unknown as { error: (...args: unknown[]) => void }).error = (_obj: unknown, msg?: unknown) => {
+    errors.push(String(msg));
+  };
+  try {
+    // 1. A cleanly aborted/rejected action that settles immediately must NOT log unsettled error.
+    const cleanExecutor = new WorldActionExecutor();
+    const cleanAbort = new AbortController();
+    await assert.rejects(
+      cleanExecutor.run("clean-abort", cleanAbort.signal, async () => {
+        cleanAbort.abort(new Error("task paused"));
+        throw abortError(new Error("task paused"));
+      }),
+    );
+    assert.ok(
+      !errors.includes("world action recovery completed without awaiting plugin settlement"),
+      `unexpected unsettled error for settled abort: ${errors.join(", ")}`,
+    );
+
+    // 2. A hung action abandoned past CANCEL_SETTLE_MS MUST log unsettled error.
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    const hungExecutor = new WorldActionExecutor();
+    const hungAbort = new AbortController();
+    const run = hungExecutor.run("hung", hungAbort.signal, () => new Promise<void>(() => {}));
+    const outcome = run.then(() => "resolved", (err: Error) => err.name);
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    hungAbort.abort(new Error("task cancelled"));
+    t.mock.timers.tick(CANCEL_SETTLE_MS);
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    t.mock.timers.tick(5_000);
+    assert.equal(await outcome, "AbortError");
+    assert.ok(
+      errors.includes("world action recovery completed without awaiting plugin settlement"),
+      `expected unsettled error for abandoned hung action: ${errors.join(", ")}`,
+    );
+  } finally {
+    (logger as unknown as { error: typeof origError }).error = origError;
+  }
+});

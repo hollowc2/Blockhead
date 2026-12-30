@@ -169,7 +169,8 @@ export class WorldActionExecutor {
     });
     // Always observe a late plugin settlement. The race below is the terminal
     // boundary; actionPromise is intentionally not awaited after it wins.
-    void actionPromise.catch(() => undefined);
+    let actionSettled = false;
+    void actionPromise.then(() => { actionSettled = true; }, () => { actionSettled = true; });
     const timeoutMs = options.timeoutMs;
     const timeout = timeoutMs === undefined ? undefined : setTimeout(() => cancel(new Error("world action lease timed out")), timeoutMs);
     let actionError: unknown = null;
@@ -202,7 +203,7 @@ export class WorldActionExecutor {
           Promise.resolve(options.onRecovery?.(cancelReason ?? actionError)).catch(() => undefined),
           new Promise<void>((resolve) => setTimeout(resolve, RECOVERY_GRACE_MS)),
         ]);
-        if (actionError !== null) {
+        if (actionError !== null && !actionSettled) {
           // The plugin may still be running after the lease is released. The
           // recovery hook is responsible for stopping primitives/quarantining
           // the session; this log makes that unsafe boundary explicit.
