@@ -2094,6 +2094,19 @@ export function walledOffFromHome(bot: Bot, home: Location, from: Location): boo
   return true;
 }
 
+/** Find the nearest wooden doorway lower half belonging to `home`. */
+function findHomeDoor(bot: Bot, home: HomeLocation): import("prismarine-block").Block | null {
+  if (typeof bot.findBlocks !== "function" || typeof bot.blockAt !== "function" || bot.registry?.blocksArray === undefined) return null;
+  const ids = bot.registry.blocksArray.filter(block => block.name.endsWith("_door") && block.name !== "iron_door").map(block => block.id);
+  if (ids.length === 0) return null;
+  const anchor = new Vec3(home.x, home.y, home.z);
+  const doors = bot.findBlocks({ point: anchor, matching: ids, maxDistance: 6, count: 8 })
+    .map(pos => bot.blockAt(pos))
+    .filter((block): block is NonNullable<typeof block> => block !== null && block.getProperties?.().half === "lower")
+    .sort((a, b) => a.position.distanceTo(anchor) - b.position.distanceTo(anchor));
+  return doors[0] ?? null;
+}
+
 /**
  * Real standing cells at home, excluding containers, walls, caves and
  * liquids, and cells walled off from the home column (outside the house).
@@ -2430,6 +2443,7 @@ async function travelHomeAndWaitImpl(bot: Bot, home: HomeLocation, options: Trav
   let perchRescues = 0;
   let stallRetries = 0;
   let doorsOpened = 0;
+  let doorApproaches = 0;
   let goalChanges = 0;
   while (!atHome(bot.entity?.position)) {
     if (signal.aborted || options.shouldAbort?.() === true) return { status: "aborted" };
@@ -2493,8 +2507,9 @@ async function travelHomeAndWaitImpl(bot: Bot, home: HomeLocation, options: Trav
     // not progress: it looped through no-progress legs and perch rescues and
     // failed path.no_progress instead of trying the entrance.
     const settledAt = bot.entity?.position;
-    if (result.status === "arrived" && settledAt !== undefined && !atHome(settledAt)
-      && Math.hypot(settledAt.x - home.x, settledAt.z - home.z) <= arrivalRange && atHomeHeight(settledAt.y)) {
+    if (result.status === "arrived" && settledAt !== undefined && !atHome(settledAt) && atHomeHeight(settledAt.y)
+      && (Math.hypot(settledAt.x - home.x, settledAt.z - home.z) <= arrivalRange
+        || (Math.hypot(settledAt.x - home.x, settledAt.z - home.z) <= 6 && walledOffFromHome(bot, home, settledAt)))) {
       result = { status: "failed", error: "route ended beside home on the outside of its wall", reason: "path.entrance_blocked" };
     }
     if (result.status === "timed_out" && Date.now() < deadline && (!finalLeg || movedSince(bot, legStart, 2)) && !trappedBelow(bot, home, legStart)) {
@@ -2531,6 +2546,22 @@ async function travelHomeAndWaitImpl(bot: Bot, home: HomeLocation, options: Trav
       if (here !== undefined && Math.hypot(here.x - home.x, here.z - home.z) <= 12
         && Math.min(homeSurfaceY, home.y) - here.y < HOME_ENTRANCE_DEPTH
         && here.y - Math.max(homeSurfaceY, home.y) < HOME_ENTRANCE_HEIGHT) {
+        if (doorApproaches < 1 && walledOffFromHome(bot, home, here)) {
+          const door = findHomeDoor(bot, home);
+          if (door !== null && here.distanceTo(door.position.offset(0.5, 0, 0.5)) > 2) {
+            doorApproaches += 1;
+            logger.info({ door: door.position, from: here }, "home route walled off; walking to home doorway first");
+            const trip = bot.pathfinder.goto(new goals.GoalNear(door.position.x, door.position.y, door.position.z, 1))
+              .then(() => ({ status: "arrived" } as const), (err: unknown) => pathfinderFailure(err));
+            await raceTrip(bot, trip, { ...options, timeoutMs: Math.max(1, Math.min(15_000, deadline - Date.now())), signal });
+            if (signal.aborted || options.shouldAbort?.() === true) return { status: "aborted" };
+            if (doorsOpened < 2 && await openReachableDoor(bot, signal)) doorsOpened += 1;
+            if (movedSince(bot, here, 1.5)) {
+              distance = Math.hypot((bot.entity?.position.x ?? home.x) - home.x, (bot.entity?.position.z ?? home.z) - home.z);
+              continue;
+            }
+          }
+        }
         const cells = homeApproachCells(bot, home, homeSurfaceY, arrivalRange).filter(cell => atHomeHeight(cell.y));
         if (cells.length > 0) {
           logger.info({ cells: cells.length, position: here }, "home route trying supported arrival cells without digging");

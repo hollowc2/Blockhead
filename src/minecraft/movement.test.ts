@@ -1431,6 +1431,62 @@ test("a partial route that settles outside the hut wall reports the entrance, no
   assert.equal(trips, 2, "one leg, then one no-dig try for an interior cell");
 });
 
+test("walled off outside the back of a 7x7 house, travelHomeAndWait routes to the doorway first", async () => {
+  const registry = minecraftData("1.21.4");
+  const oakDoor = registry.blocksByName.oak_door!;
+  const position = new Vec3(0.5, 0, -3.5);
+  const visitedGoals: Array<{ x?: number; y?: number; z?: number; range?: number }> = [];
+  const blockAt = (at: Vec3) => {
+    const p = at.floored();
+    if (p.x === 0 && p.z === 3 && (p.y === 0 || p.y === 1)) {
+      return {
+        position: p,
+        name: "oak_door",
+        boundingBox: "empty",
+        hardness: 3,
+        getProperties: () => ({ half: p.y === 0 ? "lower" : "upper", open: true }),
+      };
+    }
+    const inHouse = Math.abs(p.x) <= 3 && Math.abs(p.z) <= 3 && p.y >= -1 && p.y <= 4;
+    const shell = inHouse && (Math.abs(p.x) === 3 || Math.abs(p.z) === 3 || p.y === -1 || p.y === 4);
+    const name = shell ? "oak_planks" : inHouse ? "air" : p.y < 0 ? "dirt" : "air";
+    return { position: p, name, boundingBox: name === "air" ? "empty" : "block", hardness: name === "dirt" ? 0.5 : 1.5 };
+  };
+  const bot = {
+    registry,
+    game: { dimension: "overworld" },
+    entity: { position, onGround: true, velocity: new Vec3(0, -0.078, 0) },
+    blockAt,
+    findBlocks: ({ matching }: { matching: number[] }) => matching.includes(oakDoor.id) ? [new Vec3(0, 0, 3)] : [],
+    inventory: { items: () => [] },
+    clearControlStates: () => {},
+    setControlState: () => {},
+    pathfinder: {
+      setMovements: () => {},
+      stop: () => {},
+      setGoal: () => {},
+      goto: async (goal: { x?: number; y?: number; z?: number; rangeSq?: number; goals?: Array<{ x?: number; y?: number; z?: number }> }) => {
+        visitedGoals.push({ x: goal.x, y: goal.y, z: goal.z, range: goal.rangeSq });
+        if (goal.x === 0 && goal.y === 0 && goal.z === 3 && goal.rangeSq === 1) {
+          position.set(0.5, 0, 3.5);
+          return;
+        }
+        if (position.z > 2) {
+          position.set(0.5, 0, 0.5);
+          return;
+        }
+        // Partial route stops outside the north wall without reaching home.
+      },
+    },
+  } as any;
+  const signal = new AbortController().signal;
+  const result = await new WorldActionExecutor().run("doorway-waypoint-home", signal, () =>
+    travelHomeAndWait(bot, { x: 0, y: 0, z: 0, dimension: "overworld" }, { signal, timeoutMs: 3000 }));
+  assert.equal(result.status, "arrived");
+  assert.ok(visitedGoals.some((g) => g.x === 0 && g.y === 0 && g.z === 3 && g.range === 1),
+    `expected doorway waypoint goal, saw ${JSON.stringify(visitedGoals)}`);
+});
+
 test("furniture or a door between the bot and the home column is not a wall", () => {
   const blocks = new Map<string, string>([["0,64,1", "chest"], ["1,64,0", "oak_door"], ["1,65,0", "oak_door"]]);
   const bot = {
