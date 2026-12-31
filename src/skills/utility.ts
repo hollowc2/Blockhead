@@ -186,14 +186,24 @@ export class UtilityRunner {
           break;
         } catch (err) {
           throwIfAborted(this.signals?.signal);
+          if (!thundering(bot) && (bot.time.timeOfDay > DAWN_TICK || bot.time.timeOfDay < EARLIEST_BED_WAIT_TICK)) {
+            return { ok: true, message: "Morning already." };
+          }
           const monsters = /monsters nearby/i.test(String(err));
+          const notSleeping = /bot is not sleeping/i.test(String(err));
           if (monsters && attempt < MONSTER_WAIT_TRIES) {
             this.checkInterrupt();
             if (this.stopRequested) return this.interruptedResult();
             await waitMs(MONSTER_WAIT_MS);
             continue;
           }
-          return { ok: false, errorCode: "NOT_READY", message: `cannot sleep now: ${String(err).split(";")[0]}`, retryable: monsters };
+          if (notSleeping && attempt < 2) {
+            this.checkInterrupt();
+            if (this.stopRequested) return this.interruptedResult();
+            await waitMs(SLEEP_POLL_MS);
+            continue;
+          }
+          return { ok: false, errorCode: "NOT_READY", message: `cannot sleep now: ${String(err).split(";")[0]}`, retryable: monsters || notSleeping };
         }
       }
       if (this.stopRequested) return this.interruptedResult();

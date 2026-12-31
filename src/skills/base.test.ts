@@ -994,3 +994,51 @@ test("placeFillBlock returns false cleanly without placing when stock is gone or
   assert.equal(reached, false);
   assert.equal(placeCalls, 0);
 });
+
+test("placeFillBlock prefers pit rim stand spots above the fill cell while default maxRise excludes them", async () => {
+  const { placeFillBlock } = await import("./base.js");
+  const { WorldActionExecutor } = await import("../agent/world-actions.js");
+  const { default: minecraftData } = await import("minecraft-data");
+  const target = new Vec3(10, 66, 10);
+  const blockAt = (at: Vec3) => {
+    const f = at.floored();
+    // Pit floor at y=65 (so solid at y=65); rim at x=11, z=10, y=68 (solid at y=67).
+    const isSolid = f.y <= 65 || (f.x >= 11 && f.y <= 67);
+    const name = isSolid ? "cobblestone" : "air";
+    return { position: f, name, boundingBox: isSolid ? "block" : "empty" } as unknown as Block;
+  };
+  const pos = new Vec3(10.5, 66, 12.5);
+  const support = { reference: blockAt(new Vec3(10, 65, 10))!, face: new Vec3(0, 1, 0) };
+  const visited: Vec3[] = [];
+  const bot = {
+    entity: { position: pos, onGround: true },
+    game: { gameMode: "survival", dimension: "overworld" },
+    registry: minecraftData("1.21.4"),
+    inventory: { items: () => [{ name: "cobblestone", count: 4, slot: 36 }], slots: [], hotbarStart: 36 },
+    quickBarSlot: 0,
+    heldItem: { name: "cobblestone", count: 4 },
+    equip: async () => undefined,
+    lookAt: async () => undefined,
+    placeBlock: async () => undefined,
+    blockAt,
+    pathfinder: {
+      setMovements: () => {}, stop: () => {}, setGoal: () => {},
+      goto: async (goal: { x: number; y: number; z: number }) => {
+        visited.push(new Vec3(goal.x, goal.y, goal.z));
+        pos.set(goal.x + 0.5, goal.y, goal.z + 0.5);
+      },
+    },
+    on: () => {}, removeListener: () => {}, off: () => {},
+  } as unknown as Bot;
+  const defaultSpots = placementStandSpots(bot, target, support);
+  const rimSpots = placementStandSpots(bot, target, support, 2);
+  assert.equal(defaultSpots.some((s) => s.y > target.y), false, "default maxRise=0 excludes rim cells above target");
+  assert.ok(rimSpots.some((s) => s.y === 68 && s.x === 11.5), "maxRise=2 includes rim cell above target");
+
+  // Starting just out of reach on the far side of the pit, placeFillBlock picks a y=68 rim spot first.
+  pos.set(14.5, 68, 10.5);
+  await new WorldActionExecutor().run("test-place-fill-rim", new AbortController().signal, (lease) =>
+    placeFillBlock(bot, { name: "cobblestone", count: 4, slot: 36 } as import("prismarine-item").Item, target, pino({ level: "silent" }), lease.signal));
+  assert.ok(visited.length >= 1, "expected travel to a stand spot");
+  assert.equal(visited[0]!.y, 68, "first travel destination should be the rim above the fill cell, not the pit floor");
+});

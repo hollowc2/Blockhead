@@ -461,7 +461,7 @@ const OWN_FILL_DROP_TIMEOUT_MS = 20_000;
  * 11-23); the fixed two-block step-out offsets were all walled in by the
  * shell, so this searches for footing the reference can be reached from.
  */
-export function placementStandSpots(bot: Bot, cell: Vec3, support: Pick<PlacementSpot, "reference" | "face"> | null): Vec3[] {
+export function placementStandSpots(bot: Bot, cell: Vec3, support: Pick<PlacementSpot, "reference" | "face"> | null, maxRise = 0): Vec3[] {
   const target = support === null
     ? cell.offset(0.5, 0.5, 0.5)
     : support.reference.position.offset(0.5, 0.5, 0.5).plus(support.face.scaled(0.5));
@@ -469,7 +469,7 @@ export function placementStandSpots(bot: Bot, cell: Vec3, support: Pick<Placemen
   const spots: Vec3[] = [];
   for (let dx = -STAND_SPOT_RADIUS; dx <= STAND_SPOT_RADIUS; dx++) {
     for (let dz = -STAND_SPOT_RADIUS; dz <= STAND_SPOT_RADIUS; dz++) {
-      for (let dy = -STAND_SPOT_DROP; dy <= 0; dy++) {
+      for (let dy = -STAND_SPOT_DROP; dy <= maxRise; dy++) {
         const feet = cell.offset(dx, dy, dz);
         const stand = feet.offset(0.5, 0, 0.5);
         if (bodyOverlapsCell(stand, cell)) continue;
@@ -2235,7 +2235,10 @@ export async function placeFillBlock(bot: Bot, item: Item, cell: Vec3, logger: L
   const ready = (): boolean => isPlacementWithinReach(bot, support.reference, support.face)
     && !(bot.entity !== null && bodyOverlapsCell(bot.entity.position, cell));
   if (!ready()) {
-    for (const spot of placementStandSpots(bot, cell, support).slice(0, 2)) {
+    const self = bot.entity?.position;
+    const spots = placementStandSpots(bot, cell, support, 2)
+      .sort((a, b) => b.y - a.y || (self ? a.distanceTo(self) - b.distanceTo(self) : 0));
+    for (const spot of spots.slice(0, 2)) {
       const travel = await travelAndWait(bot, spot, { range: 0.5, timeoutMs: 20_000, signal });
       if (travel.status === "aborted") return false;
       if (ready()) break;
