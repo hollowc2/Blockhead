@@ -693,6 +693,7 @@ export class OrganizeStorageRunner {
         if (sourceBlock === targetBlock) continue;
 
         const transferred = await transferItem(bot, this.opts.state, sourceBlock, targetBlock, name, count, this.opts.logger, this.signals?.signal);
+        if (transferred.reason === "inventory_full") break outer;
         moved += transferred.moved;
         if (transferred.moved > 0) {
           const fresh = await measureStorage(bot, this.opts.state, this.opts.storage, this.signals?.signal);

@@ -762,7 +762,7 @@ export async function transferItem(
   count: number,
   logger: Logger,
   signal?: AbortSignal,
-): Promise<{ moved: number }> {
+): Promise<{ moved: number; reason?: "inventory_full" }> {
   requireWorldActionLease(signal);
   throwIfAborted(signal);
   const itemId = bot.registry.itemsByName[bareName(itemName)]?.id;
@@ -788,6 +788,7 @@ export async function transferItem(
   } catch (err) {
     throwIfAborted(signal);
     logger.warn({ err: String(err), item: itemName }, "transfer withdraw failed");
+    if (/inventory is full|destination full/i.test(String(err))) return { moved: 0, reason: "inventory_full" };
     return { moved: 0 };
   }
   try {

@@ -2227,14 +2227,23 @@ function sameOperationCell(blueprint: Blueprint, operation: Blueprint["operation
  * ground around the house. True when the cell ends up solid.
  */
 export async function placeFillBlock(bot: Bot, item: Item, cell: Vec3, logger: Logger, signal?: AbortSignal): Promise<boolean> {
+  const targetName = bareName(item.name);
+  const carry = (): Item | undefined => bot.inventory?.items?.().find((candidate) => bareName(candidate.name) === targetName && candidate.count > 0);
+  if (carry() === undefined) return false;
   const support = findReferenceFor(bot, cell, new Set());
   if (support === null) return false;
-  if (!isPlacementWithinReach(bot, support.reference, support.face) || (bot.entity !== null && bodyOverlapsCell(bot.entity.position, cell))) {
-    const spot = placementStandSpots(bot, cell, support)[0];
-    if (spot === undefined) return false;
-    const travel = await travelAndWait(bot, spot, { range: 0.5, timeoutMs: 20_000, signal });
-    if (travel.status !== "arrived" && travel.status !== "already_there") return false;
+  const ready = (): boolean => isPlacementWithinReach(bot, support.reference, support.face)
+    && !(bot.entity !== null && bodyOverlapsCell(bot.entity.position, cell));
+  if (!ready()) {
+    for (const spot of placementStandSpots(bot, cell, support).slice(0, 2)) {
+      const travel = await travelAndWait(bot, spot, { range: 0.5, timeoutMs: 20_000, signal });
+      if (travel.status === "aborted") return false;
+      if (ready()) break;
+    }
+    if (!ready()) return false;
   }
-  const placed = await placeAtCell(bot, item, cell, new Set(), signal, { logger }, (block) => isSolid(block));
+  const currentItem = carry();
+  if (currentItem === undefined) return false;
+  const placed = await placeAtCell(bot, currentItem, cell, new Set(), signal, { logger }, (block) => isSolid(block));
   return placed !== null;
 }

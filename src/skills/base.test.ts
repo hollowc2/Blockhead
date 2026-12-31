@@ -960,3 +960,37 @@ test("placeSimpleTarget places when already within survival reach even without t
   assert.equal(placed, true);
   assert.equal(travelCalls, 0, "should skip travel on attempt 0 when already within placement reach");
 });
+
+test("placeFillBlock returns false cleanly without placing when stock is gone or still out of reach", async () => {
+  const { placeFillBlock } = await import("./base.js");
+  const { WorldActionExecutor } = await import("../agent/world-actions.js");
+  let placeCalls = 0;
+  const blocks = new Map<string, string>([["10,63,10", "cobblestone"], ["12,63,10", "cobblestone"]]);
+  const blockAt = (at: Vec3) => {
+    const p = at.floored();
+    const name = blocks.get(`${p.x},${p.y},${p.z}`) ?? "air";
+    return { position: p, name, boundingBox: name === "air" ? "empty" : "block" } as unknown as Block;
+  };
+  let carried: Array<{ name: string; count: number; slot: number }> = [];
+  const bot = {
+    entity: { position: new Vec3(20.5, 64, 10.5), onGround: true },
+    game: { gameMode: "survival", dimension: "overworld" },
+    inventory: { items: () => carried },
+    blockAt,
+    placeBlock: async () => { placeCalls += 1; },
+    pathfinder: { setMovements: () => {}, stop: () => {}, setGoal: () => {}, goto: async () => {} },
+    on: () => {}, removeListener: () => {}, off: () => {},
+  } as unknown as Bot;
+  const item = { name: "cobblestone", count: 4, slot: 36 } as import("prismarine-item").Item;
+
+  // Empty inventory returns false without calling placeBlock.
+  assert.equal(await placeFillBlock(bot, item, new Vec3(10, 64, 10), pino({ level: "silent" })), false);
+  assert.equal(placeCalls, 0);
+
+  // Stock present, but travel leaves bot out of reach (at x=20.5 vs cell x=10).
+  carried = [{ name: "cobblestone", count: 4, slot: 36 }];
+  const reached = await new WorldActionExecutor().run("test-place-fill-out-of-reach", new AbortController().signal, (lease) =>
+    placeFillBlock(bot, item, new Vec3(10, 64, 10), pino({ level: "silent" }), lease.signal));
+  assert.equal(reached, false);
+  assert.equal(placeCalls, 0);
+});

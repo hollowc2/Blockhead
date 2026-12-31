@@ -1415,6 +1415,8 @@ export async function climbToward(
 
 /** Throwaway blocks a trapped bot may stand on while towering up. */
 const PILLAR_ITEMS = ["cobblestone", "dirt", "cobbled_deepslate", "andesite", "diorite", "granite", "netherrack"];
+/** Feet blocks a pillar placement can replace (excludes torches and fixtures). */
+const REPLACEABLE_AT_FEET = /^(?:air|cave_air|void_air|water|flowing_water|short_grass|grass|tall_grass|fern|large_fern|dead_bush|snow|vine|glow_lichen)$/;
 
 /** Clear the block overhead, jump, and place a block where the bot stood. */
 async function pillarStep(
@@ -1425,6 +1427,8 @@ async function pillarStep(
   signal?: AbortSignal,
 ): Promise<boolean> {
   if (signal?.aborted) return false;
+  const atFeet = bot.blockAt(feet);
+  if (atFeet !== null && !REPLACEABLE_AT_FEET.test(atFeet.name.replace(/^minecraft:/, ""))) return false;
   const item = bot.inventory.items().find((candidate) => PILLAR_ITEMS.includes(candidate.name.replace(/^minecraft:/, "")));
   if (item === undefined) return false;
   const below = bot.blockAt(feet.offset(0, -1, 0));
@@ -1441,7 +1445,10 @@ async function pillarStep(
       await digCell(bot, block, signal);
     } catch { return false; }
   }
+  const autoEat = (bot as unknown as { autoEat?: { disableAuto?: () => void; enableAuto?: () => void; cancelEat?: () => Promise<void> | void } }).autoEat;
+  autoEat?.disableAuto?.();
   try {
+    await Promise.resolve(autoEat?.cancelEat?.()).catch(() => undefined);
     await bot.equip(item, "hand");
     await bot.lookAt(feet.offset(0.5, -0.5, 0.5), true);
     const startY = bot.entity?.position.y ?? feet.y;
@@ -1466,6 +1473,7 @@ async function pillarStep(
     return false;
   } finally {
     bot.setControlState("jump", false);
+    autoEat?.enableAuto?.();
   }
 }
 

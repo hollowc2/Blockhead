@@ -1970,3 +1970,51 @@ test("transitFallbackY and unloaded home transit legs aim at the higher altitude
   assert.ok(goalsSeen.length >= 1);
   assert.equal(goalsSeen[0]!.y, 71, "unloaded transit leg from y=-28 toward home y=71 must aim at y=71, not -28");
 });
+
+test("towerUp skips non-replaceable feet blocks like torches and pauses autoEat during pillar placement", async () => {
+  const { towerUp } = await import("./movement.js");
+  let equipCalls = 0;
+  let placeCalls = 0;
+  const torchBot = {
+    entity: { position: new Vec3(497.5, 65, 334.5), onGround: true },
+    inventory: { items: () => [{ name: "cobblestone", count: 8 }] },
+    blockAt: (p: Vec3) => {
+      const f = p.floored();
+      if (f.y === 64) return { name: "stone", boundingBox: "block", position: f, hardness: 1.5 };
+      if (f.y === 65) return { name: "torch", boundingBox: "empty", position: f, hardness: 0 };
+      return { name: "air", boundingBox: "empty", position: f, hardness: 0 };
+    },
+    equip: async () => { equipCalls += 1; },
+    placeBlock: async () => { placeCalls += 1; },
+    lookAt: async () => {},
+    setControlState: () => {},
+  } as never;
+  assert.equal(await towerUp(torchBot, 1), 0);
+  assert.equal(equipCalls, 0);
+  assert.equal(placeCalls, 0);
+
+  const order: string[] = [];
+  const pos = new Vec3(497.5, 65, 334.5);
+  const airBot = {
+    entity: { position: pos, onGround: true },
+    inventory: { items: () => [{ name: "cobblestone", count: 8 }] },
+    autoEat: {
+      disableAuto: () => order.push("disable"),
+      cancelEat: async () => { order.push("cancel"); },
+      enableAuto: () => order.push("enable"),
+    },
+    blockAt: (p: Vec3) => {
+      const f = p.floored();
+      if (f.y === 64) return { name: "stone", boundingBox: "block", position: f, hardness: 1.5 };
+      return { name: "air", boundingBox: "empty", position: f, hardness: 0 };
+    },
+    equip: async () => { order.push("equip"); },
+    lookAt: async () => {},
+    setControlState: (state: string, on: boolean) => {
+      if (state === "jump" && on) pos.y = 66;
+    },
+    placeBlock: async () => { order.push("place"); },
+  } as never;
+  assert.equal(await towerUp(airBot, 1), 1);
+  assert.deepEqual(order, ["disable", "cancel", "equip", "place", "enable"]);
+});

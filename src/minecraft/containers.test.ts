@@ -342,3 +342,22 @@ test("seeds past two stacks and saplings past the tree farm's need are shed when
   assert.equal(plan["oak_sapling"], 40 - 16);
   assert.equal(plan["bread"], undefined);
 });
+
+test("transferItem flags inventory_full when withdraw fails due to full bot inventory or destination", async () => {
+  const { transferItem } = await import("./containers.js");
+  for (const message of ["Unable to withdraw, Bot inventory is full.", "destination full"]) {
+    const chestA = { name: "chest", position: new Vec3(1, 64, 0) } as any;
+    const chestB = { name: "chest", position: new Vec3(2, 64, 0) } as any;
+    const bot = {
+      entity: { position: new Vec3(1.5, 64, 1.5) },
+      registry: { itemsByName: { coal: { id: 10 } } },
+      openContainer: async () => ({
+        containerCount: () => 5,
+        withdraw: async () => { throw new Error(message); },
+        close: async () => {},
+      }),
+    } as unknown as Bot;
+    const res = await leased(() => transferItem(bot, { ...state, worldId: 3 } as AgentState, chestA, chestB, "coal", 5, silent));
+    assert.deepEqual(res, { moved: 0, reason: "inventory_full" });
+  }
+});
