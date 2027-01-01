@@ -578,6 +578,7 @@ bus.on("chat.command", ({ from }) => broadcastTracker.noteNames([from]));
 // A bot standing still for most of an hour is stuck on a stale world; the
 // reconnect loop brings it back with fresh chunks (see stall-watch.ts).
 const stallWatch = new StallWatch();
+bus.on("task.completed", () => stallWatch.reset());
 const stallSampler = setInterval(() => {
   const bot = session?.bot;
   const self = bot?.entity?.position;

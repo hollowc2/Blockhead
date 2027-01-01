@@ -175,3 +175,55 @@ test("grass gathered for fill counts as the dirt it drops", async () => {
   const { carriedItemName } = await import("./collect-resource.js");
   assert.equal(carriedItemName("grass_block"), "dirt");
 });
+
+test("an aborted collect pass logs at info instead of warning as failed", async () => {
+  const { CollectResourceRunner } = await import("./collect-resource.js");
+  const { WorldActionExecutor } = await import("../agent/world-actions.js");
+  const { Vec3 } = await import("vec3");
+  const registry = minecraftData("1.21.4");
+  const ironOre = registry.blocksByName.iron_ore!;
+  const orePos = new Vec3(2, 64, 0);
+  const infos: string[] = [];
+  const warns: string[] = [];
+  const controller = new AbortController();
+  const bot = {
+    registry,
+    game: { dimension: "overworld", gameMode: "survival" },
+    entity: { position: new Vec3(0.5, 64, 0.5), onGround: true },
+    inventory: { items: () => [{ name: "stone_pickaxe", count: 1 }] },
+    findBlocks: ({ matching }: { matching: number[] | ((b: { name: string }) => boolean) }) => {
+      if (typeof matching === "function") return matching({ name: "iron_ore" }) ? [orePos] : [];
+      return matching.includes(ironOre.id) ? [orePos] : [];
+    },
+    blockAt: (at: InstanceType<typeof Vec3>) => {
+      const f = at.floored();
+      if (f.x === 2 && f.y === 64 && f.z === 0) return { id: ironOre.id, name: "iron_ore", position: f, boundingBox: "block", hardness: 3 };
+      if (f.y <= 63) return { name: "stone", position: f, boundingBox: "block", hardness: 1.5 };
+      return { name: "air", position: f, boundingBox: "empty", hardness: 0 };
+    },
+    tool: { equipForBlock: async () => { controller.abort(Object.assign(new Error("task paused"), { name: "AbortError" })); } },
+    dig: async () => { controller.abort(Object.assign(new Error("task paused"), { name: "AbortError" })); },
+    pathfinder: { setMovements: () => {}, stop: () => {}, setGoal: () => {}, goto: async () => {} },
+    on: () => {}, removeListener: () => {}, off: () => {},
+  } as never;
+  const runner = new CollectResourceRunner({
+    bot,
+    state: { home: null },
+    config: {},
+    logger: {
+      debug() {},
+      info: (_obj: unknown, msg: string) => infos.push(msg),
+      warn: (_obj: unknown, msg: string) => warns.push(msg),
+    },
+  } as never);
+  const internal = runner as any;
+  internal.signals = { signal: controller.signal, cancelled: false, checkpoint: () => !controller.signal.aborted };
+  internal.checkAbort = async () => null;
+  await assert.rejects(
+    () => new WorldActionExecutor().run("collect-abort-log", controller.signal, () =>
+      internal.gatherAtSite(orePos, "iron_ore", "raw_iron", 16)),
+    /task paused|abort/i,
+  );
+  assert.equal(warns.some((m) => m.includes("collect pass failed")), false, `unexpected warns: ${JSON.stringify(warns)}`);
+  assert.ok(infos.some((m) => m.includes("collect pass interrupted")), `expected interrupted info log, got: ${JSON.stringify(infos)}`);
+});

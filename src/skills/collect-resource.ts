@@ -1068,6 +1068,10 @@ export class CollectResourceRunner {
           this.signals?.signal,
         );
       } catch (err) {
+        if (this.signals?.signal.aborted || this.stopRequested || (err instanceof Error && err.name === "AbortError")) {
+          this.opts.logger.info({ resource: bare }, "collect pass interrupted");
+          return { gained, abort: null };
+        }
         this.opts.logger.warn({ err: String(err), resource: bare }, "collect pass failed");
         if (family === "pickaxe" && !hasFamilyTool(bot, family, bare)) {
           const replaced = await this.replaceTool(family, bare);
